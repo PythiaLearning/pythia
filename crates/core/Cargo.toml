@@ -1,0 +1,24 @@
+[package]
+name = "pythia-core"
+description = "Train and run Llama-family language models on CPU and in the browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+parallel = ["dep:rayon", "dep:gemm"]
+# chat templates (Jinja) and conversation datasets
+chat = ["dep:minijinja", "dep:minijinja-contrib"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+memmap2 = "0.9"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+minijinja = { version = "2", optional = true, default-features = false, features = ["builtins", "serde", "loop_controls", "preserve_order", "macros", "multi_template"] }
+minijinja-contrib = { version = "2", optional = true, features = ["pycompat"] }
+fancy-regex = "0.14"
+unicode-normalization = "0.1"
+rayon = { version = "1", optional = true }
+gemm = { version = "0.18", optional = true, default-features = false, features = ["rayon", "std"] }

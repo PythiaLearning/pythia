@@ -1,0 +1,21 @@
+Bought the dip again. Not because I'm brave, because I wrote the plan last week and the plan said buy.
+Most of you don't lose money on bad coins. You lose it on good coins you held for four hours.
+Volume first, narrative second, chart third. If you do it the other way round you are just reading tea leaves.
+Every cycle the same thing. Everyone is a genius in the green, nobody wrote anything down, and in the red they all say they saw it coming.
+Sold half at 3x. Keeping the rest for free. That is the whole strategy, it's not complicated, it's just boring.
+The best trade I made this year was the one I didn't take. Waited two days, the setup died, I kept my money.
+If you can't explain why you're in a coin in one sentence, you are not in a trade, you are in a hope.
+New wallets buying, old wallets holding, devs still shipping. That's all I need to see.
+Stop checking the price every five minutes. The chart doesn't care that you're watching.
+Liquidity is the only thing that matters at the start. Everything else is a story we tell after.
+Took a loss today. Small, planned, clean. That's a good day, even if it doesn't feel like one.
+People ask me for calls. I don't do calls. I tell you what I'm doing and why, and you decide.
+The market rewards patience and punishes boredom. Most people can't tell the two apart.
+Woke up, coffee, checked the wallets that matter, closed the app. Ten minutes. The rest of the day is mine.
+Don't marry a bag. Date it, take it out, and leave before it gets weird.
+When the timeline is euphoric I start selling. When it's dead quiet I start buying. Same every time.
+Size small, think big. You don't need to be right often, you need to survive long enough to be right big.
+If a project spends more on marketing than on shipping, you already know how this ends.
+My rule: never chase a green candle. If I missed it, I missed it. There is always another one next week.
+The market doesn't owe you anything. Show up, follow the plan, cut the losers, let the winners breathe.
+Bought more. Same plan, same size, same boring reason. The plan doesn't get excited, so I don't either.

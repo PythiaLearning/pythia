@@ -1,0 +1,25 @@
+<script>
+{
+const pages = [...document.querySelectorAll('main.page')], links = [...document.querySelectorAll('nav [data-r]')];
+const menu = document.getElementById('menu'), list = document.getElementById('links');
+const TITLES = { home: 'Pythia · the engine for private AI', download: 'Download · Pythia', engine: 'Engine · Pythia', try: 'Try it · Pythia', learn: 'Learn · Pythia', roadmap: 'Roadmap · Pythia', token: 'Token · Pythia' };
+function route() {
+  const name = (location.hash.match(/^#\/([a-z]+)/) || [])[1] || 'home', page = pages.find(p => p.dataset.page === name) || pages[0];
+  const was = pages.find(p => p.classList.contains('on'));
+  if (was !== page) { pages.forEach(p => p.classList.toggle('on', p === page)); if (was) scrollTo(0, 0); }
+  links.forEach(a => a.dataset.r === page.dataset.page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.title = TITLES[page.dataset.page] || TITLES.home;
+  list.classList.remove('open'); menu.setAttribute('aria-expanded', 'false');
+  if (page.dataset.page === 'home') window.pythShow?.();
+  if (page.dataset.page === 'try') window.startEngine?.();
+  dispatchEvent(new Event('resize'));
+}
+// the download page puts the visitor's own system first
+const ua = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
+const os = /win/.test(ua) ? 'win' : /mac|iphone|ipad/.test(ua) ? 'mac' : /linux|x11/.test(ua) && !/android/.test(ua) ? 'linux' : '';
+document.querySelector(`.os[data-os="${os}"]`)?.classList.add('me');
+addEventListener('hashchange', route);
+menu.addEventListener('click', () => { const o = list.classList.toggle('open'); menu.setAttribute('aria-expanded', o); });
+route();
+}
+</script>

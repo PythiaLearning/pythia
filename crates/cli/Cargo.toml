@@ -1,0 +1,17 @@
+[package]
+name = "pythia-cli"
+description = "Fine-tune and run open language models on your own machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pythia"
+path = "src/main.rs"
+
+[dependencies]
+pythia-core = { path = "../core", features = ["parallel", "chat"] }
+pythia-gpu = { path = "../gpu" }
+pythia-agent = { path = "../agent" }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls"] }

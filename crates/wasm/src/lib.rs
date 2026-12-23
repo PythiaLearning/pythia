@@ -1,0 +1,144 @@
+//! Browser build of the Pythia engine: a tiny C ABI around pythia-core, driven from a Web Worker.
+use pythia_core::{config::Cfg, export, generate::Sampler, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
+
+struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool }
+struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)> }
+static mut S: Option<St> = None;
+static mut ERR: Vec<u8> = Vec::new();
+#[allow(static_mut_refs)]
+fn st() -> &'static mut St { unsafe { S.as_mut().expect("model not loaded") } }
+fn bytes(p: *const u8, n: usize) -> &'static [u8] { unsafe { std::slice::from_raw_parts(p, n) } }
+fn text(p: *const u8, n: usize) -> String { String::from_utf8_lossy(bytes(p, n)).into_owned() }
+#[allow(static_mut_refs)]
+fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
+
+#[no_mangle] pub extern "C" fn alloc(n: usize) -> *mut u8 { let mut v = Vec::<u8>::with_capacity(n.max(1)); let p = v.as_mut_ptr(); std::mem::forget(v); p }
+#[no_mangle] pub extern "C" fn dealloc(p: *mut u8, n: usize) { unsafe { drop(Vec::from_raw_parts(p, 0, n.max(1))) } }
+#[allow(static_mut_refs)]
+#[no_mangle] pub extern "C" fn err_ptr() -> *const u8 { unsafe { ERR.as_ptr() } }
+#[allow(static_mut_refs)]
+#[no_mangle] pub extern "C" fn err_len() -> usize { unsafe { ERR.len() } }
+#[no_mangle] pub extern "C" fn out_ptr() -> *const u8 { st().out.as_ptr() }
+#[no_mangle] pub extern "C" fn out_len() -> usize { st().out.len() }
+
+/// config.json, tokenizer.json, model.safetensors
+#[no_mangle] pub extern "C" fn load(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *const u8, wn: usize) -> i32 {
+    let r = (|| -> Result<St, String> {
+        let cfg = Cfg::from_json(&text(cp, cn))?; let tok = Tokenizer::from_json(&text(tp, tn))?;
+        let f = StFile::parse(bytes(wp, wn).to_vec())?; let m = Model::load(cfg, &[f])?;
+        let eos = m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>"));
+        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![] })
+    })();
+    match r { Ok(s) => { unsafe { S = Some(s); } 0 } Err(e) => fail(e) }
+}
+#[no_mangle] pub extern "C" fn n_params() -> f64 { st().m.n_params() as f64 }
+
+/// Tokenize the user's text and hold out the last part. Returns the number of training tokens.
+#[no_mangle] pub extern "C" fn set_text(p: *const u8, n: usize, per_line: i32, val: f32) -> i32 {
+    let s = st(); let t = text(p, n);
+    let d = Data::from_text(&s.tok, &t, s.eos, per_line != 0, val);
+    let r = d.train.len() as i32; s.out = format!("{{\"train\":{},\"val\":{}}}", d.train.len(), d.val.len()).into_bytes(); s.data = Some(d); r
+}
+/// Attach a fresh LoRA adapter (or train everything with r = 0).
+#[no_mangle] pub extern "C" fn init_training(r: i32, alpha: f32, seed: u32) {
+    let s = st(); s.m.lora_on = true;
+    if r > 0 { remove_lora(&mut s.m); s.m.add_lora(r as usize, alpha, &TARGETS, seed as u64) } else { s.m.set_full_training() }
+    s.g = Some(Grads::new(&s.m)); s.opt = Some(AdamW::new(&s.m, 0.0)); s.rng = Rng::new(seed as u64 + 7);
+}
+fn remove_lora(m: &mut Model) {
+    if m.lora_r == 0 { return; }
+    let keep = m.p.iter().enumerate().filter(|(i, _)| !m.names[*i].contains("lora_")).count();
+    m.p.truncate(keep); m.names.truncate(keep); m.shapes.truncate(keep); m.train.truncate(keep);
+    for l in m.layers.iter_mut() { for x in [&mut l.q, &mut l.k, &mut l.v, &mut l.o, &mut l.g, &mut l.u, &mut l.d] { x.la = None; x.lb = None } }
+    m.lora_r = 0;
+}
+/// Held-out loss: base = 1 evaluates with the adapter switched off.
+#[no_mangle] pub extern "C" fn eval(base: i32, t: i32) -> f32 {
+    let s = st(); let d = match &s.data { Some(d) => d, None => return f32::NAN };
+    let prev = s.m.lora_on; if base != 0 { s.m.lora_on = false }
+    let v = evaluate(&s.m, &d.val, &d.val_mask, t as usize, 4, &mut s.ws); s.m.lora_on = prev; v
+}
+#[no_mangle] pub extern "C" fn train_step(lr: f32, b: i32, t: i32) -> f32 {
+    let s = st(); let (d, g, opt) = (s.data.as_ref().unwrap(), s.g.as_mut().unwrap(), s.opt.as_mut().unwrap());
+    let (mut x, mut y) = (vec![], vec![]); sample(&d.train, &d.train_mask, b as usize, t as usize, &mut s.rng, &mut x, &mut y);
+    g.zero(); let (l, c) = s.m.forward_backward(&x, &y, b as usize, t as usize, &mut s.ws, Some(g)); opt.step(&mut s.m, g, lr);
+    (l / c.max(1) as f64) as f32
+}
+/// How far each of n equal blocks of the weight matrices moved (RMS of the LoRA update).
+#[no_mangle] pub extern "C" fn moved(n: i32) -> *const f32 {
+    let s = st(); let m = &s.m; let n = n as usize; let mut acc = vec![0f64; n]; let mut cnt = vec![0usize; n];
+    let lins: Vec<Lin> = m.lins().into_iter().map(|x| x.2.clone()).collect();
+    let total: usize = lins.iter().map(|l| l.out * l.inp).sum(); let per = (total + n - 1) / n; let mut off = 0usize;
+    for l in &lins {
+        if let (Some(a), Some(b), true) = (l.la, l.lb, m.lora_r > 0) {
+            let (pa, pb, r) = (&m.p[a], &m.p[b], m.lora_r); let mut row = vec![0f32; l.inp];
+            for o in 0..l.out {
+                row.fill(0.0); for k in 0..r { let bv = pb[o * r + k] * m.lora_scale; if bv != 0.0 { for (x, av) in row.iter_mut().zip(&pa[k * l.inp..(k + 1) * l.inp]) { *x += bv * av } } }
+                for (j, x) in row.iter().enumerate() { let c = ((off + o * l.inp + j) / per).min(n - 1); acc[c] += (*x as f64) * (*x as f64); cnt[c] += 1 }
+            }
+        }
+        off += l.out * l.inp;
+    }
+    s.cells = acc.iter().zip(&cnt).map(|(a, c)| (a / (*c).max(1) as f64).sqrt() as f32).collect(); s.cells.as_ptr()
+}
+
+/// Keep a copy of the trainable weights (best checkpoint so far).
+#[no_mangle] pub extern "C" fn snapshot() { let s = st(); s.snap = (0..s.m.p.len()).filter(|&i| s.m.train[i]).map(|i| (i, s.m.p[i].clone())).collect(); }
+#[no_mangle] pub extern "C" fn restore() { let s = st(); for (i, v) in std::mem::take(&mut s.snap) { s.m.p[i] = v } }
+
+#[no_mangle] pub extern "C" fn gen_start(slot: i32, p: *const u8, n: usize, lora: i32, seed: u32) -> i32 {
+    let s = st(); let prompt = text(p, n); let mut ids = s.tok.encode(&prompt, true);
+    if ids.is_empty() { if let Some(e) = s.eos { ids.push(e) } }
+    let prev = s.m.lora_on; s.m.lora_on = lora != 0 && s.m.lora_r > 0;
+    let mut kv = KvCache::new(&s.m); let logits = s.m.infer(&ids, &mut kv, &mut s.ws); s.m.lora_on = prev;
+    let pl = ids.len(); let shown = s.tok.decode(&ids, true).len();
+    s.gen[slot as usize & 1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: lora != 0 }); pl as i32
+}
+/// Sample one token; the newly decoded text is in out_ptr/out_len. Returns -1 at end of text.
+#[no_mangle] pub extern "C" fn gen_next(slot: i32, temp: f32, top_p: f32, cont: i32) -> i32 {
+    let s = st(); let g = s.gen[slot as usize & 1].as_mut().unwrap();
+    let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: 1.15 };
+    let recent: Vec<u32> = g.ids.iter().rev().take(48).cloned().collect();
+    let t = sm.pick(&mut g.logits, &recent, &mut g.rng);
+    if Some(t) == s.eos && cont == 0 { s.out.clear(); return -1; }
+    g.ids.push(t);
+    if Some(t) == s.eos { s.out = b"\n".to_vec(); g.shown = s.tok.decode(&g.ids, true).len(); }
+    else {
+        let txt = s.tok.decode(&g.ids, true);
+        if txt.ends_with('\u{FFFD}') { s.out.clear() } else { s.out = txt.as_bytes()[g.shown.min(txt.len())..].to_vec(); g.shown = txt.len(); }
+    }
+    let prev = s.m.lora_on; s.m.lora_on = g.lora && s.m.lora_r > 0;
+    g.logits = s.m.infer(&[t], &mut g.kv, &mut s.ws); s.m.lora_on = prev;
+    let _ = g.prompt_len; t as i32
+}
+/// PEFT adapter files as one JSON blob {config, safetensors_base64} for download/export.
+#[no_mangle] pub extern "C" fn adapter_json() -> i32 {
+    let s = st(); let (b, c) = export::save_adapter(&s.m, "pythia-demo-base");
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut e = String::with_capacity(b.len() * 4 / 3 + 4);
+    for ch in b.chunks(3) { let v = (ch[0] as u32) << 16 | (*ch.get(1).unwrap_or(&0) as u32) << 8 | *ch.get(2).unwrap_or(&0) as u32;
+        e.push(T[(v >> 18) as usize & 63] as char); e.push(T[(v >> 12) as usize & 63] as char);
+        e.push(if ch.len() > 1 { T[(v >> 6) as usize & 63] as char } else { '=' }); e.push(if ch.len() > 2 { T[v as usize & 63] as char } else { '=' }); }
+    s.out = serde_json_lite(&c, &e).into_bytes(); s.out.len() as i32
+}
+fn serde_json_lite(cfg: &str, b64: &str) -> String { format!("{{\"adapter_config\":{cfg},\"adapter_model_safetensors_base64\":\"{b64}\"}}") }
+
+fn jstr(s: &str) -> String { let mut o = String::from("\""); for c in s.chars() { match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), '\n' => o.push_str("\\n"), '\r' => o.push_str("\\r"), '\t' => o.push_str("\\t"), c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)), c => o.push(c) } } o.push('"'); o }
+
+/// Tokens of a text as JSON [{"id":.., "t":".."}] (for teaching).
+#[no_mangle] pub extern "C" fn tokenize(p: *const u8, n: usize) -> i32 {
+    let s = st(); let ids = s.tok.encode(&text(p, n), false);
+    let items: Vec<String> = ids.iter().map(|&i| format!("{{\"id\":{i},\"t\":{}}}", jstr(&s.tok.token_label(i)))).collect();
+    s.out = format!("[{}]", items.join(",")).into_bytes(); ids.len() as i32
+}
+/// The k most likely next tokens after a prompt, as JSON [{"t":"..","p":0.12}].
+#[no_mangle] pub extern "C" fn next_top(p: *const u8, n: usize, lora: i32, k: i32) -> i32 {
+    let s = st(); let mut ids = s.tok.encode(&text(p, n), true); if ids.is_empty() { if let Some(e) = s.eos { ids.push(e) } }
+    let prev = s.m.lora_on; s.m.lora_on = lora != 0 && s.m.lora_r > 0;
+    let mut kv = KvCache::new(&s.m); let lg = s.m.infer(&ids, &mut kv, &mut s.ws); s.m.lora_on = prev;
+    let mx = lg.iter().cloned().fold(f32::NEG_INFINITY, f32::max); let z: f64 = lg.iter().map(|x| ((x - mx) as f64).exp()).sum();
+    let mut idx: Vec<usize> = (0..lg.len()).collect(); idx.sort_by(|a, b| lg[*b].partial_cmp(&lg[*a]).unwrap());
+    let items: Vec<String> = idx.iter().take(k as usize).map(|&i| { let t = if Some(i as u32) == s.eos { "⏎ end".to_string() } else { s.tok.token_label(i as u32) }; format!("{{\"t\":{},\"p\":{:.5}}}", jstr(&t), ((lg[i] - mx) as f64).exp() / z) }).collect();
+    s.out = format!("[{}]", items.join(",")).into_bytes(); ids.len() as i32
+}
+#[no_mangle] pub extern "C" fn n_trainable() -> f64 { st().m.n_trainable() as f64 }

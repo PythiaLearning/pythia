@@ -1,0 +1,82 @@
+# Push a tag such as v0.1.0 and this builds the desktop installers and the pythia command for
+# Windows, macOS (Apple silicon and Intel) and Linux, and attaches them to a draft GitHub release.
+# Check the draft, then press Publish: the site's download buttons point at releases/latest.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Linux libraries for the app window
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Tauri command line
+        run: npm install -g @tauri-apps/cli@^2
+
+      - name: Desktop app installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tauriScript: tauri
+          args: --target ${{ matrix.target }}
+          tagName: ${{ github.ref_name }}
+          releaseName: Pythia ${{ github.ref_name }}
+          releaseBody: |
+            Desktop app: the .exe (Windows), .dmg (macOS) or .AppImage / .deb (Linux) below.
+            Command line: the pythia archive for your system. Put the program on your PATH, then run `pythia` for help.
+            Builds are not code-signed yet: Windows SmartScreen may ask you to confirm, and on macOS right-click the app and choose Open the first time.
+          releaseDraft: true
+          prerelease: false
+
+      - name: Command-line program
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cargo build --release --locked -p pythia-cli --target ${{ matrix.target }}
+          name=pythia-${{ github.ref_name }}-${{ matrix.target }}
+          mkdir "$name"
+          cp LICENSE README.md "$name"/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/${{ matrix.target }}/release/pythia.exe "$name"/
+            7z a "$name.zip" "$name" > /dev/null
+            gh release upload "${{ github.ref_name }}" "$name.zip" --clobber
+          else
+            cp target/${{ matrix.target }}/release/pythia "$name"/
+            tar czf "$name.tar.gz" "$name"
+            gh release upload "${{ github.ref_name }}" "$name.tar.gz" --clobber
+          fi

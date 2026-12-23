@@ -1,0 +1,26 @@
+[package]
+name = "pythia-desktop"
+description = "Pythia desktop app: fine-tune and run language models on your own machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pythia-desktop"
+path = "src/main.rs"
+
+[features]
+# drives the real UI end to end and takes screenshots: PYTHIA_SELFTEST=1 cargo run -p pythia-desktop --features selftest
+selftest = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+pythia-core = { path = "../crates/core", features = ["parallel", "chat"] }
+pythia-gpu = { path = "../crates/gpu" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls"] }

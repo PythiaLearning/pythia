@@ -1,0 +1,23 @@
+//! Pythia core: a small, dependency-light engine that loads Llama-family
+//! models (Llama 2/3, SmolLM, Mistral, Qwen2/2.5) from safetensors, fine-tunes
+//! them (LoRA or full), and generates text. The same code compiles natively
+//! (multithreaded with the `parallel` feature) and to WebAssembly.
+pub mod util;
+pub mod gemm;
+pub mod config;
+pub mod safetensors;
+pub mod model;
+pub mod tokenizer;
+pub mod train;
+pub mod generate;
+pub mod export;
+pub mod gguf;
+pub mod io;
+#[cfg(feature = "chat")]
+pub mod chat;
+
+pub use config::Cfg;
+pub use model::{Grads, Model, Ws};
+pub use tokenizer::Tokenizer;
+
+pub type Res<T> = Result<T, String>;

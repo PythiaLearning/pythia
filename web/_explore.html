@@ -1,0 +1,21 @@
+
+<style>
+.explore{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:clamp(28px,4vw,44px)}
+.ex{display:flex;flex-direction:column;gap:8px;padding:24px;min-height:190px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));text-decoration:none;transition:border-color .18s,transform .18s}
+.ex:hover{border-color:rgba(255,79,0,.55);transform:translateY(-2px)}
+.ex b{font-size:21px;font-weight:600;letter-spacing:-.02em}
+.ex p{color:var(--mid);font-size:15.5px;flex:1}
+.ex span{font-size:14px;color:var(--hot2)}
+@media(max-width:900px){.explore{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Go deeper.</h2>
+  <div class="explore">
+    <a class="ex" href="#/engine"><b>The engine</b><p>Every layer written by hand, from the tokenizer to the GPU kernels, and the __CHECKS__ checks that prove it against PyTorch.</p><span>Architecture and proof</span></a>
+    <a class="ex" href="#/try"><b>Try it in your browser</b><p>The real engine, compiled to WebAssembly, trains a model on your text in this tab while you watch.</p><span>Open the playground</span></a>
+    <a class="ex" href="#/learn"><b>Learn</b><p>Seven chapters on how a language model reads, learns and writes, each one run on a model trained from scratch.</p><span>Read the course</span></a>
+    <a class="ex" href="#/download"><b>Download</b><p>The desktop app for Windows, macOS and Linux, and the pythia command, free and open source.</p><span>Get Pythia</span></a>
+    <a class="ex" href="#/roadmap"><b>Roadmap</b><p>What shipped, what is being built now, and where the engine goes next.</p><span>See the roadmap</span></a>
+    <a class="ex" href="#/token"><b>Token</b><p>How $PYTHIA fits around a free, open-source engine.</p><span>Read more</span></a>
+  </div>
+</div></section>

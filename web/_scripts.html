@@ -1,0 +1,172 @@
+
+
+
+<script type="text/plain" id="wk">
+let ex, stop = false; const E = new TextEncoder(), D = new TextDecoder();
+const put = b => { const p = ex.alloc(b.length); new Uint8Array(ex.memory.buffer, p, b.length).set(b); return [p, b.length]; };
+const str = (p, n) => D.decode(new Uint8Array(ex.memory.buffer, p, n).slice());
+const out = () => str(ex.out_ptr(), ex.out_len());
+const tick = () => new Promise(r => setTimeout(r, 0));
+onmessage = async ({ data: d }) => {
+  if (d.t === 'init') {
+    try {
+      ex = (await WebAssembly.instantiate(d.wasm, {})).instance.exports;
+      const c = put(E.encode(d.cfg)), k = put(E.encode(d.tok)), w = put(new Uint8Array(d.w));
+      const r = ex.load(c[0], c[1], k[0], k[1], w[0], w[1]); ex.dealloc(w[0], w[1]);
+      r === 0 ? postMessage({ t: 'ready', params: ex.n_params() }) : postMessage({ t: 'error', msg: str(ex.err_ptr(), ex.err_len()) });
+    } catch (e) { postMessage({ t: 'error', msg: String(e) }) }
+    return;
+  }
+  if (d.t === 'stop') { stop = true; return; }
+  if (d.t === 'train') {
+    stop = false; const [p, n] = put(E.encode(d.text)); const ntr = ex.set_text(p, n, d.perLine ? 1 : 0, 0.15); ex.dealloc(p, n);
+    const info = JSON.parse(out());
+    if (ntr < 200 || info.val < 24) { postMessage({ t: 'short' }); return; }
+    const T = ntr > 4000 ? 128 : 64, B = 4;
+    ex.init_training(16, 32, 1 + (Math.random() * 1e6 | 0));
+    const base = ex.eval(1, T); let best = base; ex.snapshot();
+    postMessage({ t: 'val', base, v: base, best });
+    const steps = Math.max(50, Math.min(140, Math.round(ntr / (B * T) * 8)));
+    const t0 = performance.now();
+    for (let s = 1; s <= steps && !stop; s++) {
+      const lr = 3e-3 * (s <= 6 ? s / 6 : 0.1 + 0.9 * 0.5 * (1 + Math.cos(Math.PI * (s - 6) / (steps - 6))));
+      const l = ex.train_step(lr, B, T);
+      const mv = s % 2 === 0 || s === steps ? new Float32Array(ex.memory.buffer, ex.moved(512), 512).slice() : null;
+      postMessage({ t: 'step', i: s, n: steps, l, mv, secs: (performance.now() - t0) / 1000 }, mv ? [mv.buffer] : []);
+      if (s % 10 === 0 || s === steps) { const v = ex.eval(0, T); if (v < best) { best = v; ex.snapshot(); } postMessage({ t: 'val', base, v, best }); }
+      await tick();
+    }
+    ex.restore(); const mv = new Float32Array(ex.memory.buffer, ex.moved(512), 512).slice();
+    postMessage({ t: 'done', base, best, mv, secs: (performance.now() - t0) / 1000 }, [mv.buffer]);
+    return;
+  }
+  if (d.t === 'tz') { const [p, n] = put(E.encode(d.text)); ex.tokenize(p, n); ex.dealloc(p, n); postMessage({ t: 'tz', items: JSON.parse(out()) }); return; }
+  if (d.t === 'nx') {
+    const [p, n] = put(E.encode(d.prompt)); ex.next_top(p, n, 0, 8); const base = JSON.parse(out());
+    let yours = null; if (d.lora) { ex.next_top(p, n, 1, 8); yours = JSON.parse(out()); }
+    ex.dealloc(p, n); postMessage({ t: 'nx', base, yours }); return;
+  }
+  if (d.t === 'gen') {
+    for (const [slot, lora] of [[0, 0], [1, 1]]) {
+      const [p, n] = put(E.encode(d.prompt)); ex.gen_start(slot, p, n, lora, d.seed); ex.dealloc(p, n);
+      for (let k = 0; k < d.n; k++) { const id = ex.gen_next(slot, 0.8, 0.92, 1); if (id < 0) break; const s = out(); if (s) postMessage({ t: 'tok', lora, s }); if (k % 4 === 0) await tick(); }
+    }
+    postMessage({ t: 'gendone' });
+  }
+};
+</script>
+
+<script>
+{
+const $ = i => document.getElementById(i);
+__SAMPLES__
+const ta = $('corpus'), run = $('run'), stopB = $('stop'), gen = $('gen'), status = $('status');
+let kind = 'ct', ready = false, trained = false;
+const words = s => (s.match(/\S+/g) || []).length;
+function count() { $('count').textContent = words(ta.value).toLocaleString('en-US') + ' words'; }
+function pick(k) {
+  kind = k; document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.k === k));
+  if (k === 'own') { ta.value = ''; ta.placeholder = 'Paste at least a few paragraphs: your tweets, posts or notes, one per line. The more, the better.'; ta.focus(); } else ta.value = SAMPLES[k];
+  $('sampleNote').hidden = k === 'own'; count();
+}
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => pick(c.dataset.k));
+ta.addEventListener('input', () => { count(); if (kind !== 'own' && ta.value !== SAMPLES[kind]) { kind = 'own'; document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.k === 'own')); $('sampleNote').hidden = true; } });
+pick('ct');
+
+/* weights grid */
+const cv = $('grid'), cx = cv.getContext('2d'); let mv = new Float32Array(512), shown = new Float32Array(512), mouse = [-9, -9], gmax = 1e-9, lo = 0;
+const setMv = a => { mv = a; const s = Array.from(a).sort((x, y) => x - y); lo = s[Math.floor(s.length * .1)]; };
+const COLS = 32, ROWS = 16;
+const size = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; };
+const gro = new ResizeObserver(size); gro.observe(cv);
+cv.addEventListener('pointermove', ev => { const r = cv.getBoundingClientRect(); mouse = [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; });
+cv.addEventListener('pointerleave', () => mouse = [-9, -9]);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw() {
+  const W = cv.width, H = cv.height, ink = getComputedStyle(cv).color, line = getComputedStyle(cv).borderTopColor;
+  cx.clearRect(0, 0, W, H); const g = Math.max(1, W / COLS * .14), cw = (W - g * (COLS - 1)) / COLS, ch = (H - g * (ROWS - 1)) / ROWS;
+  let mx = 1e-12; for (let i = 0; i < 512; i++) mx = Math.max(mx, mv[i]);
+  const mn = lo; gmax = Math.max(gmax * .97, mx - mn, 1e-12);
+  for (let i = 0; i < 512; i++) {
+    const c = i % COLS, r = (i / COLS) | 0, x = c * (cw + g), y = r * (ch + g);
+    const target = mx > 1e-9 ? (Math.max(0, mv[i] - mn) / gmax) ** 1.3 : 0; shown[i] += still ? target - shown[i] : (target - shown[i]) * .18;
+    const dx = (c + .5) / COLS - mouse[0], dy = ((r + .5) / ROWS - mouse[1]) * .55, near = Math.max(0, 1 - Math.hypot(dx, dy) * 7);
+    cx.globalAlpha = 1; cx.fillStyle = line; cx.fillRect(x, y, cw, ch);
+    const a = Math.min(1, shown[i]); if (a > .01) { cx.globalAlpha = a * .92; cx.fillStyle = ink; cx.fillRect(x, y, cw, ch); }
+    if (near > 0) { cx.globalAlpha = near * .6; cx.fillStyle = '#ff4f00'; cx.fillRect(x + cw * .3, y + ch * .3, cw * .4, ch * .4); }
+  }
+  cx.globalAlpha = 1; requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+function ptr(l) { const p = Math.max(0, Math.min(1, (l - 2) / 4)) * 100; $('ptr').style.left = p + '%'; $('ptrv').style.left = p + '%'; $('ptrv').textContent = l.toFixed(2); }
+const f2 = v => isFinite(v) ? v.toFixed(2) : '–';
+
+const w = new Worker(URL.createObjectURL(new Blob([$('wk').textContent], { type: 'text/javascript' })));
+// the engine and the model download side by side; progress shows real bytes
+const got = {}, tot = {};
+function progress() { const g = Object.values(got).reduce((a, b) => a + b, 0), t = Object.values(tot).reduce((a, b) => a + b, 0); status.textContent = `Downloading the engine and the model… ${(g / 1e6).toFixed(1)}${t ? ' of ' + (t / 1e6).toFixed(1) : ''} MB`; }
+async function load(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url);
+  tot[url] = +r.headers.get('content-length') || 0; got[url] = 0; const rd = r.body.getReader(), parts = [];
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[url] += value.length; progress(); }
+  const b = new Uint8Array(got[url]); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; } return b;
+}
+// the playground page starts the download the first time it opens, so other pages stay light
+let started = false;
+window.startEngine = async () => {
+  if (started) return; started = true;
+  try {
+    const [wasm, mj] = await Promise.all([load('pythia.wasm'), load('model.json')]);
+    const j = JSON.parse(new TextDecoder().decode(mj));
+    const wb = Uint8Array.fromBase64 ? Uint8Array.fromBase64(j.weights) : (() => { const s = atob(j.weights), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; })();
+    w.postMessage({ t: 'init', wasm: wasm.buffer, cfg: JSON.stringify(j.config), tok: JSON.stringify(j.tokenizer), w: wb.buffer }, [wasm.buffer, wb.buffer]);
+  } catch (e) { started = false; status.textContent = 'The model could not load. Reload the page to try again.'; }
+};
+
+let pr = '';
+w.onmessage = ({ data: d }) => {
+  if (d.t === 'error') status.textContent = 'The engine failed to start: ' + d.msg;
+  if (d.t === 'tz') {
+    $('tokOut').innerHTML = d.items.map(x => `<span class="tk${/^(<[0-9A-F]{2}>)+$/.test(x.t) ? ' b' : ''}">${esc(x.t.replace(/ /g, '·').replace(/\n/g, '↵'))}<small>${x.id}</small></span>`).join('');
+    const nc = [...$('tokIn').value].length; $('tokInfo').textContent = `${nc} characters, ${d.items.length} tokens. A dot marks a space; pieces in orange are raw bytes of a character the tokenizer cut apart.`;
+  }
+  if (d.t === 'nx') { bars($('nxBase'), d.base); $('nxYoursW').hidden = !d.yours; if (d.yours) bars($('nxYours'), d.yours); }
+  if (d.t === 'ready') { ready = true; setTimeout(() => { tz(); nx(); }, 0); run.disabled = false; run.textContent = 'Train on this text'; status.textContent = `Model loaded: ${(d.params / 1e6).toFixed(1)} million weights. Ready to train.`; }
+  if (d.t === 'short') { busy(false); run.textContent = 'Train on this text'; status.textContent = 'Add a bit more text first: at least a few paragraphs.'; }
+  if (d.t === 'step') { if (d.mv) setMv(d.mv); $('rStep').textContent = d.i + ' / ' + d.n; ptr(d.l); status.textContent = `Training… step ${d.i} of ${d.n} · ${d.secs.toFixed(0)} s`; }
+  if (d.t === 'val') { $('rBase').textContent = f2(d.base); $('rYours').textContent = f2(d.best); }
+  if (d.t === 'done') {
+    busy(false); trained = true; setMv(d.mv); run.textContent = 'Train again'; gen.disabled = false; ptr(d.best);
+    $('rBase').textContent = f2(d.base); $('rYours').textContent = f2(d.best); $('lb').textContent = 'loss ' + f2(d.base); $('ly').textContent = 'loss ' + f2(d.best);
+    const x = Math.exp(d.base - d.best);
+    status.textContent = x > 1.01 ? `Done in ${d.secs.toFixed(0)} s. On text it never saw, your model predicts your words ${x.toFixed(1)}× better than the base. Try it below.` : 'Done. Add more text for a stronger result.';
+    $('gtag').textContent = 'Bright cells: the weights your text moved'; write(); nx();
+    const pb = Math.exp(-d.base), py = Math.exp(-d.best);
+    $('lossTalk').innerHTML = `On your held-out text the base model scored a loss of <b>${d.base.toFixed(2)}</b>: it typically gave the true next token a ${(pb * 100).toFixed(1)}% chance, as if hesitating between ${Math.exp(d.base).toFixed(0)} options. After ${d.secs.toFixed(0)} seconds of training: <b style="color:var(--hot)">${d.best.toFixed(2)}</b>, a ${(py * 100).toFixed(1)}% chance, like choosing among ${Math.exp(d.best).toFixed(0)}.`;
+  }
+  if (d.t === 'tok') { const el = $(d.lora ? 'oYours' : 'oBase'); el.lastChild.textContent += d.s; }
+  if (d.t === 'gendone') { gen.disabled = false; run.disabled = false; }
+};
+let lastLoss = null;
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function tz() { if (ready) w.postMessage({ t: 'tz', text: $('tokIn').value }); }
+function nx() { if (ready) w.postMessage({ t: 'nx', prompt: $('nextIn').value, lora: trained }); }
+let tzT, nxT; $('tokIn').addEventListener('input', () => { clearTimeout(tzT); tzT = setTimeout(tz, 120); }); $('nextIn').addEventListener('input', () => { clearTimeout(nxT); nxT = setTimeout(nx, 160); });
+function bars(el, rows) { const mx = Math.max(...rows.map(r => r.p), 1e-9); el.innerHTML = rows.map(r => `<div class="r"><span>${esc(r.t.replace(/ /g, '·').replace(/\n/g, '↵'))}</span><div class="t"><i style="width:${(r.p / mx * 100).toFixed(1)}%"></i></div><span class="v">${(r.p * 100).toFixed(1)}%</span></div>`).join(''); }
+function busy(on) { run.disabled = on; stopB.hidden = !on; gen.disabled = on || !trained; }
+run.onclick = () => {
+  if (words(ta.value) < 40) { status.textContent = 'Add a bit more text first: at least a few paragraphs.'; return; }
+  busy(true); trained = false; run.textContent = 'Training…'; $('rStep').textContent = '0'; $('rYours').textContent = '–'; $('gtag').textContent = 'Bright cells: the weights moving right now';
+  w.postMessage({ t: 'train', text: ta.value, perLine: true });
+};
+stopB.onclick = () => { w.postMessage({ t: 'stop' }); stopB.hidden = true; };
+function write() {
+  if (!trained) return; pr = $('prompt').value || ' '; gen.disabled = true; run.disabled = true;
+  for (const id of ['oBase', 'oYours']) { const el = $(id); el.classList.remove('mid'); el.textContent = ''; const b = document.createElement('b'); b.textContent = pr; el.append(b, document.createTextNode('')); }
+  w.postMessage({ t: 'gen', prompt: pr, n: 60, seed: 1 + (Math.random() * 1e6 | 0) });
+}
+gen.onclick = write; $('prompt').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !gen.disabled) write(); });
+$('copyCli').onclick = async () => { try { await navigator.clipboard.writeText($('cli').textContent); $('copyCli').textContent = 'Copied'; } catch (e) { $('copyCli').textContent = 'Select and copy'; } setTimeout(() => $('copyCli').textContent = 'Copy', 1500); };
+}
+</script>

@@ -1,0 +1,7 @@
+target/
+models/
+runs/
+web/dist/
+*.gguf
+__pycache__/
+desktop/gen/

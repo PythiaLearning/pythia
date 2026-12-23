@@ -1,0 +1,75 @@
+
+<style>
+.prf{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:start;margin-top:clamp(32px,4vw,52px)}
+.vt-w{overflow-x:auto}
+table.vt{width:100%;border-collapse:collapse;font-size:15.5px}
+.vt th{font-size:13px;font-weight:500;color:var(--dim);text-align:left;padding:0 14px 12px 0;border-bottom:1px solid var(--line2)}
+.vt td{padding:14px 14px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.vt td:nth-child(2){color:var(--mid);font-size:14.5px}
+.vt td:last-child,.vt th:last-child{text-align:right;padding-right:0}
+.vt td:last-child{font:500 14px 'Geist Mono',monospace;color:var(--hot2);white-space:nowrap}
+.vt tr.grp td,.vt tr.grp td:last-child{font:500 13.5px Geist,system-ui,sans-serif;color:var(--ink);text-align:left;padding-top:28px;border-bottom-color:var(--line2)}
+.rerun{margin-top:26px;font-size:15px;color:var(--mid)}
+.rerun code{font:13px 'Geist Mono',monospace;color:var(--ink);background:rgba(255,255,255,.05);padding:3px 8px;border-radius:6px}
+h3.k{font-size:20px;margin:0 0 6px}
+.cap{font-size:14.5px;color:var(--mid)}
+.bars{margin-top:16px;display:grid;gap:12px}
+.bar{display:grid;grid-template-columns:84px minmax(0,1fr) 84px;gap:14px;align-items:center;font-size:15px}
+.bar .t{height:30px;background:rgba(255,255,255,.04);border-radius:6px;overflow:hidden}.bar .t i{display:block;height:100%;background:#4a4d54;border-radius:6px}
+.bar.us .t i{background:linear-gradient(90deg,#ff4f00,#ff7a3d)}.bar .v{font:500 14px 'Geist Mono',monospace;text-align:right}
+.bar .n{color:var(--mid)}.bar.us .n{color:var(--ink)}
+.sub{font-size:14px;color:var(--ink);margin-top:22px}
+.note{font-size:13.5px;color:var(--dim);margin-top:12px}
+.qb .t i{background:#4a4d54}.qb.hot .t i{background:var(--hot)}
+@media(max-width:940px){.prf{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="proof"><div class="wrap">
+  <h2>Checked against PyTorch, number by number.</h2>
+  <p class="lede">Wrong training code rarely crashes. It learns a little worse, and nobody notices. So every part of Pythia is compared with the reference stack (PyTorch, Transformers, PEFT, tokenizers, llama.cpp) on real model layouts, down to individual gradients.</p>
+  <div class="prf">
+    <div>
+      <div class="vt-w"><table class="vt">
+        <thead><tr><th>What is checked</th><th>Against</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr class="grp"><td colspan="3">Engine on the CPU, on Llama, Llama 3 and Qwen2 layouts</td></tr>
+          <tr><td>Loss and every gradient, full fine-tune</td><td>PyTorch</td><td>≤ 2.5e-6</td></tr>
+          <tr><td>LoRA gradients</td><td>PEFT</td><td>≤ 2.2e-6</td></tr>
+          <tr><td>Generation with the KV cache</td><td>Transformers</td><td>same tokens</td></tr>
+          <tr><td>Tokenizers, 4 families, 12 hard texts each</td><td>tokenizers</td><td>same ids</td></tr>
+          <tr><td>Chat templates of 9 model families</td><td>Transformers</td><td>same text</td></tr>
+          <tr><td>Adapter, merged and from-scratch files</td><td>PEFT, Transformers</td><td>same loss</td></tr>
+          <tr><td>GGUF export</td><td>llama.cpp</td><td>__GGUF__</td></tr>
+          <tr class="grp"><td colspan="3">Engine on the GPU, through Vulkan</td></tr>
+          <tr><td>Loss, LoRA gradients and generation</td><td>PyTorch, PEFT</td><td>≤ 2.2e-6</td></tr>
+          <tr><td>16-bit, 8-bit and 4-bit weights</td><td>CPU engine</td><td>≤ 2e-8 loss</td></tr>
+          <tr><td>A LoRA training run, step by step</td><td>CPU engine</td><td>same curve</td></tr>
+        </tbody>
+      </table></div>
+      <p class="rerun">__CHECKS__ automated checks, all in the repository. Anyone can rerun them: <code>python3 tests/reference.py</code></p>
+    </div>
+    <div>
+      <h3 class="k">Against PyTorch on the same machine</h3>
+      <p class="cap">LoRA training on the SmolLM2-135M architecture, 4 × 256 tokens per step.</p>
+      <p class="sub">Peak memory, lower is better</p>
+      <div class="bars">
+        <div class="bar"><span class="n">PyTorch</span><div class="t"><i style="width:100%"></i></div><span class="v">3.7 GB</span></div>
+        <div class="bar us"><span class="n">Pythia</span><div class="t"><i style="width:51%"></i></div><span class="v">1.9 GB</span></div>
+      </div>
+      <p class="sub">Training speed, higher is better</p>
+      <div class="bars">
+        <div class="bar"><span class="n">PyTorch</span><div class="t"><i style="width:100%"></i></div><span class="v">373 tok/s</span></div>
+        <div class="bar us"><span class="n">Pythia</span><div class="t"><i style="width:68%"></i></div><span class="v">255 tok/s</span></div>
+      </div>
+      <p class="note">Two Intel Xeon cores, PyTorch 2.16 with PEFT, 23 December 2026. Pythia is one __BIN_MB__ MB program; the PyTorch stack is several gigabytes.</p>
+      <h3 class="k" style="margin-top:44px">What 4-bit costs</h3>
+      <p class="cap">Perplexity on held-out text, same model, weights stored four ways. Lower is better.</p>
+      <div class="bars">
+        <div class="bar qb"><span class="n">32-bit</span><div class="t"><i style="width:96.5%"></i></div><span class="v">64.75</span></div>
+        <div class="bar qb"><span class="n">16-bit</span><div class="t"><i style="width:96.5%"></i></div><span class="v">64.75</span></div>
+        <div class="bar qb"><span class="n">8-bit</span><div class="t"><i style="width:96.6%"></i></div><span class="v">64.78</span></div>
+        <div class="bar qb hot"><span class="n">4-bit</span><div class="t"><i style="width:100%"></i></div><span class="v">67.08</span></div>
+      </div>
+      <p class="note">+3.6% for seven times less memory, on the 3M demo model, the hardest case: small models lose the most to 4-bit.</p>
+    </div>
+  </div>
+</div></section>

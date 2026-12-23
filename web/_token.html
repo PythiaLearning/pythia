@@ -1,0 +1,27 @@
+
+<style>
+.tok{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,5vw,72px);align-items:start}
+.tok .lede{max-width:46ch}
+.uses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.uses div{padding:22px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01))}
+.uses div.big{grid-column:1/-1;border-color:rgba(255,79,0,.45);background:linear-gradient(180deg,rgba(255,79,0,.10),rgba(255,79,0,.02))}
+.uses b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em;margin-bottom:6px}
+.uses span{display:block;color:var(--mid);font-size:15px}
+.tok .line{margin-top:26px;font-size:17px;max-width:40ch}
+.tok .line b{color:var(--hot2);font-weight:500}
+@media(max-width:900px){.tok,.uses{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="token"><div class="wrap tok">
+  <div>
+    <h2>Free engine. Live intelligence for holders.</h2>
+    <p class="lede">Pythia stays open source, and training on your own machine stays free. $PYTHIA unlocks everything around it that costs real money to run: live on-chain data for the agent, ready-made skills, GPU time and the board where trained models are shared.</p>
+    <p class="line">Hold it to <b>see more</b>, spend it to <b>train bigger</b>, stake it to <b>rank what is good</b>.</p>
+  </div>
+  <div class="uses">
+    <div class="big"><b>Agent Pro</b><span>The agent's live tools need indexers and RPC nodes: wallet clusters, deployer history, flows, alerts. Holding $PYTHIA above each tier unlocks them, checked with a wallet signature and nothing else.</span></div>
+    <div><b>Skill packs</b><span>Adapters trained for on-chain research, from rug checks to bundle and sniper reading. Holders get them first.</span></div>
+    <div><b>GPU time</b><span>When your machine is not enough, rent a run on an 8B model, paid in $PYTHIA.</span></div>
+    <div><b>The board</b><span>Publish your adapter; every call to it is paid in $PYTHIA, part of it to you. Staking helps rank the best.</span></div>
+    <div><b>The next open model</b><span>Holders vote on what the community trains next, released for everyone.</span></div>
+  </div>
+</div></section>

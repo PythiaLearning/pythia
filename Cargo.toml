@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent", "desktop"]
+# the desktop app pulls in a webview toolkit; build it on purpose with `cargo build -p pythia-desktop`
+default-members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/PythiaLearning/pythia"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4

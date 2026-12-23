@@ -1,0 +1,12 @@
+[package]
+name = "pythia-gpu"
+description = "Portable GPU backend for Pythia (Vulkan, Metal, DirectX 12, WebGPU) on wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pythia-core = { path = "../core", features = ["parallel"] }
+wgpu = "31"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }

@@ -1,0 +1,34 @@
+# Every push and pull request: build the engine, run the Rust tests, and check the browser build.
+# The comparisons against PyTorch, PEFT, Transformers and llama.cpp live in tests/ (python3 tests/reference.py).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -C target-feature=+simd128

@@ -1,0 +1,83 @@
+
+<style>
+.arch{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,64px);margin-top:clamp(32px,4vw,52px);align-items:start}
+.stack{display:grid;gap:8px}
+.lay{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:58px;padding:0 20px;text-align:left;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));border:1px solid var(--line);border-radius:10px;cursor:pointer;transition:border-color .18s,background-color .18s,transform .18s}
+.lay:hover{border-color:var(--line2);transform:translateX(3px)}
+.lay[aria-selected=true]{border-color:rgba(255,79,0,.55);background:linear-gradient(180deg,rgba(255,79,0,.10),rgba(255,79,0,.03))}
+.lay b{font-weight:500;font-size:16.5px}.lay small{font:12.5px 'Geist Mono',monospace;color:var(--dim);white-space:nowrap}
+.lay[aria-selected=true] small{color:var(--hot2)}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.row3 .lay{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:12px 16px}
+.flowtag{font-size:13px;color:var(--dim);padding:10px 2px 2px}
+.det{position:sticky;top:96px;padding:clamp(22px,2.6vw,34px);background:var(--well);border:1px solid var(--line);border-radius:14px}
+.det h3{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.03em;margin-bottom:14px}
+.det .what{font-size:17.5px}
+.det h4{font-size:13px;font-weight:500;color:var(--dim);margin:24px 0 6px}
+.det p.hard{color:var(--mid);font-size:15.5px}
+.det .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
+.det .kv span{display:block;padding:12px 14px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:13.5px;color:var(--mid)}
+.det .kv span b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;color:var(--ink);margin-bottom:2px}
+.det code{font:13px 'Geist Mono',monospace;color:var(--mid)}
+@media(max-width:900px){.arch{grid-template-columns:minmax(0,1fr)}.det{position:static}}
+</style>
+<section class="band" id="engine"><div class="wrap">
+  <h2>Every layer, written by hand.</h2>
+  <p class="lede">Most AI apps wrap PyTorch, a CUDA build and gigabytes of Python. Pythia rebuilds the part that matters for training a model, from the tokenizer to the GPU kernels. Each piece below is its own code, and each one is tested against the reference implementation. Pick a layer.</p>
+  <div class="arch">
+    <div class="stack" role="tablist" aria-label="Engine layers">
+      <div class="flowtag">Your text goes in</div>
+      <button class="lay" role="tab" data-l="tok" aria-selected="true"><b>Tokenizer</b><small>tokenizer.rs</small></button>
+      <button class="lay" role="tab" data-l="tf" aria-selected="false"><b>Transformer, forward and backward</b><small>model.rs</small></button>
+      <button class="lay" role="tab" data-l="lora" aria-selected="false"><b>LoRA and 4-bit QLoRA</b><small>model.rs · gpu</small></button>
+      <button class="lay" role="tab" data-l="opt" aria-selected="false"><b>Optimizer and memory</b><small>train.rs</small></button>
+      <div class="flowtag">Runs on</div>
+      <div class="row3">
+        <button class="lay" role="tab" data-l="cpu" aria-selected="false"><b>CPU</b><small>gemm.rs</small></button>
+        <button class="lay" role="tab" data-l="gpu" aria-selected="false"><b>GPU</b><small>gpu/kernels.rs</small></button>
+        <button class="lay" role="tab" data-l="wasm" aria-selected="false"><b>Browser</b><small>wasm/lib.rs</small></button>
+      </div>
+      <div class="flowtag">Leaves as</div>
+      <button class="lay" role="tab" data-l="exp" aria-selected="false"><b>Exports: PEFT, safetensors, GGUF</b><small>export.rs · gguf.rs</small></button>
+    </div>
+    <div class="det" role="tabpanel" aria-live="polite" id="det"></div>
+  </div>
+</div></section>
+<script>
+(() => {
+const L = {
+  tok: ['Tokenizer', 'Reads any Hugging Face tokenizer.json and turns text into the exact ids the model was trained on: byte-level BPE, merges, special tokens.',
+    'Every model family first splits text with its own pattern before merging pieces. One wrong rule and every id after it shifts, and the model silently reads garbage. Pythia implements the GPT-2, Llama 3, Qwen2 and SmolLM rules.',
+    [['4', 'tokenizer families'], ['48/48', 'test strings identical to HF tokenizers']], 'crates/core/src/tokenizer.rs'],
+  tf: ['Transformer, forward and backward', 'The Llama family written out by hand: RMSNorm, rotary positions with Llama 3 scaling, grouped-query and multi-query attention, SwiGLU, tied or untied embeddings, the attention biases of Qwen2.',
+    'There is no autograd underneath. Every gradient is derived on paper and coded, including attention in causal blocks of 64 tokens. Then each one is compared with PyTorch, tensor by tensor.',
+    [['2.5e-6', 'max error vs PyTorch'], ['3', 'layouts: Llama, Llama 3, Qwen2'], ['0', 'lines of Python at runtime']], 'crates/core/src/model.rs'],
+  lora: ['LoRA and 4-bit QLoRA', 'The base model stays frozen. Two thin matrices learn beside each projection, with the same initialisation and file format as Hugging Face PEFT.',
+    'On the GPU the frozen base can sit in 4-bit blocks with a scale per 32 weights, unpacked inside the matrix kernel. The adapter trains in full precision on top. That is what lets a large model fit a consumer card.',
+    [['<1%', 'of a 7B model is trained'], ['2 ways', 'PEFT adapters load in Pythia and back'], ['0.56 B', 'per weight in Q4']], 'crates/core/src/model.rs · crates/gpu/src/lib.rs'],
+  opt: ['Optimizer and memory', 'AdamW, warmup and cosine schedule, gradient clipping. Activations are kept when they fit and recomputed layer by layer when they do not. The loss is computed in chunks so a 150,000-token vocabulary never sits in memory at once.',
+    'Memory, not compute, is what stops people from training at home. Every buffer in the step is planned and reused.',
+    [['1.9 GB', 'peak, vs 3.7 GB for PyTorch + PEFT'], ['256', 'tokens per loss chunk']], 'crates/core/src/train.rs'],
+  cpu: ['CPU backend', 'Matrix products vectorised with AVX2 and spread across every core, with a key-value cache for generation. One program for Windows, macOS and Linux.',
+    'The first build ran at 0.43× PyTorch. Parallel activations, a vectorised exponential, keeping activations when they fit and blocked attention brought it to 0.68×, with half the memory.',
+    [['0.68×', 'PyTorch speed'], ['0.5×', 'PyTorch memory'], ['__BIN_MB__ MB', 'one program, GPU included']], 'crates/core/src/gemm.rs'],
+  gpu: ['GPU backend', 'Fifteen compute kernels written in WGSL and run through wgpu: one code path for Vulkan, Metal and DirectX 12, so NVIDIA, AMD, Intel and Apple GPUs all work. Generation and LoRA training both run on the card.',
+    'Weights live in f16, 8-bit or 4-bit and are unpacked inside the matrix kernel, never expanded in memory. Each format is checked against the CPU engine on the same values.',
+    [['15', 'kernels'], ['4', 'weight formats'], ['1e-8', 'loss gap vs CPU']], 'crates/gpu/src/kernels.rs'],
+  wasm: ['Browser backend', 'The same Rust crate compiled to WebAssembly with SIMD. It trains and generates inside a browser tab: nothing to install, and the text never leaves the page.',
+    'The browser has no GPU compute in most setups and little memory, so this build uses its own packed matrix kernel and a tighter cache budget. The live demo on this page is this build.',
+    [['__WASM_MB__ MB', 'engine'], ['0', 'servers involved']], 'crates/wasm/src/lib.rs'],
+  exp: ['Exports', 'A trained model leaves Pythia in the formats the ecosystem already runs: a PEFT adapter, a merged Hugging Face model, or a GGUF file for llama.cpp, Ollama and LM Studio.',
+    'GGUF stores attention weights in a different order than Hugging Face. Pythia rewrites them and the rotary settings exactly, then llama.cpp is run on the file as a test.',
+    [['3', 'export formats'], ['identical', 'text in llama.cpp']], 'crates/core/src/export.rs · gguf.rs'],
+};
+const det = document.getElementById('det');
+function show(k) {
+  const [t, what, hard, kv, file] = L[k];
+  det.innerHTML = `<h3>${t}</h3><p class="what">${what}</p><h4>Why it is hard</h4><p class="hard">${hard}</p><div class="kv">${kv.map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('')}</div><h4>In the code</h4><code>${file}</code>`;
+  document.querySelectorAll('.lay').forEach(b => b.setAttribute('aria-selected', b.dataset.l === k));
+}
+document.querySelectorAll('.lay').forEach(b => b.addEventListener('click', () => show(b.dataset.l)));
+show('tok');
+})();
+</script>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pythia</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="logo"><svg class="mark" viewBox="-.07 -.07 14 13" aria-hidden="true"><rect x="4" y="0" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="0" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="0" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="0" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="0" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="0" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="10" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="11" y="1" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="1" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="10" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="11" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="12" y="2" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="0" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="1" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="10" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="11" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="12" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="13" y="3" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="0" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="1" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="4" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="4" y="4" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="5" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="4" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="10" y="4" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="11" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="12" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="13" y="4" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="0" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="1" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="5" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="4" y="5" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="5" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="5" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="10" y="5" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="11" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="12" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="13" y="5" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="1" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="10" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="11" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="12" y="6" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="2" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="10" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="11" y="7" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="3" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="10" y="8" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="4" y="9" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="9" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="9" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="9" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="9" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="9" y="9" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="5" y="10" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="10" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="7" y="10" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="8" y="10" width=".86" height=".86" rx=".12" fill="currentColor"/><rect x="6" y="11" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="7" y="11" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="5" y="12" width=".86" height=".86" rx=".12" fill="#ff4f00"/><rect x="8" y="12" width=".86" height=".86" rx=".12" fill="#ff4f00"/></svg>Pythia</div>
+    <nav class="steps" aria-label="Steps">
+      <button class="step" data-v="model" aria-current="true"><span class="n">01</span><span>Model</span><span class="d"></span></button>
+      <button class="step" data-v="teach" aria-current="false"><span class="n">02</span><span>Teach</span><span class="d"></span></button>
+      <button class="step" data-v="talk" aria-current="false"><span class="n">03</span><span>Talk</span><span class="d"></span></button>
+      <button class="step" data-v="export" aria-current="false"><span class="n">04</span><span>Export</span><span class="d"></span></button>
+    </nav>
+    <div class="compute">
+      <label>Compute</label>
+      <div class="seg" id="dev" role="group" aria-label="Device"><button data-d="auto" aria-pressed="true">Auto</button><button data-d="gpu" aria-pressed="false">GPU</button><button data-d="cpu" aria-pressed="false">CPU</button></div>
+      <label>GPU weights</label>
+      <div class="seg" id="wfmt" role="group" aria-label="GPU weight format"><button data-w="auto" aria-pressed="true">Auto</button><button data-w="f16" aria-pressed="false">16</button><button data-w="q8" aria-pressed="false">8</button><button data-w="q4" aria-pressed="false">4</button></div>
+      <div class="hw" id="hw">Looking for a GPU…</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- 1 MODEL -->
+    <section class="view on" id="v-model">
+      <div class="head"><div><h1>Choose a model</h1><p>Any Llama, Mistral, Qwen2 or SmolLM2 model from Hugging Face. Everything stays on this computer.</p></div></div>
+      <div class="cols w">
+        <div>
+          <div class="card">
+            <h2>On this computer</h2>
+            <div class="mlist" id="mlist"></div>
+            <button class="btn ghost" id="openDir">Open a model folder…</button>
+          </div>
+          <div class="card">
+            <h2>Download from Hugging Face</h2>
+            <div class="row"><input class="field mono" id="repo" placeholder="organisation/model" spellcheck="false" aria-label="Hugging Face model id"><button class="btn" id="dl">Download</button></div>
+            <div class="sugg" id="sugg"></div>
+            <div class="bar" id="dlbar" hidden><i></i></div>
+            <p class="msg" id="dlmsg"></p>
+          </div>
+        </div>
+        <div class="card" id="minfo"><p class="empty">No model open yet. The built-in demo opens in under a second.</p></div>
+      </div>
+    </section>
+
+    <!-- 2 TEACH -->
+    <section class="view" id="v-teach">
+      <div class="head"><div><h1>Teach it your way</h1><p>Give it your notes, posts, playbooks or chats. Pythia trains a small adapter on top of the model; the model itself never changes.</p></div></div>
+      <div class="cols">
+        <div>
+          <div class="card">
+            <div class="drop" id="drop"><div><b>Drop files or a folder here</b><span class="mid">.txt or .md, or .jsonl with conversations (messages) or prompt and completion</span><div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost" id="addFiles">Add files…</button></div></div></div>
+            <textarea id="paste" placeholder="…or paste text here" style="margin-top:12px" aria-label="Text to learn from"></textarea>
+            <div class="row" style="margin-top:8px;justify-content:space-between"><button class="btn ghost" id="addText">Add this text</button><button class="btn ghost" id="clearData">Clear all</button></div>
+            <ul class="srcs" id="srcs"></ul>
+            <p class="msg" id="dstat"></p>
+          </div>
+        </div>
+        <div>
+          <div class="card">
+            <h2>Training</h2>
+            <div class="seg" id="effort" role="group" aria-label="Effort"><button data-s="150" aria-pressed="false">Quick</button><button data-s="400" aria-pressed="true">Standard</button><button data-s="1200" aria-pressed="false">Deep</button></div>
+            <details><summary>Advanced</summary>
+              <div class="opts">
+                <label>Steps<input id="oSteps" type="number" min="1" value="400"></label>
+                <label>Adapter rank<select id="oRank"><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
+                <label>Learning rate<input id="oLr" class="mono" value="auto"></label>
+                <label>Context (tokens)<select id="oSeq"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+                <label>Batch<select id="oBatch"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
+              </div>
+            </details>
+            <div class="row" style="margin-top:14px"><button class="btn hot" id="trainBtn">Start training</button><button class="btn ghost" id="stopBtn" hidden>Stop</button><span class="mid" id="tdev" style="font-size:13px"></span></div>
+            <div class="kpis">
+              <div><b id="kStep">–</b><span>step</span></div>
+              <div><b id="kBase">–</b><span>held-out loss, before</span></div>
+              <div><b id="kBest" style="color:var(--hot)">–</b><span>held-out loss, now</span></div>
+              <div><b id="kSpeed">–</b><span>tokens / s</span></div>
+            </div>
+            <canvas id="chart" aria-label="Loss during training"></canvas>
+            <div class="legend"><span><i style="background:var(--mid)"></i>training loss</span><span><i style="background:var(--hot)"></i>held-out loss (text it never trains on)</span></div>
+            <p class="msg" id="tmsg"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 TALK -->
+    <section class="view" id="v-talk">
+      <div class="head"><div><h1>Talk to it</h1><p>Same prompt, before and after. The left side is the base model, the right side is yours.</p></div></div>
+      <div class="card">
+        <div class="row" id="modeRow" hidden style="margin-bottom:10px;justify-content:space-between"><div class="seg" id="mode" role="group" aria-label="Mode" style="width:260px"><button data-m="chat" aria-pressed="true">Chat</button><button data-m="text" aria-pressed="false">Continue text</button></div><input class="field" id="system" placeholder="System prompt (optional)" aria-label="System prompt" style="max-width:520px"></div>
+        <textarea id="prompt" style="min-height:80px" aria-label="Prompt">The market</textarea>
+        <div class="row" style="margin-top:10px;justify-content:space-between">
+          <div class="ctl"><label>Length <input type="range" id="gLen" min="20" max="400" value="120"> <span class="num" id="gLenV">120</span></label><label>Temperature <input type="range" id="gTemp" min="0" max="150" value="80"> <span class="num" id="gTempV">0.80</span></label></div>
+          <div class="row"><button class="btn ghost" id="genStop" hidden>Stop</button><button class="btn" id="genBtn">Write</button></div>
+        </div>
+      </div>
+      <div class="talk">
+        <div class="card out"><h2>Base model <span class="mid num" id="gBaseT"></span></h2><div class="txt mid" id="gBase">Press Write.</div></div>
+        <div class="card out yours"><h2>Your model <span class="num" id="gYoursT" style="color:var(--hot)"></span></h2><div class="txt mid" id="gYours">Train in step 2, then press Write.</div></div>
+      </div>
+    </section>
+
+    <!-- 4 EXPORT -->
+    <section class="view" id="v-export">
+      <div class="head"><div><h1>Take it anywhere</h1><p>Your model leaves Pythia in the formats the rest of the ecosystem already runs.</p></div></div>
+      <div class="exp">
+        <div class="card"><h2>GGUF file</h2><p>One file for Ollama, LM Studio and llama.cpp, with your adapter merged in. A Modelfile is written next to it.</p><code>ollama create mine -f Modelfile</code><button class="btn" data-x="gguf">Save GGUF…</button></div>
+        <div class="card"><h2>LoRA adapter</h2><p>A few megabytes, in the Hugging Face PEFT format. Loads in Pythia, PEFT, vLLM and llama.cpp on top of the same base model.</p><code>adapter_config.json
+adapter_model.safetensors</code><button class="btn ghost" data-x="adapter">Save adapter…</button></div>
+        <div class="card"><h2>Full model</h2><p>The base with your adapter merged, as a Hugging Face folder in bfloat16. Loads in Transformers like any other model.</p><code>model.safetensors
+config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Save model folder…</button></div>
+      </div>
+      <p class="msg" id="xmsg"></p>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

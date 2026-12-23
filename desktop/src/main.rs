@@ -1,0 +1,460 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Pythia desktop: one window around the engine. Pick a model, give it text,
+//! train a LoRA adapter on the CPU or any GPU, talk to it, export it.
+//! Every heavy call runs on a worker thread and reports progress as events.
+
+use pythia_core::{
+    chat::{self, ChatTemplate},
+    export, gguf, io,
+    generate::{generate, Sampler},
+    model::{Grads, Model, Ws, TARGETS},
+    safetensors::Dt,
+    train::{evaluate_data, lr_at, sample_data, AdamW, Data},
+    util::Rng,
+    Tokenizer,
+};
+use pythia_gpu::{GpuInfo, GpuModel, WFmt};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::{
+    fs,
+    io::{Read, Write},
+    panic::{catch_unwind, AssertUnwindSafe},
+    path::{Path, PathBuf},
+    sync::{atomic::{AtomicBool, Ordering}, Mutex, MutexGuard, OnceLock},
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+type Res<T> = Result<T, String>;
+
+// ---------- state ----------
+
+struct Loaded { dir: PathBuf, name: String, m: Model, tok: Tokenizer, tpl: Option<ChatTemplate>, gpu: Option<GpuModel>, run: Option<PathBuf>, trained: bool }
+
+#[derive(Clone)]
+struct Source { name: String, text: String, jsonl: bool }
+
+#[derive(Clone, Deserialize, Serialize)]
+struct Compute { device: String, weights: String }
+impl Default for Compute { fn default() -> Self { Compute { device: "auto".into(), weights: "auto".into() } } }
+
+#[derive(Default)]
+struct Engine { cur: Option<Loaded>, data: Vec<Source>, compute: Compute }
+
+#[derive(Default)]
+struct St { eng: Mutex<Engine>, stop: AtomicBool, busy: AtomicBool }
+impl St { fn lock(&self) -> MutexGuard<'_, Engine> { self.eng.lock().unwrap_or_else(|p| p.into_inner()) } }
+
+/// Only one heavy job at a time: loading, training, generating, exporting.
+struct Busy<'a>(&'a AtomicBool);
+impl<'a> Busy<'a> {
+    fn take(b: &'a AtomicBool) -> Res<Busy<'a>> {
+        if b.swap(true, Ordering::SeqCst) { Err("Pythia is still busy with the previous task.".into()) } else { Ok(Busy(b)) }
+    }
+}
+impl Drop for Busy<'_> { fn drop(&mut self) { self.0.store(false, Ordering::SeqCst) } }
+
+fn panic_msg(e: Box<dyn std::any::Any + Send>) -> String {
+    e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| "internal error".into())
+}
+/// Run `f` on a worker thread; a panic comes back as an error instead of closing the app.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(move || catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|e| Err(panic_msg(e))))
+        .await.map_err(|e| e.to_string())?
+}
+
+static GPU: OnceLock<Result<GpuInfo, String>> = OnceLock::new();
+fn gpu_info() -> &'static Result<GpuInfo, String> { GPU.get_or_init(pythia_gpu::probe) }
+
+// ---------- hardware and compute choice ----------
+
+#[derive(Serialize)]
+struct Hw { gpu: Option<GpuView>, gpu_error: Option<String>, threads: usize, os: &'static str }
+#[derive(Serialize)]
+struct GpuView { name: String, backend: String, kind: String, max_buffer_mb: u64 }
+
+#[tauri::command]
+async fn hardware() -> Res<Hw> {
+    blocking(|| {
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let (gpu, gpu_error) = match gpu_info() {
+            Ok(i) => (Some(GpuView { name: i.name.clone(), backend: i.backend.clone(), kind: i.kind.clone(), max_buffer_mb: i.max_buffer_mb }), None),
+            Err(e) => (None, Some(e.clone())),
+        };
+        Ok(Hw { gpu, gpu_error, threads, os: std::env::consts::OS })
+    }).await
+}
+
+/// Weight format for the GPU when left on auto: keep the base under ~3 GB.
+fn auto_format(params: usize) -> WFmt {
+    let p = params as f64;
+    if p * 2.0 <= 3e9 { WFmt::F16 } else if p * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 }
+}
+fn real_gpu() -> bool { matches!(gpu_info(), Ok(i) if i.kind != "software") }
+
+#[derive(Clone, Copy, PartialEq)]
+enum Dev { Cpu, Gpu(WFmt) }
+fn resolve(c: &Compute, params: usize) -> Dev {
+    // small models are faster on the CPU: each GPU dispatch has a fixed cost
+    let gpu = match c.device.as_str() { "gpu" => true, "cpu" => false, _ => real_gpu() && params >= 50_000_000 };
+    if !gpu { return Dev::Cpu; }
+    Dev::Gpu(match c.weights.as_str() { "auto" | "" => auto_format(params), w => WFmt::parse(w).unwrap_or(WFmt::F16) })
+}
+fn dev_label(d: Dev) -> String {
+    match d {
+        Dev::Cpu => format!("CPU · {} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)),
+        Dev::Gpu(f) => format!("{} · {}", gpu_info().as_ref().map(|i| i.name.clone()).unwrap_or_else(|_| "GPU".into()), f.tag()),
+    }
+}
+
+#[tauri::command]
+async fn set_compute(app: AppHandle, device: String, weights: String) -> Res<String> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?;
+        let mut e = st.lock(); e.compute = Compute { device, weights };
+        let params = e.cur.as_ref().map(|l| l.m.n_params()).unwrap_or(0); let d = resolve(&e.compute, params);
+        if let Some(l) = e.cur.as_mut() { if let (Some(g), Dev::Gpu(f)) = (&l.gpu, d) { if g.fmt != f { l.gpu = None } } }
+        Ok(dev_label(d))
+    }).await
+}
+
+// ---------- models ----------
+
+fn data_dir(app: &AppHandle) -> PathBuf { app.path().app_data_dir().unwrap_or_else(|_| PathBuf::from(".")) }
+fn models_dir(app: &AppHandle) -> PathBuf { data_dir(app).join("models") }
+fn runs_dir(app: &AppHandle) -> PathBuf { data_dir(app).join("runs") }
+fn demo_dir(app: &AppHandle) -> Option<PathBuf> {
+    let mut c = vec![];
+    if let Ok(r) = app.path().resource_dir() { c.push(r.join("models").join("base-3m")) }
+    c.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("learn").join("base-3m"));
+    c.into_iter().find(|p| p.join("config.json").exists())
+}
+fn dir_mb(d: &Path) -> f64 {
+    fs::read_dir(d).map(|it| it.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum::<u64>() as f64 / 1e6).unwrap_or(0.0)
+}
+
+#[derive(Serialize)]
+struct Entry { name: String, dir: String, source: &'static str, size_mb: f64 }
+
+#[tauri::command]
+fn list_models(app: AppHandle) -> Vec<Entry> {
+    let mut v = vec![];
+    if let Some(d) = demo_dir(&app) { v.push(Entry { name: "Pythia demo · 3M".into(), dir: d.to_string_lossy().into(), source: "built-in", size_mb: dir_mb(&d) }) }
+    if let Ok(it) = fs::read_dir(models_dir(&app)) {
+        let mut ds: Vec<PathBuf> = it.flatten().map(|e| e.path()).filter(|p| p.join("config.json").exists()).collect(); ds.sort();
+        for d in ds { let n = d.file_name().unwrap().to_string_lossy().replacen("--", "/", 1); v.push(Entry { name: n, size_mb: dir_mb(&d), dir: d.to_string_lossy().into(), source: "downloaded" }) }
+    }
+    v
+}
+
+#[derive(Serialize)]
+struct ModelInfo { name: String, dir: String, arch: String, params: usize, layers: usize, dim: usize, heads: usize, kv_heads: usize, vocab: usize,
+    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool }
+
+fn info(l: &Loaded, c: &Compute) -> ModelInfo {
+    let m = &l.m; let p = m.n_params();
+    let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
+    ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
+        heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
+        recommended: auto_format(p).tag().into(), device: dev_label(resolve(c, p)), adapter: l.trained, chat: l.tpl.is_some() }
+}
+
+#[tauri::command]
+async fn open_model(app: AppHandle, dir: String) -> Res<ModelInfo> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?;
+        let d = PathBuf::from(&dir);
+        if !d.join("config.json").exists() { return Err("This folder has no config.json. Pick a Hugging Face model folder.".into()) }
+        st.lock().cur = None; // free the previous model first
+        // matrices stay in the files until a device needs them: the GPU streams them, the CPU reads them all
+        let (m, tok) = io::load_dir_lazy(&d)?; let tpl = ChatTemplate::from_dir(&d)?;
+        let name = if Some(&d) == demo_dir(&app).as_ref() { "Pythia demo · 3M".to_string() } else { d.file_name().map(|s| s.to_string_lossy().replacen("--", "/", 1)).unwrap_or_else(|| "model".into()) };
+        let mut e = st.lock();
+        let l = Loaded { dir: d, name, m, tok, tpl, gpu: None, run: None, trained: false };
+        let i = info(&l, &e.compute); e.cur = Some(l); Ok(i)
+    }).await
+}
+
+/// Download a model from Hugging Face (or the mirror in HF_ENDPOINT) into the app's model folder.
+#[tauri::command]
+async fn download_model(app: AppHandle, repo: String) -> Res<String> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; st.stop.store(false, Ordering::SeqCst);
+        let repo = repo.trim().trim_matches('/').to_string();
+        if repo.split('/').count() != 2 || repo.contains("..") { return Err("Use the form organisation/model, for example Qwen/Qwen2.5-0.5B-Instruct.".into()) }
+        let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into());
+        let out = models_dir(&app).join(repo.replace('/', "--")); fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+        let get = |f: &str, required: bool| -> Res<bool> {
+            let dest = out.join(f); if dest.exists() { return Ok(true) }
+            let mut req = ureq::get(&format!("{base}/{repo}/resolve/main/{f}"));
+            if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }
+            let r = match req.call() {
+                Ok(r) => r,
+                Err(ureq::Error::Status(404, _)) if !required => return Ok(false),
+                Err(ureq::Error::Status(401 | 403, _)) => return Err(format!("{repo} needs a Hugging Face account and accepted terms. Set HF_TOKEN and try again.")),
+                Err(e) => return Err(format!("{f}: {e}")),
+            };
+            let total: u64 = r.header("Content-Length").and_then(|x| x.parse().ok()).unwrap_or(0);
+            let tmp = out.join(format!("{f}.part")); let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            let mut rd = r.into_reader(); let mut buf = vec![0u8; 1 << 20]; let mut done = 0u64; let mut last = Instant::now();
+            loop {
+                if st.stop.load(Ordering::SeqCst) { drop(w); fs::remove_file(&tmp).ok(); return Err("Download stopped.".into()) }
+                let n = rd.read(&mut buf).map_err(|e| e.to_string())?; if n == 0 { break }
+                w.write_all(&buf[..n]).map_err(|e| e.to_string())?; done += n as u64;
+                if last.elapsed().as_millis() > 150 { last = Instant::now(); app.emit("download", json!({"file": f, "done": done, "total": total})).ok(); }
+            }
+            drop(w); fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+            app.emit("download", json!({"file": f, "done": done, "total": total.max(done)})).ok(); Ok(true)
+        };
+        get("config.json", true)?; get("tokenizer.json", true)?;
+        for f in ["tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { get(f, false)?; }
+        if get("model.safetensors.index.json", false)? { for p in io::weight_files(&out)? { get(&p.file_name().unwrap().to_string_lossy(), true)?; } } else { get("model.safetensors", true)?; }
+        io::load_config(&out)?; // fails early on architectures the engine does not support
+        Ok(out.to_string_lossy().into())
+    }).await
+}
+
+// ---------- data ----------
+
+#[derive(Serialize)]
+struct DataInfo { sources: Vec<(String, usize, bool)>, chars: usize, tokens: Option<usize> }
+
+fn data_info(e: &Engine) -> DataInfo {
+    // exactly what training will see: conversations rendered with the chat template, documents joined
+    let tokens = e.cur.as_ref().and_then(|l| build_data(&l.tok, l.tpl.as_ref(), eos_of(&l.m, &l.tok), &e.data).ok()).map(|d| d.train.len() + d.val.len());
+    DataInfo { sources: e.data.iter().map(|s| (s.name.clone(), s.text.chars().count(), s.jsonl)).collect(), chars: e.data.iter().map(|s| s.text.len()).sum(), tokens }
+}
+
+#[tauri::command]
+async fn add_data(app: AppHandle, paths: Vec<String>, text: Option<String>) -> Res<DataInfo> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?;
+        let mut add = vec![];
+        for p in paths {
+            let p = PathBuf::from(p);
+            let files: Vec<PathBuf> = if p.is_dir() { fs::read_dir(&p).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|f| f.is_file()).collect() } else { vec![p] };
+            for f in files {
+                let ext = f.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if !["txt", "md", "markdown", "jsonl", "csv", "json", "html", "rs", "py", "js", "ts", "sol"].contains(&ext.as_str()) { continue }
+                let b = fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+                let Ok(t) = String::from_utf8(b) else { continue };
+                add.push(Source { name: f.file_name().unwrap().to_string_lossy().into(), text: t, jsonl: ext == "jsonl" });
+            }
+        }
+        if let Some(t) = text { if !t.trim().is_empty() { add.push(Source { name: "Pasted text".into(), text: t, jsonl: false }) } }
+        if add.is_empty() { return Err("No readable text found. Use .txt, .md or .jsonl files.".into()) }
+        let mut e = st.lock(); e.data.extend(add); Ok(data_info(&e))
+    }).await
+}
+
+#[tauri::command]
+async fn clear_data(app: AppHandle) -> Res<DataInfo> {
+    blocking(move || { let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let mut e = st.lock(); e.data.clear(); Ok(data_info(&e)) }).await
+}
+
+fn eos_of(m: &Model, tok: &Tokenizer) -> Option<u32> { m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>")).or(tok.token_id("</s>")) }
+
+fn build_data(tok: &Tokenizer, tpl: Option<&ChatTemplate>, eos: Option<u32>, src: &[Source]) -> Res<Data> {
+    let mut d = Data::default(); let mut plain: Vec<(usize, usize)> = vec![];
+    for s in src {
+        if s.jsonl && chat::is_chat_jsonl(&s.text) {
+            let t = tpl.ok_or_else(|| format!("{} holds conversations, but this model has no chat template. Pick an Instruct model.", s.name))?;
+            let x = Data::from_chat_jsonl(tok, t, &s.text, 0.1).map_err(|e| format!("{}: {e}", s.name))?;
+            let off = d.train.len(); d.starts.extend(x.starts.iter().map(|s| s + off)); let voff = d.val.len(); d.val_starts.extend(x.val_starts.iter().map(|s| s + voff)); d.train.extend(x.train); d.train_mask.extend(x.train_mask); d.val.extend(x.val); d.val_mask.extend(x.val_mask); continue;
+        }
+        // one example per line for lists of short posts, otherwise paragraphs
+        let per_line = !s.text.contains("\n\n") && s.text.lines().count() > 20;
+        let x = if s.jsonl { Data::from_jsonl(tok, &s.text, eos, 0.1)? } else { Data::from_text(tok, &s.text, eos, per_line, 0.1) };
+        plain.push((d.train.len(), d.train.len() + x.train.len()));
+        d.train.extend(x.train); d.train_mask.extend(x.train_mask); d.val.extend(x.val); d.val_mask.extend(x.val_mask);
+    }
+    // conversations start their windows at their beginning; when mixed with plain text, the text gets window starts too
+    if !d.starts.is_empty() { for (a, b) in plain { let mut p = a; while p < b { d.starts.push(p); p += 256 } } d.starts.sort_unstable() }
+    Ok(d)
+}
+
+// ---------- training ----------
+
+#[derive(Deserialize)]
+struct TrainOpts { steps: usize, rank: usize, lr: f32, seq: usize, batch: usize }
+
+fn eval_now(m: &Model, gm: Option<&mut GpuModel>, d: &Data, t: usize, b: usize, ws: &mut Ws) -> f32 {
+    match gm { Some(g) => g.evaluate_data(d, t, b), None => evaluate_data(m, d, t, b, ws) }
+}
+fn stamp() -> String { let s = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0); format!("{s:x}") }
+
+#[tauri::command]
+async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; st.stop.store(false, Ordering::SeqCst);
+        let mut guard = st.lock(); let e = &mut *guard;
+        let l = e.cur.as_mut().ok_or("Open a model first.")?;
+        if e.data.is_empty() { return Err("Add some text to learn from first.".into()) }
+        let data = build_data(&l.tok, l.tpl.as_ref(), eos_of(&l.m, &l.tok), &e.data)?;
+        let (b, t, steps) = (opts.batch.clamp(1, 64), opts.seq.clamp(16, l.m.cfg.max_pos), opts.steps.clamp(1, 100_000));
+        if data.train.len() < t + 2 { return Err(format!("Not enough text yet: {} tokens, the model needs more than {t}. Add more, or lower the context length.", data.train.len())) }
+        if data.val.len() < 2 { return Err("Not enough text to keep a held-out part for measuring progress. Add a little more.".into()) }
+
+        l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0);
+        l.gpu = None; l.trained = false; l.run = None;
+        let dev = resolve(&e.compute, l.m.n_params());
+        if dev == Dev::Cpu { l.m.materialize()? }
+        let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
+        let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect();
+        while slug.contains("--") { slug = slug.replace("--", "-") }
+        let out = runs_dir(&app).join(format!("{}-{}", slug.trim_matches('-'), stamp()));
+        let trainable: Vec<usize> = (0..l.m.p.len()).filter(|&i| l.m.train[i]).collect();
+        app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": steps, "trainable": l.m.n_trainable(), "params": l.m.n_params(),
+            "train_tokens": data.train.len(), "val_tokens": data.val.len()})).ok();
+
+        let mut ws = Ws::new(); let mut g = Grads::new(&l.m); let mut opt = AdamW::new(&l.m, 0.0); let mut rng = Rng::new(1);
+        let eb = b.max(4); let warm = 10.min(steps / 2); let every = (steps / 12).clamp(5, 100);
+        let v0 = eval_now(&l.m, gm.as_mut(), &data, t, eb, &mut ws);
+        app.emit("train", json!({"phase": "eval", "step": 0, "val": v0})).ok();
+        let (mut x, mut y) = (vec![], vec![]); let t0 = Instant::now(); let mut ema = f32::NAN; let mut best = v0; let mut best_p: Option<Vec<Vec<f32>>> = None;
+        let mut log = vec![json!({"step": 0, "val": v0})]; let mut step = 0; let mut stopped = false; let mut last_eval = 0;
+        while step < steps {
+            if st.stop.load(Ordering::SeqCst) { stopped = true; break }
+            let lr = lr_at(step, steps, warm, opts.lr);
+            sample_data(&data, b, t, &mut rng, &mut x, &mut y);
+            let (loss, gn) = match gm.as_mut() {
+                Some(gg) => gg.step(&x, &y, b, t, lr),
+                None => { g.zero(); let (s, c) = l.m.forward_backward(&x, &y, b, t, &mut ws, Some(&mut g)); let gn = opt.step(&mut l.m, &g, lr); ((s / c.max(1) as f64) as f32, gn) }
+            };
+            step += 1; ema = if ema.is_nan() { loss } else { 0.9 * ema + 0.1 * loss };
+            let secs = t0.elapsed().as_secs_f64();
+            app.emit("train", json!({"phase": "step", "step": step, "steps": steps, "loss": loss, "ema": ema, "lr": lr, "grad": gn, "secs": secs, "tok_s": (step * b * t) as f64 / secs})).ok();
+            if step % every == 0 || step == steps {
+                let v = eval_now(&l.m, gm.as_mut(), &data, t, eb, &mut ws); last_eval = step;
+                app.emit("train", json!({"phase": "eval", "step": step, "val": v})).ok(); log.push(json!({"step": step, "train": ema, "val": v, "secs": secs}));
+                if v < best { best = v; if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut l.m) } best_p = Some(trainable.iter().map(|&i| l.m.p[i].clone()).collect()); }
+            }
+        }
+        if stopped && step > last_eval && step > 0 {
+            let v = eval_now(&l.m, gm.as_mut(), &data, t, eb, &mut ws);
+            app.emit("train", json!({"phase": "eval", "step": step, "val": v})).ok();
+            if v < best { best = v; if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut l.m) } best_p = Some(trainable.iter().map(|&i| l.m.p[i].clone()).collect()); }
+        }
+        // keep the checkpoint that did best on the held-out text
+        match best_p { Some(bp) => { for (k, &i) in trainable.iter().enumerate() { l.m.p[i] = bp[k].clone() } if let Some(gg) = gm.as_ref() { gg.upload_trainable(&l.m) } }
+            None => if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut l.m) } }
+        io::save_adapter_dir(&l.m, &l.name, &out)?;
+        fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"base": l.dir, "device": dev_label(dev), "base_val": v0, "best_val": best, "log": log})).unwrap()).ok();
+        l.gpu = gm; l.trained = true; l.run = Some(out.clone());
+        let r = json!({"phase": "done", "base_val": v0, "best_val": best, "steps": step, "stopped": stopped, "out": out, "secs": t0.elapsed().as_secs_f64()});
+        app.emit("train", r.clone()).ok(); Ok(r)
+    }).await
+}
+
+#[tauri::command]
+fn stop(app: AppHandle) { app.state::<St>().stop.store(true, Ordering::SeqCst) }
+
+// ---------- talking to it ----------
+
+#[derive(Deserialize)]
+struct GenOpts { id: String, prompt: String, max: usize, temperature: f32, top_p: f32, adapter: bool, #[serde(default)] chat: bool, #[serde(default)] system: String }
+
+#[tauri::command]
+async fn generate_text(app: AppHandle, opts: GenOpts) -> Res<String> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; st.stop.store(false, Ordering::SeqCst);
+        let mut guard = st.lock(); let e = &mut *guard;
+        let l = e.cur.as_mut().ok_or("Open a model first.")?;
+        let use_ad = opts.adapter && l.trained;
+        let (ids, stops) = match (&l.tpl, opts.chat) {
+            (Some(t), true) => {
+                let mut msgs = vec![]; if !opts.system.trim().is_empty() { msgs.push(json!({"role": "system", "content": opts.system})) }
+                msgs.push(json!({"role": "user", "content": opts.prompt}));
+                (l.tok.encode(&t.render(&serde_json::Value::Array(msgs), None, true)?, false), t.stop_tokens(&l.tok, &l.m.cfg.eos))
+            }
+            _ => (l.tok.encode(&opts.prompt, true), l.m.cfg.eos.clone()),
+        };
+        let room = l.m.cfg.max_pos.saturating_sub(ids.len() + 1); if room == 0 { return Err("The prompt is longer than the model's context.".into()) }
+        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: 1.1 };
+        let tok = &l.tok; let stop = &st.stop; let mut acc: Vec<u32> = vec![];
+        let mut on = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true); if !txt.ends_with('\u{FFFD}') { app.emit("gen", json!({"id": opts.id, "text": txt})).ok(); } !stop.load(Ordering::SeqCst) };
+        let max = opts.max.min(room);
+        let out = match resolve(&e.compute, l.m.n_params()) {
+            Dev::Gpu(f) => {
+                if l.gpu.as_ref().map_or(true, |g| g.fmt != f) { l.gpu = None; l.gpu = Some(GpuModel::new(&mut l.m, f)?) }
+                let g = l.gpu.as_mut().unwrap(); g.lora_on = use_ad && l.m.lora_r > 0; let o = g.generate(&ids, max, &s, 0, &stops, &mut on); g.lora_on = l.m.lora_r > 0; o
+            }
+            Dev::Cpu => { l.m.materialize()?; let on0 = l.m.lora_on; l.m.lora_on = use_ad && l.m.lora_r > 0; let o = generate(&mut l.m, &ids, max, &s, 0, &stops, &mut on); l.m.lora_on = on0; o }
+        };
+        Ok(l.tok.decode(&out, true))
+    }).await
+}
+
+// ---------- export ----------
+
+#[tauri::command]
+async fn export_model(app: AppHandle, kind: String, dest: String) -> Res<String> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?;
+        let e = st.lock(); let l = e.cur.as_ref().ok_or("Open a model first.")?;
+        if !l.trained && kind == "adapter" { return Err("Train first: there is no adapter yet.".into()) }
+        let dest = PathBuf::from(dest);
+        let w = |p: &Path, b: &[u8]| fs::write(p, b).map_err(|e| format!("{}: {e}", p.display()));
+        match kind.as_str() {
+            "adapter" => { io::save_adapter_dir(&l.m, &l.name, &dest)?; }
+            "merged" => {
+                fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+                let mut m = l.m.clone(); if m.lora_r > 0 && l.trained { m.merge_lora() }
+                w(&dest.join("model.safetensors"), &export::save_model(&m, Dt::BF16))?;
+                for f in ["config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { if l.dir.join(f).exists() { fs::copy(l.dir.join(f), dest.join(f)).ok(); } }
+            }
+            "gguf" => {
+                let mut m = l.m.clone(); if !l.trained { m.remove_lora() }
+                let b = gguf::write(&m, &l.tok, &l.name, true); w(&dest, &b)?;
+                if let (Some(dir), Some(f)) = (dest.parent(), dest.file_name()) {
+                    let mf = dir.join("Modelfile"); if !mf.exists() { w(&mf, format!("FROM ./{}\n", f.to_string_lossy()).as_bytes())? }
+                }
+            }
+            _ => return Err(format!("unknown export {kind}")),
+        }
+        Ok(dest.to_string_lossy().into())
+    }).await
+}
+
+#[tauri::command]
+fn status(app: AppHandle) -> serde_json::Value {
+    let st = app.state::<St>();
+    if st.busy.load(Ordering::SeqCst) { return json!({"busy": true}) }
+    let e = st.lock();
+    json!({"busy": false, "model": e.cur.as_ref().map(|l| info(l, &e.compute)), "run": e.cur.as_ref().and_then(|l| l.run.clone()), "compute": e.compute,
+        "data": data_info(&e), "runs_dir": runs_dir(&app), "models_dir": models_dir(&app)})
+}
+
+#[cfg(feature = "selftest")]
+mod selftest {
+    //! End-to-end check of the real app: the page's own `__selftest` clicks through every step.
+    use tauri::{AppHandle, Manager};
+    fn dir() -> std::path::PathBuf { std::env::var("PYTHIA_SELFTEST_DIR").map(Into::into).unwrap_or_else(|_| std::env::temp_dir().join("pythia-selftest")) }
+    #[tauri::command] pub fn selftest_log(line: String) { println!("[selftest] {line}") }
+    #[tauri::command] pub fn selftest_text() -> String { std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../learn/data/trader.txt")).unwrap_or_default() }
+    #[tauri::command] pub fn selftest_env(name: String) -> Option<String> { std::env::var(format!("PYTHIA_SELFTEST_{name}")).ok() }
+    #[tauri::command] pub fn selftest_dir() -> String { let d = dir(); std::fs::create_dir_all(&d).ok(); d.to_string_lossy().into() }
+    #[tauri::command] pub async fn selftest_shot(name: String) {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        let d = dir(); std::fs::create_dir_all(&d).ok(); let out = d.join(format!("{name}.png"));
+        let _ = std::process::Command::new("import").args(["-window", "root", "-crop", "1280x840+0+0"]).arg(&out).status();
+    }
+    #[tauri::command] pub fn selftest_done(app: AppHandle, ok: bool) { println!("[selftest] {}", if ok { "PASSED" } else { "FAILED" }); app.exit(if ok { 0 } else { 1 }) }
+    pub fn start(app: &tauri::App) {
+        if std::env::var("PYTHIA_SELFTEST").is_err() { return }
+        let w = app.get_webview_window("main").expect("main window");
+        std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); w.eval("window.__selftest()").ok(); });
+    }
+}
+
+fn main() {
+    let b = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(St::default());
+    #[cfg(not(feature = "selftest"))]
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, status]);
+    #[cfg(feature = "selftest")]
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, status,
+        selftest::selftest_log, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
+        .setup(|app| { selftest::start(app); Ok(()) });
+    b.run(tauri::generate_context!()).expect("could not start Pythia");
+}

@@ -1,0 +1,10 @@
+[package]
+name = "pythia-agent"
+description = "Pythia's private on-chain research agent: deterministic tools, tool-call parsing, the agent loop and local memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pythia-core = { path = "../core", features = ["chat"] }
+serde_json = { version = "1", features = ["preserve_order"] }

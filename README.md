@@ -1,0 +1,195 @@
+# Pythia
+
+**The engine for private AI: train and run open language models on hardware you own, from a browser tab to a gaming GPU.**
+
+Pythia is a small, dependency-light engine written in Rust. It loads Llama-family models straight from
+Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5), fine-tunes them with LoRA or
+fully, generates text, and exports to the formats everyone else uses: PEFT adapters, Hugging Face
+checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
+
+The same code runs on the CPU (multithreaded), on any GPU through wgpu (Vulkan, Metal, DirectX 12, with the
+frozen base in f16, 8-bit or 4-bit), in a desktop app, and in WebAssembly, so a model can be trained inside a
+web page with nothing installed and no data leaving the device.
+
+```sh
+# downloads the model the first time (set HF_TOKEN for gated models)
+pythia train Qwen/Qwen2.5-0.5B tweets.txt --per-line
+pythia generate Qwen/Qwen2.5-0.5B --adapter runs/Qwen2.5-0.5B --prompt "gm"
+pythia export Qwen/Qwen2.5-0.5B --adapter runs/Qwen2.5-0.5B --gguf me.gguf
+# on a GPU, with the base model in 4 bits (QLoRA)
+pythia train Qwen/Qwen2.5-1.5B notes.txt --gpu --weights q4
+# instruction models: train on conversations, then talk to the result
+pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
+pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
+```
+
+## Install
+
+**Desktop app.** Download the installer for your system from the
+[latest release](https://github.com/PythiaLearning/pythia/releases/latest): `.exe` for Windows 10 and 11, `.dmg`
+for macOS (Apple silicon or Intel), `.AppImage` or `.deb` for Linux. It trains on your GPU through DirectX 12,
+Metal or Vulkan, and on the processor when there is none.
+
+**Command line.** Each release also has the `pythia` program for every system. Unpack it, put it on your
+`PATH`, and run `pythia` for help. Or build it from source with a Rust toolchain from [rustup.rs](https://rustup.rs):
+
+```sh
+cargo install --git https://github.com/PythiaLearning/pythia pythia-cli
+```
+
+**Releases.** Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds the installers
+and the command line on GitHub's Windows, macOS and Linux machines and attaches them to a draft release.
+Builds are not code-signed yet.
+
+## What it does
+
+| | |
+|---|---|
+| Models | `llama`, `mistral`, `qwen2` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, tied or untied embeddings, Llama 3 RoPE scaling. Both the classic and the transformers-5 `rope_parameters` config formats. |
+| Chat | The model's own chat template (`tokenizer_config.json` or `chat_template.jinja`) rendered with MiniJinja exactly as Transformers renders it, tools and dates included. JSONL conversations (`{"messages":[{"role","content"},...]}`, optional `"tools"`) train with the loss on the assistant's turns only; each training window ends just after an assistant turn and reaches back to the start of its conversation when it fits, so answers are trained with their question. `pythia chat` for a conversation in the terminal, `generate --chat` for one turn; the desktop app switches to chat mode for models that have a template. |
+| Tokenizers | Byte-level BPE from `tokenizer.json`: GPT-2, Llama 3, Qwen2 (with NFC) and SmolLM pre-tokenizers, added/special tokens, `ignore_merges`, BOS from the post-processor. |
+| Training | LoRA on any of q/k/v/o/gate/up/down (default: all, r=16, alpha=32, PEFT initialisation), full fine-tuning, or training from scratch from a config. AdamW, cosine schedule with warmup, gradient clipping, held-out evaluation, best checkpoint kept. Plain text (blank-line or one-per-line documents) or JSONL `{"prompt", "completion"}` with loss on completions only. |
+| Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. |
+| Memory | Every layer's activations are kept when they fit the budget; otherwise each layer is recomputed during the backward pass (activation checkpointing). Cross-entropy is chunked, so logits never fill memory even with 150k-token vocabularies. |
+| Generation | KV cache, temperature, top-k, top-p, repetition penalty, streaming. |
+| Export | PEFT `adapter_model.safetensors` + `adapter_config.json` (loads in `peft`; PEFT adapters also load in Pythia), merged Hugging Face checkpoint, GGUF (F16 or F32) with tokenizer, rope factors and the Llama Q/K permutation. |
+| GPU | `crates/gpu`: 15 WGSL compute kernels on wgpu, so one code path covers NVIDIA, AMD, Intel and Apple through Vulkan, DirectX 12 and Metal. Frozen weights stored in f32, f16, Q8 or Q4 (blocks of 32 with an f16 scale) and unpacked inside the matrix kernel. LoRA training (AdamW, clipping, best checkpoint) and generation with a KV cache run on the card. `--gpu --weights f16\|q8\|q4\|f32`, or `PYTHIA_DEVICE=gpu`. |
+| Platforms | Native (Linux, macOS, Windows) with Rayon threads; desktop app (Tauri); WebAssembly with SIMD (2.3 MB). |
+
+## The agent (first version)
+
+`crates/agent` is the research agent the engine was built for. The model decides what to check; Rust
+functions compute every number; the user's rules and past verdicts live in a file on their disk.
+
+```sh
+pythia tools                                     # the tool definitions the model sees
+pythia tool holder_map token.json                # run one tool on JSON data
+pythia remember "Pass when linked wallets hold more than 20%" --rule
+pythia agent Qwen/Qwen2.5-1.5B-Instruct --data token.json --save investigations.jsonl
+pythia train Qwen/Qwen2.5-1.5B-Instruct investigations.jsonl   # learn from your own saved runs
+```
+
+| Part | What it does |
+| --- | --- |
+| `holder_map` | Share of the top wallets and the largest one, clusters of wallets funded by the same source; pools, burn and exchange wallets reported apart |
+| `liquidity_check` | Liquidity against market cap, the locked share, days until the first lock ends |
+| `deployer_trace` | The deployer's earlier tokens: pulled liquidity, collapses from peak, serial launching |
+| `flow_scan` | Net flows of watched wallets in a time window, sells into pools, largest moves |
+| Thresholds | Every flag comes from a rule the user can set (`"rules"` in the data, e.g. `max_cluster`) |
+| Calls | Parsed from Qwen / Hermes `<tool_call>`, Mistral `[TOOL_CALLS]` and Llama 3.1 JSON |
+| Loop | The model's chat template renders the tools and the results; up to 6 rounds of calls |
+| Memory | `memory.jsonl`: rules always in the prompt, verdicts and notes recalled by shared words |
+| Learning | Each saved run is a conversation in the training format: the calls and the verdict are trained, tool output and questions are not |
+
+Live data is next: today the tools work on data given in a JSON file (`--data`); nodes and indexers for EVM
+and Solana will fill the same arguments. `cargo run -p pythia-agent --example teacher -- 300` writes example
+investigations (random token data, the real tool output, a verdict by fixed rules) to start a model off.
+
+## Verified against the reference implementations
+
+Everything in `tests/` runs against the real libraries. Last run: 23 December 2026.
+
+| Check | Result |
+|---|---|
+| Loss and **every gradient**, full fine-tune and LoRA, on Llama (GQA, tied), Llama (Llama 3 RoPE, biases, head_dim 24) and Qwen2 (MQA) layouts, vs PyTorch 2.16 + Transformers 5.27 + PEFT | max relative error 2.5e-6 (21/21 checks) |
+| Greedy generation with KV cache, with and without adapters | identical tokens |
+| Tokenizer vs Hugging Face `tokenizers`, 4 styles x 12 adversarial texts (emoji, CJK, combining accents, inline special tokens, digits, whitespace) | identical ids and decoded text |
+| Adapter trained by Pythia loaded in PEFT; merged export and from-scratch model loaded in Transformers | same loss to 1e-6 |
+| GGUF export run in llama.cpp (Llama, merged LoRA, Llama 3 RoPE + biases, Qwen2 + PEFT adapter) | identical tokenization and greedy text |
+| Chat templates of Qwen 2.5, Qwen 3, Llama 3.1 / 3.2 / 3.3, SmolLM3, Mistral Nemo, Phi-3.5 and Gemma 2, with and without tools and generation prompt, vs Transformers' renderer | identical text (72/72) |
+| Training mask on conversations (Qwen, Llama 3, Gemma formats) | trained tokens = the assistant replies and their end-of-turn marker, exactly |
+| Packed GEMM kernels vs a float64 reference, all layouts, edge sizes | < 1e-4 |
+| **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same three layouts, f32 weights, vs PyTorch + PEFT | max relative error 2.2e-6 (18/18) |
+| GPU with f16, Q8 and Q4 weights vs the CPU engine on the same dequantized values | loss within 2e-8, gradients within 2e-6 (12/12) |
+| A LoRA training run on the GPU vs the same run on the CPU | identical loss curve to 4 decimals |
+| Desktop app, end to end in the real window: download, open, add text, train (CPU and GPU Q4), generate, export adapter / merged / GGUF | passes (`--features selftest`) |
+
+What 4-bit costs, on the 3M demo model (held-out perplexity, `pythia eval`): f32 64.75, f16 64.75, Q8 64.78
+(+0.05%), Q4 67.08 (+3.6%). Small models are the most sensitive to 4-bit.
+
+```sh
+cargo build --release
+pip install torch transformers peft tokenizers safetensors
+cd tests
+python reference.py && python tokenizer_check.py && python export_check.py
+LLAMA_CPP=/path/to/llama.cpp/build/bin python gguf_check.py
+PYTHIA_DEVICE=gpu PYTHIA_WEIGHTS=f32 python reference.py   # the same checks on the GPU backend
+python gpu_quant_check.py                                   # f16 / Q8 / Q4 on the GPU vs the CPU
+TEMPLATES=/path/to/llama.cpp/models/templates python chat_check.py   # chat templates and training masks
+cargo test --release -p pythia-core --features parallel
+cargo test --release -p pythia-agent                       # tools, call parsing, the loop, memory, training masks
+```
+
+## Performance
+
+LoRA r=16 on the SmolLM2-135M architecture, batch 4 x 256 tokens, 2-core Intel Xeon (Sapphire Rapids), same machine:
+
+| | tokens/s | peak memory |
+|---|---|---|
+| PyTorch 2.16 + PEFT (fp32) | 373 | 3.7 GB |
+| Pythia | 255 | 1.9 GB |
+
+Pythia uses about half the memory and runs at roughly 0.7x PyTorch's CPU speed today. The gap is matrix
+multiplication efficiency: PyTorch's oneDNN kernels reach about 95% of this CPU's AVX-512 peak, the
+`gemm` crate about 60% (AVX2). An experimental AVX-512 micro-kernel is included (`PYTHIA_AVX512=1`); it
+is faster on large matrices alone but not yet on the whole step. Profile any run with `PYTHIA_PROF=1`.
+
+GPU numbers on consumer cards are not published yet: the GPU backend was validated here on a software
+Vulkan device (llvmpipe), which says nothing about speed. Small models (under ~50M weights) run faster on
+the CPU because each GPU dispatch has a fixed cost; the desktop app picks the CPU for them automatically.
+
+## Build
+
+```sh
+cargo build --release                      # target/release/pythia
+rustup target add wasm32-unknown-unknown
+RUSTFLAGS="-C target-feature=+simd128" cargo build --release -p pythia-wasm --target wasm32-unknown-unknown
+```
+
+The site in `web/` (`python3 web/build.py`) loads `pythia.wasm` and a model (`config.json`, `tokenizer.json`,
+safetensors) and drives the engine from a Web Worker. `crates/wasm/src/lib.rs` is the whole browser API.
+
+### Desktop app
+
+`desktop/` is a Tauri 2 app around the native engine: choose or download a model, drop files to learn from,
+train on the CPU or the GPU (auto, or forced, with the weight format), compare the base and your model on
+the same prompt, and export a GGUF (with a ready Modelfile for Ollama), a PEFT adapter or a merged model.
+The 3M demo model is built in, so it works offline on first launch.
+
+```sh
+cargo run --release -p pythia-desktop                      # run it
+cargo install tauri-cli --version "^2" && cd desktop && cargo tauri build   # installer for this OS
+```
+
+Windows needs the WebView2 runtime (built into Windows 10 and 11). Linux needs `libwebkit2gtk-4.1-dev`.
+Models go to the app data folder (`HF_ENDPOINT` and `HF_TOKEN` are honoured), trained adapters to its
+`runs/` folder. End-to-end test of the real window: `PYTHIA_SELFTEST=1 cargo run --release -p pythia-desktop --features selftest`
+(add `PYTHIA_SELFTEST_GPU=1` to train on the GPU in 4-bit).
+
+## Layout
+
+```
+crates/core    the engine: gemm, safetensors, config, model (forward/backward), tokenizer, train, generate, export, gguf, io
+crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training and generation on the GPU
+crates/agent   the research agent: tools, tool-call parsing, the loop, memory, example investigations
+crates/cli     the `pythia` program
+crates/wasm    C ABI for the browser build
+desktop/       the Tauri desktop app (Rust commands in src/, interface in ui/)
+learn/         a six-chapter course and the 3M model it trains from scratch
+web/           the site, with the live engine
+brand/         logo mark, the Pyth mascot, app icon, link preview card, X banner and avatar
+tests/         checks against PyTorch, Transformers, PEFT, tokenizers and llama.cpp, plus the benchmark
+```
+
+## Roadmap
+
+Done: GPU backend on wgpu with 4-bit weights; desktop app; chat templates and conversation training; memory-mapped, streaming load to the GPU; the agent's tools, loop and memory.
+
+1. The agent: live data sources (EVM and Solana nodes, indexers) behind the tools, then a tool-calling LoRA trained on the user's own saved investigations; constrained decoding so tool calls are always valid JSON.
+2. Qwen3 (QK-norm) and Gemma architectures.
+3. Run and benchmark 7–8B training on consumer cards (8 GB VRAM, 4-bit base); WebGPU in the browser build.
+4. Signed installers for Windows and macOS; faster CPU kernels (AVX-512, NEON) and fused causal attention.
+
+## License
+
+MIT. See `LICENSE`.
