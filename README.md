@@ -37,9 +37,10 @@ Metal or Vulkan, and on the processor when there is none.
 cargo install --git https://github.com/PythiaLearning/pythia pythia-cli
 ```
 
-**Releases.** Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds the installers
-and the command line on GitHub's Windows, macOS and Linux machines and attaches them to a draft release.
-Builds are not code-signed yet.
+**Releases.** `.github/workflows/release.yml` builds the installers and the command line on GitHub's Windows,
+macOS and Linux machines and attaches them to a draft release. Start it from the Actions tab (Release, Run
+workflow) or by pushing a tag such as `v0.1.0`; publishing the draft creates the tag. Builds are not
+code-signed yet.
 
 ## What it does
 

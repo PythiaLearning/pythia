@@ -1,11 +1,21 @@
-# Push a tag such as v0.1.0 and this builds the desktop installers and the pythia command for
-# Windows, macOS (Apple silicon and Intel) and Linux, and attaches them to a draft GitHub release.
-# Check the draft, then press Publish: the site's download buttons point at releases/latest.
+# Builds the desktop installers and the pythia command for Windows, macOS (Apple silicon and Intel)
+# and Linux, and attaches them to a draft GitHub release. Start it from the Actions tab (Release, then
+# Run workflow, with the version) or by pushing a tag such as v0.1.0. Check the draft, then press
+# Publish: that creates the tag, and the site's download buttons point at releases/latest.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as v0.1.0
+        required: true
+        default: v0.1.0
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
 
 permissions:
   contents: write
@@ -53,8 +63,9 @@ jobs:
           projectPath: desktop
           tauriScript: tauri
           args: --target ${{ matrix.target }}
-          tagName: ${{ github.ref_name }}
-          releaseName: Pythia ${{ github.ref_name }}
+          tagName: ${{ env.TAG }}
+          releaseCommitish: ${{ github.sha }}
+          releaseName: Pythia ${{ env.TAG }}
           releaseBody: |
             Desktop app: the .exe (Windows), .dmg (macOS) or .AppImage / .deb (Linux) below.
             Command line: the pythia archive for your system. Put the program on your PATH, then run `pythia` for help.
@@ -68,15 +79,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cargo build --release --locked -p pythia-cli --target ${{ matrix.target }}
-          name=pythia-${{ github.ref_name }}-${{ matrix.target }}
+          name=pythia-${{ env.TAG }}-${{ matrix.target }}
           mkdir "$name"
           cp LICENSE README.md "$name"/
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/${{ matrix.target }}/release/pythia.exe "$name"/
             7z a "$name.zip" "$name" > /dev/null
-            gh release upload "${{ github.ref_name }}" "$name.zip" --clobber
+            gh release upload "${{ env.TAG }}" "$name.zip" --clobber
           else
             cp target/${{ matrix.target }}/release/pythia "$name"/
             tar czf "$name.tar.gz" "$name"
-            gh release upload "${{ github.ref_name }}" "$name.tar.gz" --clobber
+            gh release upload "${{ env.TAG }}" "$name.tar.gz" --clobber
           fi
