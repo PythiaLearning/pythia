@@ -1,6 +1,20 @@
-# Pythia
+<p align="center">
+  <img src="docs/banner.png" alt="Pythia, the engine for private AI: train and run your own models on your own machine, from a browser tab to a GPU" width="100%">
+</p>
 
-**The engine for private AI: train and run open language models on hardware you own, from a browser tab to a gaming GPU.**
+<p align="center">
+  <a href="https://github.com/PythiaLearning/pythia/releases/latest"><b>Download</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="learn/README.md">Course</a> ·
+  <a href="#verified-against-the-reference-implementations">How it is checked</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/PythiaLearning/pythia/actions/workflows/ci.yml"><img src="https://github.com/PythiaLearning/pythia/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff4f00" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/written%20in-Rust-ecebe6" alt="Written in Rust">
+</p>
 
 Pythia is a small, dependency-light engine written in Rust. It loads Llama-family models straight from
 Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5), fine-tunes them with LoRA or
@@ -10,6 +24,11 @@ checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
 The same code runs on the CPU (multithreaded), on any GPU through wgpu (Vulkan, Metal, DirectX 12, with the
 frozen base in f16, 8-bit or 4-bit), in a desktop app, and in WebAssembly, so a model can be trained inside a
 web page with nothing installed and no data leaving the device.
+
+<p align="center">
+  <img src="docs/app-teach.webp" alt="The Pythia desktop app training on a folder of news articles, with the held-out loss falling from 4.97 to 3.59" width="100%">
+</p>
+<p align="center"><sub>The desktop app training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 22 seconds, on two CPU cores.</sub></p>
 
 ```sh
 # downloads the model the first time (set HF_TOKEN for gated models)
@@ -22,6 +41,16 @@ pythia train Qwen/Qwen2.5-1.5B notes.txt --gpu --weights q4
 pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
 pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
 ```
+
+## How it works
+
+<p align="center">
+  <img src="docs/how.png" alt="Your text and an open model go into the engine (tokenizer, transformer forward and backward, LoRA or full fine-tuning, AdamW), which runs on the CPU, the GPU or in the browser, and your model comes out as GGUF, a PEFT adapter or a full model" width="100%">
+</p>
+
+One engine, written by hand from the tokenizer to the GPU kernels: no PyTorch, no CUDA install, no Python at
+run time. The same Rust code trains on the processor, on any graphics card through wgpu, and inside a browser
+tab through WebAssembly, and every part of it is checked number by number against the reference libraries.
 
 ## Install
 
@@ -123,6 +152,10 @@ cargo test --release -p pythia-agent                       # tools, call parsing
 
 ## Performance
 
+<p align="center">
+  <img src="docs/bench.png" alt="Peak memory: PyTorch with PEFT 3.7 GB, Pythia 1.9 GB. Training speed: PyTorch 373 tokens a second, Pythia 255. Perplexity with weights in 32, 16, 8 and 4 bits: 64.75, 64.75, 64.78, 67.08" width="100%">
+</p>
+
 LoRA r=16 on the SmolLM2-135M architecture, batch 4 x 256 tokens, 2-core Intel Xeon (Sapphire Rapids), same machine:
 
 | | tokens/s | peak memory |
@@ -147,8 +180,8 @@ rustup target add wasm32-unknown-unknown
 RUSTFLAGS="-C target-feature=+simd128" cargo build --release -p pythia-wasm --target wasm32-unknown-unknown
 ```
 
-The site in `web/` (`python3 web/build.py`) loads `pythia.wasm` and a model (`config.json`, `tokenizer.json`,
-safetensors) and drives the engine from a Web Worker. `crates/wasm/src/lib.rs` is the whole browser API.
+The browser build loads a model (`config.json`, `tokenizer.json`, safetensors) and runs the engine from a Web
+Worker: tokenize, train, generate. `crates/wasm/src/lib.rs` is the whole browser API.
 
 ### Desktop app
 
@@ -156,6 +189,11 @@ safetensors) and drives the engine from a Web Worker. `crates/wasm/src/lib.rs` i
 train on the CPU or the GPU (auto, or forced, with the weight format), compare the base and your model on
 the same prompt, and export a GGUF (with a ready Modelfile for Ollama), a PEFT adapter or a merged model.
 The 3M demo model is built in, so it works offline on first launch.
+
+<p align="center">
+  <img src="docs/app-model.webp" alt="Choosing a model in the Pythia desktop app, with the memory it needs in 32, 16, 8 and 4 bits" width="49%">
+  <img src="docs/app-export.webp" alt="Exporting from the Pythia desktop app: GGUF for Ollama, LoRA adapter or full model" width="49%">
+</p>
 
 ```sh
 cargo run --release -p pythia-desktop                      # run it
@@ -176,9 +214,8 @@ crates/agent   the research agent: tools, tool-call parsing, the loop, memory, e
 crates/cli     the `pythia` program
 crates/wasm    C ABI for the browser build
 desktop/       the Tauri desktop app (Rust commands in src/, interface in ui/)
-learn/         a six-chapter course and the 3M model it trains from scratch
-web/           the site, with the live engine
-brand/         logo mark, the Pyth mascot, app icon, link preview card, X banner and avatar
+learn/         a seven-chapter course and the models it trains from scratch
+docs/          the images in this README
 tests/         checks against PyTorch, Transformers, PEFT, tokenizers and llama.cpp, plus the benchmark
 ```
 
