@@ -1,14 +1,13 @@
 # Builds the desktop installers and the pythia command for Windows, macOS (Apple silicon and Intel)
 # and Linux, and attaches them to a draft GitHub release. Start it from the Actions tab (Release, then
-# Run workflow, with the version) or by pushing a tag such as v0.1.0. Check the draft, then press
-# Publish: that creates the tag, and the site's download buttons point at releases/latest.
+# Run workflow, with the version). Check the draft, then press Publish: that creates the tag, and the
+# site's download buttons point at releases/latest. It does not run on tags, so publishing does not
+# start a second build.
 # Run it again for a version that is already published, with "only" set to one system, to add or
 # replace that system's files in the published release.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
@@ -22,7 +21,7 @@ on:
         default: all
 
 env:
-  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+  TAG: ${{ inputs.version }}
 
 permissions:
   contents: write
