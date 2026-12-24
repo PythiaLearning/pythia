@@ -406,7 +406,7 @@ async fn export_model(app: AppHandle, kind: String, dest: String) -> Res<String>
             }
             "gguf" => {
                 let mut m = l.m.clone(); if !l.trained { m.remove_lora() }
-                let b = gguf::write(&m, &l.tok, &l.name, true); w(&dest, &b)?;
+                let b = gguf::write_chat(&m, &l.tok, &l.name, true, l.tpl.as_ref().map(|t| t.source.as_str())); w(&dest, &b)?;
                 if let (Some(dir), Some(f)) = (dest.parent(), dest.file_name()) {
                     let mf = dir.join("Modelfile"); if !mf.exists() { w(&mf, format!("FROM ./{}\n", f.to_string_lossy()).as_bytes())? }
                 }

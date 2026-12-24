@@ -36,6 +36,25 @@ fn gemm_x(m: usize, n: usize, k: usize, a: &[f32], ars: usize, acs: usize, b: &[
         }
         return;
     }
+    // WebAssembly with threads: split the larger side of C across the Web Workers
+    #[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
+    {
+        let h = crate::util::pool::helpers();
+        if par && h > 0 && m * n * k >= (1 << 18) {
+            let rows = m >= n; let (len, unit) = if rows { (m, MR) } else { (n, NR) };
+            let chunks = (2 * (h + 1)).min((len + unit - 1) / unit).max(1);
+            let cs = ((len + chunks - 1) / chunks + unit - 1) / unit * unit;
+            let pc = crate::util::SPtr(c.as_mut_ptr());
+            let job = |ci: usize| {
+                let (s0, s1) = (ci * cs, ((ci + 1) * cs).min(len)); if s0 >= s1 { return }
+                unsafe {
+                    if rows { gemm_ref(s1 - s0, n, k, &a[s0 * ars..], ars, acs, b, brs, bcs, pc.slice(s0 * ldc, (s1 - s0 - 1) * ldc + n), ldc, acc, alpha) }
+                    else { gemm_ref(m, s1 - s0, k, a, ars, acs, &b[s0 * bcs..], brs, bcs, pc.slice(s0, (m - 1) * ldc + s1 - s0), ldc, acc, alpha) }
+                }
+            };
+            if crate::util::pool::run(chunks, &job) { return; }
+        }
+    }
     #[allow(unreachable_code)]
     gemm_ref(m, n, k, a, ars, acs, b, brs, bcs, c, ldc, acc, alpha)
 }

@@ -6,7 +6,10 @@ enum V { U32(u32), F32(f32), Bool(bool), Str(String), Strs(Vec<String>), I32s(Ve
 fn wstr(o: &mut Vec<u8>, s: &str) { o.extend_from_slice(&(s.len() as u64).to_le_bytes()); o.extend_from_slice(s.as_bytes()) }
 
 /// Serialize the model (with LoRA merged, if any) to GGUF. `f16`: matrices in F16, norms in F32.
-pub fn write(m: &Model, tok: &Tokenizer, name: &str, f16: bool) -> Vec<u8> {
+pub fn write(m: &Model, tok: &Tokenizer, name: &str, f16: bool) -> Vec<u8> { write_chat(m, tok, name, f16, None) }
+
+/// `write`, plus the model's Jinja chat template, which Ollama and LM Studio read to format conversations.
+pub fn write_chat(m: &Model, tok: &Tokenizer, name: &str, f16: bool, chat_template: Option<&str>) -> Vec<u8> {
     let c = &m.cfg; let arch = if c.arch == "qwen2" { "qwen2" } else { "llama" };
     let mut kv: Vec<(String, V)> = vec![];
     let mut k = |a: &str, v: V| kv.push((a.to_string(), v));
@@ -32,6 +35,7 @@ pub fn write(m: &Model, tok: &Tokenizer, name: &str, f16: bool) -> Vec<u8> {
     if let Some(b) = c.bos.or(tok.bos) { k("tokenizer.ggml.bos_token_id", V::U32(b)); }
     if let Some(e) = c.eos.first() { k("tokenizer.ggml.eos_token_id", V::U32(*e)); }
     k("tokenizer.ggml.add_bos_token", V::Bool(tok.bos.is_some()));
+    if let Some(t) = chat_template.filter(|t| !t.trim().is_empty()) { k("tokenizer.chat_template", V::Str(t.to_string())); }
 
     // tensors
     let mut ts: Vec<(String, Vec<usize>, Vec<f32>, bool)> = vec![];

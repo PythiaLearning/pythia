@@ -10,7 +10,8 @@ impl SPtr {
     pub unsafe fn slice(&self, off: usize, len: usize) -> &mut [f32] { std::slice::from_raw_parts_mut(self.0.add(off), len) }
 }
 
-/// Parallel for over 0..n (sequential without the `parallel` feature).
+/// Parallel for over 0..n: rayon natively (feature `parallel`), the browser's Web Workers when the
+/// WebAssembly build has threads (`atomics`), otherwise sequential.
 #[inline]
 pub fn pfor<F: Fn(usize) + Sync + Send>(n: usize, f: F) {
     #[cfg(feature = "parallel")]
@@ -18,7 +19,63 @@ pub fn pfor<F: Fn(usize) + Sync + Send>(n: usize, f: F) {
         use rayon::prelude::*;
         if n > 1 { (0..n).into_par_iter().for_each(|i| f(i)); return; }
     }
+    #[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
+    { if n > 1 && pool::run(n, &f) { return; } }
     for i in 0..n { f(i) }
+}
+
+/// Thread pool for the WebAssembly build with threads. Every Web Worker instantiates the same module on
+/// one shared memory; helpers park in `worker_loop` and the engine's thread hands them work through
+/// `run`. Function pointers are valid in every instance because they all come from the same module.
+#[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
+pub mod pool {
+    use core::arch::wasm32::{memory_atomic_notify, memory_atomic_wait32};
+    use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::*};
+    /// Registered helpers; the top bit seals the pool so no helper can join while work is running.
+    static HELPERS: AtomicUsize = AtomicUsize::new(0);
+    const SEALED: usize = 1 << 31;
+    static GEN: AtomicU32 = AtomicU32::new(0);
+    static DONE: AtomicU32 = AtomicU32::new(0);
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    static N: AtomicUsize = AtomicUsize::new(0);
+    static JOB: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+    type Job<'a> = &'a (dyn Fn(usize) + Sync + 'a);
+    /// Helper threads parked in `worker_loop` (the calling thread works too).
+    pub fn helpers() -> usize { HELPERS.load(Acquire) & !SEALED }
+    /// Close the pool: from now on `run` uses the helpers that joined, and late ones stay parked.
+    pub fn seal() { HELPERS.fetch_or(SEALED, AcqRel); }
+    fn work(f: Job) { loop { let i = NEXT.fetch_add(1, AcqRel); if i >= N.load(Acquire) { break } f(i) } }
+    /// Runs f(0..n) here and on the helpers. False when there are none or they are already busy
+    /// (a parallel loop inside a parallel loop): the caller then runs it alone.
+    pub fn run(n: usize, f: Job) -> bool {
+        let v = HELPERS.load(Acquire); let h = v & !SEALED;
+        if v & SEALED == 0 || h == 0 || n < 2 || BUSY.compare_exchange(false, true, AcqRel, Acquire).is_err() { return false }
+        let raw: [usize; 2] = unsafe { core::mem::transmute(f) };
+        JOB[0].store(raw[0], Relaxed); JOB[1].store(raw[1], Relaxed);
+        N.store(n, Relaxed); NEXT.store(0, Relaxed); DONE.store(0, Relaxed);
+        GEN.fetch_add(1, Release);
+        unsafe { memory_atomic_notify(GEN.as_ptr() as *mut i32, u32::MAX); }
+        work(f);
+        loop { let d = DONE.load(Acquire); if d as usize >= h { break } unsafe { memory_atomic_wait32(DONE.as_ptr() as *mut i32, d as i32, -1); } }
+        BUSY.store(false, Release); true
+    }
+    /// A helper's whole life: join, then wait for work, do its share, report, repeat. A helper that
+    /// arrives after `seal` never joins and just stays parked.
+    pub fn worker_loop() -> ! {
+        let mut seen = GEN.load(Acquire);
+        loop {
+            let v = HELPERS.load(Acquire);
+            if v & SEALED != 0 { let z = AtomicU32::new(0); loop { unsafe { memory_atomic_wait32(z.as_ptr() as *mut i32, 0, -1); } } }
+            if HELPERS.compare_exchange(v, v + 1, AcqRel, Acquire).is_ok() { break }
+        }
+        loop {
+            loop { let g = GEN.load(Acquire); if g != seen { seen = g; break } unsafe { memory_atomic_wait32(GEN.as_ptr() as *mut i32, g as i32, -1); } }
+            let f: Job = unsafe { core::mem::transmute([JOB[0].load(Relaxed), JOB[1].load(Relaxed)]) };
+            work(f);
+            DONE.fetch_add(1, AcqRel); unsafe { memory_atomic_notify(DONE.as_ptr() as *mut i32, u32::MAX); }
+        }
+    }
 }
 
 /// Parallel over row blocks: calls f(start, end) for chunks of `grain` rows.

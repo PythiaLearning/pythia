@@ -2,6 +2,8 @@
 //! models (Llama 2/3, SmolLM, Mistral, Qwen2/2.5) from safetensors, fine-tunes
 //! them (LoRA or full), and generates text. The same code compiles natively
 //! (multithreaded with the `parallel` feature) and to WebAssembly.
+// the threaded WebAssembly build (nightly features through RUSTC_BOOTSTRAP) parks helpers with atomic waits
+#![cfg_attr(all(target_arch = "wasm32", target_feature = "atomics"), feature(stdarch_wasm_atomic_wait))]
 pub mod util;
 pub mod gemm;
 pub mod config;

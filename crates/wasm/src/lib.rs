@@ -1,8 +1,9 @@
 //! Browser build of the Pythia engine: a tiny C ABI around pythia-core, driven from a Web Worker.
-use pythia_core::{config::Cfg, export, generate::Sampler, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
+use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::Sampler, gguf, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
 
 struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool }
-struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)> }
+struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)>,
+    tpl: Option<ChatTemplate>, stops: Vec<u32> }
 static mut S: Option<St> = None;
 static mut ERR: Vec<u8> = Vec::new();
 #[allow(static_mut_refs)]
@@ -21,17 +22,66 @@ fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
 #[no_mangle] pub extern "C" fn out_ptr() -> *const u8 { st().out.as_ptr() }
 #[no_mangle] pub extern "C" fn out_len() -> usize { st().out.len() }
 
-/// config.json, tokenizer.json, model.safetensors
-#[no_mangle] pub extern "C" fn load(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *const u8, wn: usize) -> i32 {
+/// config.json, tokenizer.json, model.safetensors. The weights buffer (from `alloc`) is taken over and
+/// freed here, so a large model is never held twice; do not `dealloc` it afterwards.
+#[no_mangle] pub extern "C" fn load(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *mut u8, wn: usize) -> i32 {
+    #[allow(static_mut_refs)] unsafe { S = None; }
+    let w = unsafe { Vec::from_raw_parts(wp, wn, wn.max(1)) };
     let r = (|| -> Result<St, String> {
         let cfg = Cfg::from_json(&text(cp, cn))?; let tok = Tokenizer::from_json(&text(tp, tn))?;
-        let f = StFile::parse(bytes(wp, wn).to_vec())?; let m = Model::load(cfg, &[f])?;
+        let m = { let f = StFile::parse(w)?; Model::load(cfg, &[f])? };
         let eos = m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>"));
-        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![] })
+        let stops = m.cfg.eos.clone();
+        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![], tpl: None, stops })
     })();
     match r { Ok(s) => { unsafe { S = Some(s); } 0 } Err(e) => fail(e) }
 }
 #[no_mangle] pub extern "C" fn n_params() -> f64 { st().m.n_params() as f64 }
+/// Threads: each helper Web Worker calls this once and never returns. Without threads it returns at once.
+#[no_mangle] pub extern "C" fn worker_loop() {
+    #[cfg(target_feature = "atomics")] pythia_core::util::pool::worker_loop();
+}
+/// Stop accepting helpers; call once they have all joined (or the wait timed out).
+#[no_mangle] pub extern "C" fn seal_pool() {
+    #[cfg(target_feature = "atomics")] pythia_core::util::pool::seal();
+}
+/// How many helpers are parked and ready (0 in the build without threads).
+#[no_mangle] pub extern "C" fn helpers() -> i32 {
+    #[cfg(target_feature = "atomics")] { return pythia_core::util::pool::helpers() as i32; }
+    #[allow(unreachable_code)] 0
+}
+
+/// The model's chat template (tokenizer_config.json's chat_template, bos_token, eos_token). 0 on success.
+#[no_mangle] pub extern "C" fn set_template(sp: *const u8, sn: usize, bp: *const u8, bn: usize, ep: *const u8, en: usize) -> i32 {
+    let s = st();
+    match ChatTemplate::new(&text(sp, sn), &text(bp, bn), &text(ep, en)) {
+        Ok(t) => { s.stops = t.stop_tokens(&s.tok, &s.m.cfg.eos); s.tpl = Some(t); 0 }
+        Err(e) => fail(e),
+    }
+}
+/// Render a JSON list of messages with the chat template, opening the assistant's turn. Text in out_ptr/out_len.
+#[no_mangle] pub extern "C" fn chat_prompt(p: *const u8, n: usize) -> i32 {
+    let s = st(); let Some(t) = &s.tpl else { return fail("this model has no chat template".into()) };
+    let msgs: serde_json::Value = match serde_json::from_str(&text(p, n)) { Ok(v) => v, Err(e) => return fail(e.to_string()) };
+    match t.render(&msgs, None, true) { Ok(r) => { s.out = r.into_bytes(); 0 } Err(e) => fail(e) }
+}
+/// Conversations, one JSON {"messages": [...]} per line; the loss counts the assistant's turns only.
+/// Returns the number of training tokens, or -1 (message at err_ptr).
+#[no_mangle] pub extern "C" fn set_chat(p: *const u8, n: usize, val: f32) -> i32 {
+    let s = st(); let Some(t) = &s.tpl else { return fail("this model has no chat template".into()) };
+    match Data::from_chat_jsonl(&s.tok, t, &text(p, n), val) {
+        Ok(d) => { let r = d.train.len() as i32; s.out = format!("{{\"train\":{},\"val\":{}}}", d.train.len(), d.val.len()).into_bytes(); s.data = Some(d); r }
+        Err(e) => fail(e),
+    }
+}
+/// True (1) if the text is conversations in the chat format.
+#[no_mangle] pub extern "C" fn is_chat(p: *const u8, n: usize) -> i32 { chat::is_chat_jsonl(&text(p, n)) as i32 }
+/// The model as one GGUF file (adapter merged; f16 = 1 for 16-bit matrices) in out_ptr/out_len, for Ollama and LM Studio.
+#[no_mangle] pub extern "C" fn export_gguf(np: *const u8, nn: usize, f16: i32, lora: i32) -> i32 {
+    let s = st(); let prev = s.m.lora_on; s.m.lora_on = lora != 0 && s.m.lora_r > 0;
+    let b = gguf::write_chat(&s.m, &s.tok, &text(np, nn), f16 != 0, s.tpl.as_ref().map(|t| t.source.as_str()));
+    s.m.lora_on = prev; s.out = b; s.out.len() as i32
+}
 
 /// Tokenize the user's text and hold out the last part. Returns the number of training tokens.
 #[no_mangle] pub extern "C" fn set_text(p: *const u8, n: usize, per_line: i32, val: f32) -> i32 {
@@ -100,9 +150,10 @@ fn remove_lora(m: &mut Model) {
     let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: 1.15 };
     let recent: Vec<u32> = g.ids.iter().rev().take(48).cloned().collect();
     let t = sm.pick(&mut g.logits, &recent, &mut g.rng);
-    if Some(t) == s.eos && cont == 0 { s.out.clear(); return -1; }
+    let end = Some(t) == s.eos || s.stops.contains(&t);
+    if end && (cont == 0 || s.tpl.is_some()) { s.out.clear(); return -1; }
     g.ids.push(t);
-    if Some(t) == s.eos { s.out = b"\n".to_vec(); g.shown = s.tok.decode(&g.ids, true).len(); }
+    if end { s.out = b"\n".to_vec(); g.shown = s.tok.decode(&g.ids, true).len(); }
     else {
         let txt = s.tok.decode(&g.ids, true);
         if txt.ends_with('\u{FFFD}') { s.out.clear() } else { s.out = txt.as_bytes()[g.shown.min(txt.len())..].to_vec(); g.shown = txt.len(); }

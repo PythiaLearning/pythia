@@ -2825,6 +2825,7 @@ name = "pythia-wasm"
 version = "0.1.0"
 dependencies = [
  "pythia-core",
+ "serde_json",
 ]
 
 [[package]]

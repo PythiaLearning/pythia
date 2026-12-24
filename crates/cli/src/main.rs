@@ -95,6 +95,7 @@ fn gpu_model(m: &mut Model, f: WFmt) -> GpuModel {
 fn gpu_generate(g: &mut GpuModel, prompt: &[u32], max: usize, s: &Sampler, seed: u64, stop: &[u32], on_token: impl FnMut(u32) -> bool) -> Vec<u32> { g.generate(prompt, max, s, seed, stop, on_token) }
 fn template(dir: &Path) -> ChatTemplate { ok(ChatTemplate::from_dir(dir)).unwrap_or_else(|| die(&format!("{} has no chat template (tokenizer_config.json \"chat_template\"); use a chat or instruct model", dir.display()))) }
 fn human(n: usize) -> String { if n >= 1_000_000_000 { format!("{:.2}B", n as f64 / 1e9) } else if n >= 1_000_000 { format!("{:.1}M", n as f64 / 1e6) } else { format!("{:.1}K", n as f64 / 1e3) } }
+fn file_size(n: usize) -> String { let f = n as f64; if f >= 1e9 { format!("{:.2} GB", f / 1e9) } else if f >= 1e6 { format!("{:.1} MB", f / 1e6) } else { format!("{:.1} KB", f / 1e3) } }
 fn eos(m: &Model, tok: &Tokenizer) -> Option<u32> { m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>")).or(tok.token_id("</s>")) }
 
 fn main() {
@@ -185,8 +186,9 @@ fn main() {
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             if let Some(g) = a.s("gguf") {
                 let name = dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or("pythia".into());
-                let b = gguf::write(&m, &tok, &name, !a.has("f32")); fs::write(g, &b).unwrap_or_else(|e| die(&e.to_string()));
-                println!("wrote {g} ({})", human(b.len()).replace('K', " KB").replace('M', " MB").replace('B', " GB"));
+                let tpl = ChatTemplate::from_dir(dir).ok().flatten();
+                let b = gguf::write_chat(&m, &tok, &name, !a.has("f32"), tpl.as_ref().map(|t| t.source.as_str())); fs::write(g, &b).unwrap_or_else(|e| die(&e.to_string()));
+                println!("wrote {g} ({})", file_size(b.len()));
             } else if let Some(o) = a.s("merged") {
                 m.merge_lora(); let o = Path::new(o); fs::create_dir_all(o).ok();
                 fs::write(o.join("model.safetensors"), export::save_model(&m, if a.has("f32") { Dt::F32 } else { Dt::BF16 })).unwrap();
