@@ -2,6 +2,8 @@
 # and Linux, and attaches them to a draft GitHub release. Start it from the Actions tab (Release, then
 # Run workflow, with the version) or by pushing a tag such as v0.1.0. Check the draft, then press
 # Publish: that creates the tag, and the site's download buttons point at releases/latest.
+# Run it again for a version that is already published, with "only" set to one system, to add or
+# replace that system's files in the published release.
 name: Release
 
 on:
@@ -13,6 +15,11 @@ on:
         description: Version to release, such as v0.1.0
         required: true
         default: v0.1.0
+      only:
+        description: Build only one system, or all of them
+        type: choice
+        options: [all, windows, macos, linux]
+        default: all
 
 env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
@@ -21,19 +28,25 @@ permissions:
   contents: write
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          ONLY: ${{ inputs.only || 'all' }}
+        run: |
+          all='[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"macos-latest","target":"aarch64-apple-darwin"},{"os":"macos-latest","target":"x86_64-apple-darwin"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}]'
+          echo "matrix=$(jq -c --arg o "$ONLY" '({"windows":"windows","macos":"apple","linux":"linux"}[$o]) as $k | [.[] | select($o == "all" or (.target | contains($k)))]' <<< "$all")" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -55,6 +68,19 @@ jobs:
       - name: Tauri command line
         run: npm install -g @tauri-apps/cli@^2
 
+      # a version that is already published gets the new files; any other one goes to a draft
+      - name: Draft or published release
+        id: rel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+            echo draft=false >> "$GITHUB_OUTPUT"
+          else
+            echo draft=true >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Desktop app installers
         uses: tauri-apps/tauri-action@v0
         env:
@@ -70,7 +96,7 @@ jobs:
             Desktop app: the .exe (Windows), .dmg (macOS) or .AppImage / .deb (Linux) below.
             Command line: the pythia archive for your system. Put the program on your PATH, then run `pythia` for help.
             Builds are not code-signed yet: Windows SmartScreen may ask you to confirm, and on macOS right-click the app and choose Open the first time.
-          releaseDraft: true
+          releaseDraft: ${{ steps.rel.outputs.draft == 'true' }}
           prerelease: false
 
       - name: Command-line program
