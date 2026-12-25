@@ -1,6 +1,6 @@
 //! Llama-family transformer with hand-written forward and backward passes.
 //! Supports frozen-base LoRA, full fine-tuning, GQA, RoPE (incl. Llama 3 scaling),
-//! QKV bias (Qwen2), tied or untied embeddings. Backward recomputes each layer
+//! QKV bias (Qwen2), QK norm (Qwen3), tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
 use crate::{config::Cfg, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
@@ -8,7 +8,7 @@ use std::{borrow::Cow, sync::Arc};
 #[derive(Clone, Debug)]
 pub struct Lin { pub w: usize, pub b: Option<usize>, pub out: usize, pub inp: usize, pub la: Option<usize>, pub lb: Option<usize> }
 #[derive(Clone, Debug)]
-pub struct Layer { pub n1: usize, pub q: Lin, pub k: Lin, pub v: Lin, pub o: Lin, pub n2: usize, pub g: Lin, pub u: Lin, pub d: Lin }
+pub struct Layer { pub n1: usize, pub q: Lin, pub k: Lin, pub v: Lin, pub o: Lin, pub qn: Option<usize>, pub kn: Option<usize>, pub n2: usize, pub g: Lin, pub u: Lin, pub d: Lin }
 
 const BLK: usize = 64;
 pub const TARGETS: [&str; 7] = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"];
@@ -45,11 +45,12 @@ impl Grads {
 
 /// Per-layer cache filled by the forward pass.
 #[derive(Default)]
-pub struct Lc { xh1: Vec<f32>, rs1: Vec<f32>, y1: Vec<f32>, q: Vec<f32>, k: Vec<f32>, v: Vec<f32>, o: Vec<f32>, lse: Vec<f32>,
+pub struct Lc { qr: Vec<f32>, qxh: Vec<f32>, qrs: Vec<f32>, kr: Vec<f32>, kxh: Vec<f32>, krs: Vec<f32>,
+    xh1: Vec<f32>, rs1: Vec<f32>, y1: Vec<f32>, q: Vec<f32>, k: Vec<f32>, v: Vec<f32>, o: Vec<f32>, lse: Vec<f32>,
     xh2: Vec<f32>, rs2: Vec<f32>, y2: Vec<f32>, gt: Vec<f32>, up: Vec<f32>, s: Vec<f32>, sg: Vec<f32>,
     uq: Vec<f32>, uk: Vec<f32>, uv: Vec<f32>, uo: Vec<f32>, ug: Vec<f32>, uu: Vec<f32>, ud: Vec<f32> }
 #[derive(Default)]
-pub struct Bw { ds: Vec<f32>, dgt: Vec<f32>, dup: Vec<f32>, dyn_: Vec<f32>, do_: Vec<f32>, dq: Vec<f32>, dk: Vec<f32>, dv: Vec<f32>, du: Vec<f32> }
+pub struct Bw { ds: Vec<f32>, dgt: Vec<f32>, dup: Vec<f32>, dyn_: Vec<f32>, do_: Vec<f32>, dq: Vec<f32>, dk: Vec<f32>, dv: Vec<f32>, du: Vec<f32>, dn: Vec<f32> }
 /// Reusable workspace.
 #[derive(Default)]
 pub struct Ws { pub xs: Vec<f32>, pub x: Vec<f32>, pub xr: Vec<f32>, pub dx: Vec<f32>, lc: Lc, lcs: Vec<Lc>, bw: Bw,
@@ -127,11 +128,12 @@ impl Model {
             let k = m.lin(format!("{pre}.self_attn.k_proj"), kd, d, cfg.qkv_bias);
             let v = m.lin(format!("{pre}.self_attn.v_proj"), kd, d, cfg.qkv_bias);
             let o = m.lin(format!("{pre}.self_attn.o_proj"), d, qd, cfg.o_bias);
+            let (qn, kn) = if cfg.qk_norm { (Some(m.add(format!("{pre}.self_attn.q_norm.weight"), vec![cfg.head_dim], 1.0)), Some(m.add(format!("{pre}.self_attn.k_norm.weight"), vec![cfg.head_dim], 1.0))) } else { (None, None) };
             let n2 = m.add(format!("{pre}.post_attention_layernorm.weight"), vec![d], 1.0);
             let g = m.lin(format!("{pre}.mlp.gate_proj"), f, d, false);
             let u = m.lin(format!("{pre}.mlp.up_proj"), f, d, false);
             let dn = m.lin(format!("{pre}.mlp.down_proj"), d, f, false);
-            m.layers.push(Layer { n1, q, k, v, o, n2, g, u, d: dn });
+            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn });
         }
         m.norm = m.add("model.norm.weight".into(), vec![d], 1.0);
         if !cfg.tie { m.head = Some(m.add("lm_head.weight".into(), vec![cfg.vocab, d], 0.0)); }
@@ -390,12 +392,19 @@ impl Model {
         });
     }
 
+    /// Qwen3 normalizes every head's queries and keys before the rotary embedding.
+    fn qk_fwd(&self, ly: &Layer, c: &mut Lc, n: usize) {
+        let (hd, eps) = (self.cfg.head_dim, self.cfg.eps);
+        if let Some(w) = ly.qn { std::mem::swap(&mut c.q, &mut c.qr); rms_fwd(&c.qr, &self.p[w], n * self.cfg.heads, hd, eps, &mut c.qxh, &mut c.qrs, &mut c.q) }
+        if let Some(w) = ly.kn { std::mem::swap(&mut c.k, &mut c.kr); rms_fwd(&c.kr, &self.p[w], n * self.cfg.kv_heads, hd, eps, &mut c.kxh, &mut c.krs, &mut c.k) }
+    }
     fn layer_fwd(&self, li: usize, x: &mut Vec<f32>, b: usize, t: usize, c: &mut Lc) {
         let cfg = &self.cfg; let (d, n) = (cfg.dim, b * t); let ly = &self.layers[li];
         rms_fwd(x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
         self.lin_fwd(&ly.q, &c.y1, n, &mut c.q, false, &mut c.uq);
         self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk);
         self.lin_fwd(&ly.v, &c.y1, n, &mut c.v, false, &mut c.uv);
+        self.qk_fwd(ly, c, n);
         self.rope(&mut c.q[..n * cfg.qdim()], n, t, cfg.heads, 0, false);
         self.rope(&mut c.k[..n * cfg.kdim()], n, t, cfg.kv_heads, 0, false);
         self.attn_fwd(c, b, t);
@@ -420,6 +429,12 @@ impl Model {
         self.attn_bwd(c, &bw.do_, &mut bw.dq, &mut bw.dk, &mut bw.dv, b, t);
         self.rope(&mut bw.dq[..n * cfg.qdim()], n, t, cfg.heads, 0, true);
         self.rope(&mut bw.dk[..n * cfg.kdim()], n, t, cfg.kv_heads, 0, true);
+        for (w, xh, rs, dv, nh) in [(ly.qn, &c.qxh, &c.qrs, &mut bw.dq, cfg.heads), (ly.kn, &c.kxh, &c.krs, &mut bw.dk, cfg.kv_heads)] {
+            if let Some(w) = w {
+                let hd = cfg.head_dim; let m = n * nh * hd; ensure(&mut bw.dn, m); bw.dn[..m].fill(0.0);
+                rms_bwd(xh, rs, &self.p[w], dv, n * nh, hd, &mut bw.dn, &mut g.g[w]); std::mem::swap(dv, &mut bw.dn);
+            }
+        }
         self.lin_bwd(&ly.q, &c.y1, &bw.dq, n, &mut bw.dyn_, false, &c.uq, g, &mut bw.du);
         self.lin_bwd(&ly.k, &c.y1, &bw.dk, n, &mut bw.dyn_, true, &c.uk, g, &mut bw.du);
         self.lin_bwd(&ly.v, &c.y1, &bw.dv, n, &mut bw.dyn_, true, &c.uv, g, &mut bw.du);
@@ -488,7 +503,7 @@ impl Model {
         ensure(&mut ws.xs, (nl + 1) * nd);
         let mut xs = std::mem::take(&mut ws.xs); let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd);
         self.embed_rows(&ids[..n], &mut x);
-        let c = &self.cfg; let per_layer = 4 * n * (6 * c.dim + 2 * c.qdim() + 2 * c.kdim() + 4 * c.ffn + 7 * self.lora_r + c.heads);
+        let c = &self.cfg; let per_layer = 4 * n * (6 * c.dim + 2 * c.qdim() + 2 * c.kdim() + 4 * c.ffn + 7 * self.lora_r + c.heads + if c.qk_norm { 2 * c.qdim() + 2 * c.kdim() } else { 0 });
         let keep = per_layer * nl <= ws.cache_budget;
         if keep { while ws.lcs.len() < nl { ws.lcs.push(Lc::default()) } } else { ws.lcs.clear() }
         for l in 0..nl {
@@ -527,6 +542,7 @@ impl Model {
             self.lin_fwd(&ly.q, &c.y1, n, &mut c.q, false, &mut c.uq);
             self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk);
             self.lin_fwd(&ly.v, &c.y1, n, &mut c.v, false, &mut c.uv);
+            self.qk_fwd(&ly, c, n);
             self.rope(&mut c.q[..n * qd], n, n, nh, p0, false);
             self.rope(&mut c.k[..n * kd], n, n, cfg.kv_heads, p0, false);
             kv.k[li].truncate(p0 * kd); kv.v[li].truncate(p0 * kd);

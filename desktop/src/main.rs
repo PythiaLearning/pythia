@@ -141,7 +141,7 @@ struct Entry { name: String, dir: String, source: &'static str, size_mb: f64 }
 #[tauri::command]
 fn list_models(app: AppHandle) -> Vec<Entry> {
     let mut v = vec![];
-    if let Some(d) = demo_dir(&app) { v.push(Entry { name: "Pythia demo · 3M".into(), dir: d.to_string_lossy().into(), source: "built-in", size_mb: dir_mb(&d) }) }
+    if let Some(d) = demo_dir(&app) { v.push(Entry { name: "Pythia 3M".into(), dir: d.to_string_lossy().into(), source: "built-in", size_mb: dir_mb(&d) }) }
     if let Ok(it) = fs::read_dir(models_dir(&app)) {
         let mut ds: Vec<PathBuf> = it.flatten().map(|e| e.path()).filter(|p| p.join("config.json").exists()).collect(); ds.sort();
         for d in ds { let n = d.file_name().unwrap().to_string_lossy().replacen("--", "/", 1); v.push(Entry { name: n, size_mb: dir_mb(&d), dir: d.to_string_lossy().into(), source: "downloaded" }) }
@@ -170,7 +170,7 @@ async fn open_model(app: AppHandle, dir: String) -> Res<ModelInfo> {
         st.lock().cur = None; // free the previous model first
         // matrices stay in the files until a device needs them: the GPU streams them, the CPU reads them all
         let (m, tok) = io::load_dir_lazy(&d)?; let tpl = ChatTemplate::from_dir(&d)?;
-        let name = if Some(&d) == demo_dir(&app).as_ref() { "Pythia demo · 3M".to_string() } else { d.file_name().map(|s| s.to_string_lossy().replacen("--", "/", 1)).unwrap_or_else(|| "model".into()) };
+        let name = if Some(&d) == demo_dir(&app).as_ref() { "Pythia 3M".to_string() } else { d.file_name().map(|s| s.to_string_lossy().replacen("--", "/", 1)).unwrap_or_else(|| "model".into()) };
         let mut e = st.lock();
         let l = Loaded { dir: d, name, m, tok, tpl, gpu: None, run: None, trained: false };
         let i = info(&l, &e.compute); e.cur = Some(l); Ok(i)
@@ -397,6 +397,13 @@ async fn generate_text(app: AppHandle, opts: GenOpts) -> Res<String> {
 
 // ---------- export ----------
 
+/// The before and after image drawn by the page, saved where the person chose.
+#[tauri::command]
+async fn save_card(path: String, png: Vec<u8>) -> Res<()> {
+    if !png.starts_with(b"\x89PNG") { return Err("not a PNG image".into()) }
+    fs::write(&path, png).map_err(|e| format!("{path}: {e}"))
+}
+
 #[tauri::command]
 async fn export_model(app: AppHandle, kind: String, dest: String) -> Res<String> {
     blocking(move || {
@@ -460,9 +467,9 @@ mod selftest {
 fn main() {
     let b = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(St::default());
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, status]);
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, status]);
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, status,
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, status,
         selftest::selftest_log, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");

@@ -11,7 +11,8 @@ def check(name, ok, detail=''):
 cases = [('demo base (llama, llama-bpe tokenizer)', '/home/claude/base/out', None, 'The weather in Paris'),
          ('llama GQA + Pythia LoRA merged', f'{W}/llama_gqa_tied', f'{W}/run_llama_gqa_tied', 'Emma Woodhouse'),
          ('llama 3 rope + biases', f'{W}/llama_bias_l3rope', None, 'Mr. Knightley'),
-         ('qwen2 MQA + PEFT LoRA', f'{W}/qwen2_mqa', f'{W}/qwen2_mqa/adapter', 'She was')]
+         ('qwen2 MQA + PEFT LoRA', f'{W}/qwen2_mqa', f'{W}/qwen2_mqa/adapter', 'She was'),
+         ('qwen3 QK norm + PEFT LoRA', f'{W}/qwen3_gqa', f'{W}/qwen3_gqa/adapter', 'Mr. Weston')]
 for name, d, ad, prompt in cases:
     g = f'/tmp/{os.path.basename(d)}.gguf'
     out, err, rc = run(BIN, 'export', d, *(['--adapter', ad] if ad else []), '--gguf', g, '--f32')

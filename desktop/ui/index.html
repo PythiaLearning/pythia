@@ -28,7 +28,7 @@
   <main>
     <!-- 1 MODEL -->
     <section class="view on" id="v-model">
-      <div class="head"><div><h1>Choose a model</h1><p>Any Llama, Mistral, Qwen2 or SmolLM2 model from Hugging Face. Everything stays on this computer.</p></div></div>
+      <div class="head"><div><h1>Choose a model</h1><p>Any Llama, Mistral, Qwen2, Qwen3 or SmolLM2 model from Hugging Face. Everything stays on this computer.</p></div></div>
       <div class="cols w">
         <div>
           <div class="card">
@@ -97,7 +97,7 @@
         <textarea id="prompt" style="min-height:80px" aria-label="Prompt">The market</textarea>
         <div class="row" style="margin-top:10px;justify-content:space-between">
           <div class="ctl"><label>Length <input type="range" id="gLen" min="20" max="400" value="120"> <span class="num" id="gLenV">120</span></label><label>Temperature <input type="range" id="gTemp" min="0" max="150" value="80"> <span class="num" id="gTempV">0.80</span></label></div>
-          <div class="row"><button class="btn ghost" id="genStop" hidden>Stop</button><button class="btn" id="genBtn">Write</button></div>
+          <div class="row"><button class="btn ghost" id="cardBtn" hidden>Save share card…</button><button class="btn ghost" id="genStop" hidden>Stop</button><button class="btn" id="genBtn">Write</button></div>
         </div>
       </div>
       <div class="talk">
@@ -121,6 +121,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
   </main>
 </div>
 <div id="toast" role="status"></div>
+<script src="card.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@
 </p>
 
 Pythia is a small, dependency-light engine written in Rust. It loads Llama-family models straight from
-Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5), fine-tunes them with LoRA or
+Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5, Qwen3), fine-tunes them with LoRA or
 fully, generates text, and exports to the formats everyone else uses: PEFT adapters, Hugging Face
 checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
 
@@ -75,9 +75,10 @@ code-signed yet.
 
 | | |
 |---|---|
-| Models | `llama`, `mistral`, `qwen2` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, tied or untied embeddings, Llama 3 RoPE scaling. Both the classic and the transformers-5 `rope_parameters` config formats. |
+| Models | `llama`, `mistral`, `qwen2`, `qwen3` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, QK norm, tied or untied embeddings, Llama 3 RoPE scaling. Both the classic and the transformers-5 `rope_parameters` config formats. |
 | Chat | The model's own chat template (`tokenizer_config.json` or `chat_template.jinja`) rendered with MiniJinja exactly as Transformers renders it, tools and dates included. JSONL conversations (`{"messages":[{"role","content"},...]}`, optional `"tools"`) train with the loss on the assistant's turns only; each training window ends just after an assistant turn and reaches back to the start of its conversation when it fits, so answers are trained with their question. `pythia chat` for a conversation in the terminal, `generate --chat` for one turn; the desktop app switches to chat mode for models that have a template. |
 | Tokenizers | Byte-level BPE from `tokenizer.json`: GPT-2, Llama 3, Qwen2 (with NFC) and SmolLM pre-tokenizers, added/special tokens, `ignore_merges`, BOS from the post-processor. |
+| Share card | The desktop app draws your prompt with the base answer and yours side by side, as an image you save and post. |
 | X archive | `pythia train <model> twitter-archive.zip`, or drop the .zip into the desktop app: Pythia trains on your own posts, one per document. Only the post files (`tweets.js`, `note-tweet.js`) are opened, never the messages or the rest. Reposts, links, leading @names and repeats are left out. |
 | Training | LoRA on any of q/k/v/o/gate/up/down (default: all, r=16, alpha=32, PEFT initialisation), full fine-tuning, or training from scratch from a config. AdamW, cosine schedule with warmup, gradient clipping, held-out evaluation, best checkpoint kept. Plain text (blank-line or one-per-line documents) or JSONL `{"prompt", "completion"}` with loss on completions only. |
 | Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. |
@@ -118,20 +119,20 @@ investigations (random token data, the real tool output, a verdict by fixed rule
 
 ## Verified against the reference implementations
 
-Everything in `tests/` runs against the real libraries. Last run: 23 December 2026.
+Everything in `tests/` runs against the real libraries. Last run: 25 December 2026.
 
 | Check | Result |
 |---|---|
-| Loss and **every gradient**, full fine-tune and LoRA, on Llama (GQA, tied), Llama (Llama 3 RoPE, biases, head_dim 24) and Qwen2 (MQA) layouts, vs PyTorch 2.16 + Transformers 5.27 + PEFT | max relative error 2.5e-6 (21/21 checks) |
+| Loss and **every gradient**, full fine-tune and LoRA, on Llama (GQA, tied), Llama (Llama 3 RoPE, biases, head_dim 24), Qwen2 (MQA) and Qwen3 (QK norm) layouts, vs PyTorch 2.16 + Transformers 5.27 + PEFT | max relative error 2.5e-6 (28/28 checks) |
 | Greedy generation with KV cache, with and without adapters | identical tokens |
 | Tokenizer vs Hugging Face `tokenizers`, 4 styles x 12 adversarial texts (emoji, CJK, combining accents, inline special tokens, digits, whitespace) | identical ids and decoded text |
 | Adapter trained by Pythia loaded in PEFT; merged export and from-scratch model loaded in Transformers | same loss to 1e-6 |
-| GGUF export run in llama.cpp (Llama, merged LoRA, Llama 3 RoPE + biases, Qwen2 + PEFT adapter) | identical tokenization and greedy text |
+| GGUF export run in llama.cpp (Llama, merged LoRA, Llama 3 RoPE + biases, Qwen2 and Qwen3 + PEFT adapters) | identical tokenization and greedy text |
 | Chat templates of Qwen 2.5, Qwen 3, Llama 3.1 / 3.2 / 3.3, SmolLM3, Mistral Nemo, Phi-3.5 and Gemma 2, with and without tools and generation prompt, vs Transformers' renderer | identical text (72/72) |
 | Training mask on conversations (Qwen, Llama 3, Gemma formats) | trained tokens = the assistant replies and their end-of-turn marker, exactly |
 | Packed GEMM kernels vs a float64 reference, all layouts, edge sizes | < 1e-4 |
-| **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same three layouts, f32 weights, vs PyTorch + PEFT | max relative error 2.2e-6 (18/18) |
-| GPU with f16, Q8 and Q4 weights vs the CPU engine on the same dequantized values | loss within 2e-8, gradients within 2e-6 (12/12) |
+| **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same four layouts, f32 weights, vs PyTorch + PEFT | max relative error 2.2e-6 (24/24) |
+| GPU with f16, Q8 and Q4 weights vs the CPU engine on the same dequantized values | loss within 2e-8, gradients within 3e-6 (18/18) |
 | A LoRA training run on the GPU vs the same run on the CPU | identical loss curve to 4 decimals |
 | Desktop app, end to end in the real window: download, open, add text, train (CPU and GPU Q4), generate, export adapter / merged / GGUF | passes (`--features selftest`) |
 
@@ -225,7 +226,7 @@ tests/         checks against PyTorch, Transformers, PEFT, tokenizers and llama.
 Done: GPU backend on wgpu with 4-bit weights; desktop app; chat templates and conversation training; memory-mapped, streaming load to the GPU; the agent's tools, loop and memory.
 
 1. The agent: live data sources (EVM and Solana nodes, indexers) behind the tools, then a tool-calling LoRA trained on the user's own saved investigations; constrained decoding so tool calls are always valid JSON.
-2. Qwen3 (QK-norm) and Gemma architectures.
+2. Gemma architecture.
 3. Run and benchmark 7–8B training on consumer cards (8 GB VRAM, 4-bit base); WebGPU in the browser build.
 4. Signed installers for Windows and macOS; faster CPU kernels (AVX-512, NEON) and fused causal attention.
 

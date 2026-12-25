@@ -10,7 +10,7 @@ pub fn write(m: &Model, tok: &Tokenizer, name: &str, f16: bool) -> Vec<u8> { wri
 
 /// `write`, plus the model's Jinja chat template, which Ollama and LM Studio read to format conversations.
 pub fn write_chat(m: &Model, tok: &Tokenizer, name: &str, f16: bool, chat_template: Option<&str>) -> Vec<u8> {
-    let c = &m.cfg; let arch = if c.arch == "qwen2" { "qwen2" } else { "llama" };
+    let c = &m.cfg; let arch = match c.arch.as_str() { "qwen2" => "qwen2", "qwen3" => "qwen3", _ => "llama" };
     let mut kv: Vec<(String, V)> = vec![];
     let mut k = |a: &str, v: V| kv.push((a.to_string(), v));
     k("general.architecture", V::Str(arch.into())); k("general.name", V::Str(name.into()));
@@ -66,6 +66,7 @@ pub fn write_chat(m: &Model, tok: &Tokenizer, name: &str, f16: bool, chat_templa
         ts.push((format!("{b}.attn_v.weight"), vec![ly.v.inp, ly.v.out], merged(&ly.v), f16));
         for (nm, l) in [("attn_q", &ly.q), ("attn_k", &ly.k), ("attn_v", &ly.v), ("attn_output", &ly.o)] { if let Some(bi) = l.b { ts.push((format!("{b}.{nm}.bias"), vec![l.out], m.p[bi].clone(), false)) } }
         ts.push((format!("{b}.attn_output.weight"), vec![ly.o.inp, ly.o.out], merged(&ly.o), f16));
+        for (nm, w) in [("attn_q_norm", ly.qn), ("attn_k_norm", ly.kn)] { if let Some(w) = w { ts.push((format!("{b}.{nm}.weight"), vec![c.head_dim], m.p[w].clone(), false)) } }
         ts.push((format!("{b}.ffn_norm.weight"), vec![c.dim], m.p[ly.n2].clone(), false));
         ts.push((format!("{b}.ffn_gate.weight"), vec![ly.g.inp, ly.g.out], merged(&ly.g), f16));
         ts.push((format!("{b}.ffn_up.weight"), vec![ly.u.inp, ly.u.out], merged(&ly.u), f16));

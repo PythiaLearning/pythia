@@ -41,7 +41,7 @@ async function hardware() {
 }
 
 // ---------- model ----------
-const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '270 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '720 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '990 MB'],
+const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '270 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '720 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '990 MB'], ['Qwen/Qwen3-0.6B', '1.5 GB'],
   ['Qwen/Qwen2.5-1.5B-Instruct', '3.1 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button data-r="${r}">${r.split('/')[1]} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
@@ -152,7 +152,7 @@ $('trainBtn').onclick = async () => {
   const r = await invoke('train', { opts }).catch(e => { $('tmsg').className = 'msg err'; $('tmsg').textContent = String(e); return null; });
   $('trainBtn').disabled = false; $('stopBtn').hidden = true;
   if (r) {
-    S.trained = true; marks();
+    S.trained = true; S.secs = r.secs; S.times = Math.exp(r.base_val - r.best_val); $('cardBtn').hidden = true; marks();
     const gain = Math.exp(r.base_val) / Math.exp(r.best_val);
     $('tmsg').className = 'msg ok';
     $('tmsg').textContent = `${r.stopped ? 'Stopped' : 'Done'} after ${r.steps} steps in ${r.secs.toFixed(0)} s. On text it never trained on, your model is ${gain.toFixed(2)}× less surprised than the base (perplexity ${Math.exp(r.base_val).toFixed(1)} → ${Math.exp(r.best_val).toFixed(1)}). Adapter saved to ${r.out}`;
@@ -185,7 +185,16 @@ $('genBtn').onclick = async () => {
   const a = await write1('base', false, $('gBase'), $('gBaseT'));
   let b = null; if (S.trained) b = await write1('yours', true, $('gYours'), $('gYoursT'));
   $('genBtn').disabled = false; $('genStop').hidden = true;
+  if (a != null && b != null) { S.card = { prompt: outs.yours.prompt, chat: outs.yours.chat, base: a, yours: b, model: S.model.name.split('/').pop(), secs: S.secs, times: S.times }; $('cardBtn').hidden = false; }
   return [a, b];
+};
+async function saveCard(path) {
+  const blob = await new Promise(r => shareCard(S.card).toBlob(r, 'image/png'));
+  return invoke('save_card', { path, png: Array.from(new Uint8Array(await blob.arrayBuffer())) });
+}
+$('cardBtn').onclick = async () => {
+  const path = await T.dialog.save({ defaultPath: 'my-pythia.png', filters: [{ name: 'Image', extensions: ['png'] }] }); if (!path) return;
+  await saveCard(path).then(() => toast('Share card saved.'), fail);
 };
 $('genStop').onclick = () => invoke('stop');
 
@@ -237,7 +246,7 @@ window.__selftest = async () => {
     await invoke('selftest_shot', { name: '2-teach' });
     go('talk'); $('prompt').value = (await invoke('selftest_env', { name: 'PROMPT' })) || 'The market'; const [a, b] = await $('genBtn').onclick();
     await log('base: ' + JSON.stringify(a.slice(0, 80))); await log('yours: ' + JSON.stringify(b.slice(0, 80)));
-    await invoke('selftest_shot', { name: '3-talk' });
+    await invoke('selftest_shot', { name: '3-talk' }); await saveCard(await invoke('selftest_dir') + '/card.png'); await log('share card saved');
     go('export');
     const dir = await invoke('selftest_dir');
     for (const [k, d] of [['adapter', dir + '/adapter'], ['merged', dir + '/merged'], ['gguf', dir + '/model.gguf']]) await log(`export ${k}: ${await exportTo(k, d)}`);

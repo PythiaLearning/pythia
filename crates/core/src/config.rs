@@ -21,6 +21,8 @@ pub struct Cfg {
     pub tie: bool,
     pub qkv_bias: bool,
     pub o_bias: bool,
+    /// RMS norm on each head's queries and keys (Qwen3)
+    pub qk_norm: bool,
     pub max_pos: usize,
     pub bos: Option<u32>,
     pub eos: Vec<u32>,
@@ -35,11 +37,12 @@ impl Cfg {
     pub fn from_json(s: &str) -> Res<Cfg> {
         let v: Value = serde_json::from_str(s).map_err(|e| format!("config.json: {e}"))?;
         let arch = v.get("model_type").and_then(|x| x.as_str()).unwrap_or("llama").to_string();
-        if !["llama", "mistral", "qwen2", "smollm"].contains(&arch.as_str()) {
-            return Err(format!("model_type '{arch}' is not supported yet (supported: llama, mistral, qwen2)"));
+        if !["llama", "mistral", "qwen2", "qwen3", "smollm"].contains(&arch.as_str()) {
+            return Err(format!("model_type '{arch}' is not supported yet (supported: llama, mistral, qwen2, qwen3)"));
         }
         if let Some(a) = v.get("hidden_act").and_then(|x| x.as_str()) { if a != "silu" { return Err(format!("hidden_act '{a}' not supported")); } }
         if v.get("mlp_bias").and_then(|x| x.as_bool()).unwrap_or(false) { return Err("mlp_bias not supported".into()); }
+        if v.get("use_sliding_window").and_then(|x| x.as_bool()).unwrap_or(false) { return Err("sliding window attention is not supported".into()) }
         let need = |k: &str| u(&v, k).ok_or(format!("config.json: missing {k}"));
         let dim = need("hidden_size")?; let heads = need("num_attention_heads")?;
         // transformers >= 5 stores rope settings in `rope_parameters`; older configs use rope_theta / rope_scaling
@@ -68,9 +71,10 @@ impl Cfg {
         Ok(Cfg {
             vocab: need("vocab_size")?, dim, ffn: need("intermediate_size")?, layers: need("num_hidden_layers")?, heads,
             kv_heads: u(&v, "num_key_value_heads").unwrap_or(heads),
-            head_dim: u(&v, "head_dim").unwrap_or(dim / heads),
+            // Transformers' own default for Qwen3 when the field is missing
+            head_dim: u(&v, "head_dim").unwrap_or(if arch == "qwen3" { 128 } else { dim / heads }),
             eps: f(&v, "rms_norm_eps").unwrap_or(1e-6), theta, rope_scaling,
-            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(false), qkv_bias, o_bias: arch != "qwen2" && qkv_bias,
+            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(false), qkv_bias, o_bias: arch != "qwen2" && qkv_bias, qk_norm: arch == "qwen3",
             max_pos: u(&v, "max_position_embeddings").unwrap_or(4096),
             bos: v.get("bos_token_id").and_then(|x| x.as_u64()).map(|x| x as u32), eos, arch,
         })
@@ -79,8 +83,8 @@ impl Cfg {
     /// A Hugging Face compatible config.json for this model.
     pub fn to_json(&self) -> String {
         let mut v = json!({
-            "architectures": [if self.arch == "qwen2" { "Qwen2ForCausalLM" } else { "LlamaForCausalLM" }],
-            "model_type": if self.arch == "qwen2" { "qwen2" } else { "llama" },
+            "architectures": [match self.arch.as_str() { "qwen2" => "Qwen2ForCausalLM", "qwen3" => "Qwen3ForCausalLM", _ => "LlamaForCausalLM" }],
+            "model_type": match self.arch.as_str() { "qwen2" => "qwen2", "qwen3" => "qwen3", _ => "llama" },
             "vocab_size": self.vocab, "hidden_size": self.dim, "intermediate_size": self.ffn,
             "num_hidden_layers": self.layers, "num_attention_heads": self.heads, "num_key_value_heads": self.kv_heads,
             "head_dim": self.head_dim, "rms_norm_eps": tidy(self.eps), "rope_theta": tidy(self.theta), "hidden_act": "silu",

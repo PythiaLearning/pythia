@@ -197,6 +197,7 @@ impl GpuModel {
             ("q", n * qd), ("k", n * kd), ("v", n * kd), ("o", n * qd), ("lse", b * h * t), ("S", b * h * t * t), ("gt", n * f), ("up", n * f), ("s", n * f), ("sg", n * f),
             ("uq", n * r), ("uk", n * r), ("uv", n * r), ("uo", n * r), ("ug", n * r), ("uu", n * r), ("ud", n * r),
             ("hxh", n * d), ("hrs", n), ("hy", n * d), ("logits", 64.min(n) * c.vocab), ("loss", n), ("ids", n), ("tg", n)];
+        if c.qk_norm { v.extend([("qr", n * qd), ("qxh", n * qd), ("qrs", n * h), ("kr", n * kd), ("kxh", n * kd), ("krs", n * c.kv_heads)]); if train { v.extend([("dqr", n * qd), ("dkr", n * kd)]) } }
         if train { v.extend([("xs", (c.layers + 1) * n * d), ("dx", n * d), ("hdy", n * d), ("dyn", n * d), ("dP", b * h * t * t), ("D", b * h * t), ("do", n * qd), ("dq", n * qd), ("dk", n * kd), ("dv", n * kd),
             ("ds", n * f), ("dgt", n * f), ("dup", n * f), ("du", n * r), ("sq", self.grad.len().max(1))]) }
         self.need(&v);
@@ -225,6 +226,10 @@ impl GpuModel {
     }
     fn rms(&self, e: &mut Enc, x: &wgpu::Buffer, wi: usize, n: usize, xh: &str, rs: &str, y: &str) {
         e.run("rms_fwd", &[n as u32, self.cfg.dim as u32, self.cfg.eps.to_bits()], &[x, &self.w[wi].buf, self.b(xh), self.b(rs), self.b(y)], Enc::grid(n));
+    }
+    /// Qwen3: RMS norm over each head of the queries or keys (`raw` -> `y`), before the rotary embedding.
+    fn head_rms(&self, e: &mut Enc, wi: usize, rows: usize, raw: &str, xh: &str, rs: &str, y: &str) {
+        e.run("rms_fwd", &[rows as u32, self.cfg.head_dim as u32, self.cfg.eps.to_bits()], &[self.b(raw), &self.w[wi].buf, self.b(xh), self.b(rs), self.b(y)], Enc::grid(rows));
     }
     fn rope(&self, e: &mut Enc, x: &wgpu::Buffer, n: usize, t: usize, nh: usize, pos0: usize, back: bool) {
         let hd = self.cfg.head_dim;
@@ -267,8 +272,9 @@ impl GpuModel {
     fn layer_fwd(&self, e: &mut Enc, li: usize, x: &wgpu::Buffer, b: usize, t: usize) {
         let c = &self.cfg; let n = b * t; let ly = &self.layers[li];
         self.rms(e, x, ly.n1, n, "xh1", "rs1", "y1");
-        self.lin_fwd(e, &ly.q, self.b("y1"), n, self.b("q"), false, "uq");
-        self.lin_fwd(e, &ly.k, self.b("y1"), n, self.b("k"), false, "uk");
+        self.lin_fwd(e, &ly.q, self.b("y1"), n, self.b(if ly.qn.is_some() { "qr" } else { "q" }), false, "uq");
+        self.lin_fwd(e, &ly.k, self.b("y1"), n, self.b(if ly.kn.is_some() { "kr" } else { "k" }), false, "uk");
+        if let (Some(q), Some(k)) = (ly.qn, ly.kn) { self.head_rms(e, q, n * c.heads, "qr", "qxh", "qrs", "q"); self.head_rms(e, k, n * c.kv_heads, "kr", "kxh", "krs", "k"); }
         self.lin_fwd(e, &ly.v, self.b("y1"), n, self.b("v"), false, "uv");
         self.rope(e, self.b("q"), n, t, c.heads, 0, false); self.rope(e, self.b("k"), n, t, c.kv_heads, 0, false);
         self.attn_fwd(e, b, t);
@@ -289,8 +295,15 @@ impl GpuModel {
         self.lin_bwd(e, &ly.o, self.b("o"), dx, n, self.b("do"), false, "uo");
         self.attn_bwd(e, b, t);
         self.rope(e, self.b("dq"), n, t, c.heads, 0, true); self.rope(e, self.b("dk"), n, t, c.kv_heads, 0, true);
-        self.lin_bwd(e, &ly.q, self.b("y1"), self.b("dq"), n, self.b("dyn"), false, "uq");
-        self.lin_bwd(e, &ly.k, self.b("y1"), self.b("dk"), n, self.b("dyn"), true, "uk");
+        let (mut dq, mut dk) = ("dq", "dk");
+        if let (Some(q), Some(k)) = (ly.qn, ly.kn) {
+            for (w, xh, rs, dy, out, nh) in [(q, "qxh", "qrs", "dq", "dqr", c.heads), (k, "kxh", "krs", "dk", "dkr", c.kv_heads)] {
+                e.clear(self.b(out)); e.run("rms_bwd", &[(n * nh) as u32, c.head_dim as u32], &[self.b(xh), self.b(rs), &self.w[w].buf, self.b(dy), self.b(out)], Enc::grid(n * nh));
+            }
+            (dq, dk) = ("dqr", "dkr");
+        }
+        self.lin_bwd(e, &ly.q, self.b("y1"), self.b(dq), n, self.b("dyn"), false, "uq");
+        self.lin_bwd(e, &ly.k, self.b("y1"), self.b(dk), n, self.b("dyn"), true, "uk");
         self.lin_bwd(e, &ly.v, self.b("y1"), self.b("dv"), n, self.b("dyn"), true, "uv");
         e.run("rms_bwd", &[n as u32, c.dim as u32], &[self.b("xh1"), self.b("rs1"), &self.w[ly.n1].buf, self.b("dyn"), dx], Enc::grid(n));
     }
@@ -366,14 +379,16 @@ impl GpuModel {
         self.need(&[("ix", n * d), ("ixh", n * d), ("irs", n), ("iy", n * d), ("iq", n * qd), ("ik", n * kd), ("iv", n * kd), ("io", n * qd), ("iS", h * n * tot), ("ilse", h * n),
             ("igt", n * f), ("iup", n * f), ("is", n * f), ("isg", n * f), ("ids", n), ("ilast", d), ("ihxh", d), ("ihrs", 1), ("ihy", d), ("ilog", c.vocab),
             ("uq", n * r), ("uk", n * r), ("uv", n * r), ("uo", n * r), ("ug", n * r), ("uu", n * r), ("ud", n * r)]);
+        if c.qk_norm { self.need(&[("qr", n * qd), ("qxh", n * qd), ("qrs", n * h), ("kr", n * kd), ("kxh", n * kd), ("krs", n * c.kv_heads)]) }
         let s = &*self; s.g.queue.write_buffer(s.b("ids"), 0, bytemuck::cast_slice(toks));
         let mut e = Enc::new(&s.g); let ew = &s.w[s.embed]; let x = s.b("ix");
         e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff], &[s.b("ids"), &ew.buf, x], Enc::threads(n * d));
         for li in 0..c.layers {
             let ly = &s.layers[li];
             s.rms(&mut e, x, ly.n1, n, "ixh", "irs", "iy");
-            s.lin_fwd(&mut e, &ly.q, s.b("iy"), n, s.b("iq"), false, "uq");
-            s.lin_fwd(&mut e, &ly.k, s.b("iy"), n, s.b("ik"), false, "uk");
+            s.lin_fwd(&mut e, &ly.q, s.b("iy"), n, s.b(if ly.qn.is_some() { "qr" } else { "iq" }), false, "uq");
+            s.lin_fwd(&mut e, &ly.k, s.b("iy"), n, s.b(if ly.kn.is_some() { "kr" } else { "ik" }), false, "uk");
+            if let (Some(q), Some(k)) = (ly.qn, ly.kn) { s.head_rms(&mut e, q, n * h, "qr", "qxh", "qrs", "iq"); s.head_rms(&mut e, k, n * c.kv_heads, "kr", "kxh", "krs", "ik"); }
             s.lin_fwd(&mut e, &ly.v, s.b("iy"), n, s.b("iv"), false, "uv");
             s.rope(&mut e, s.b("iq"), n, n, h, p0, false); s.rope(&mut e, s.b("ik"), n, n, c.kv_heads, p0, false);
             e.copy(s.b("ik"), 0, &kv.k[li], p0 * kd, n * kd); e.copy(s.b("iv"), 0, &kv.v[li], p0 * kd, n * kd);

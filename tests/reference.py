@@ -2,7 +2,7 @@
 against PyTorch: loss, every gradient (full and LoRA), and greedy generation."""
 import json, os, subprocess, sys, glob, torch, numpy as np
 from safetensors.torch import load_file
-from transformers import LlamaConfig, LlamaForCausalLM, Qwen2Config, Qwen2ForCausalLM
+from transformers import LlamaConfig, LlamaForCausalLM, Qwen2Config, Qwen2ForCausalLM, Qwen3Config, Qwen3ForCausalLM
 from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders
 from peft import LoraConfig, get_peft_model
 torch.manual_seed(0); BIN = os.path.abspath('../target/release/pythia'); W = '/tmp/pyt_ref'; os.makedirs(W, exist_ok=True)
@@ -18,6 +18,7 @@ CASES = {
   'llama_bias_l3rope': lambda: LlamaForCausalLM(LlamaConfig(vocab_size=512, hidden_size=64, intermediate_size=160, num_hidden_layers=3, num_attention_heads=4, num_key_value_heads=4, head_dim=24, attention_bias=True, tie_word_embeddings=False, rope_theta=500000.0,
         rope_scaling={'rope_type':'llama3','factor':8.0,'low_freq_factor':1.0,'high_freq_factor':4.0,'original_max_position_embeddings':16}, max_position_embeddings=256)),
   'qwen2_mqa': lambda: Qwen2ForCausalLM(Qwen2Config(vocab_size=512, hidden_size=64, intermediate_size=128, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=1, tie_word_embeddings=False, rope_theta=1000000.0, max_position_embeddings=256)),
+  'qwen3_gqa': lambda: Qwen3ForCausalLM(Qwen3Config(vocab_size=512, hidden_size=64, intermediate_size=144, num_hidden_layers=3, num_attention_heads=4, num_key_value_heads=2, head_dim=24, tie_word_embeddings=True, rope_theta=1000000.0, max_position_embeddings=256)),
 }
 TG = ['q_proj','k_proj','v_proj','o_proj','gate_proj','up_proj','down_proj']
 def rel(a, b): return float((a - b).abs().max() / (b.abs().max() + 1e-12))
