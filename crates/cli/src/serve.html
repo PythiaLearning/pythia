@@ -4,20 +4,59 @@
 header{padding:14px 20px;border-bottom:1px solid var(--line);font-weight:600}header span{color:var(--mid);font-weight:400}
 #log{flex:1;overflow:auto;padding:24px 20px;max-width:780px;width:100%;margin:0 auto}#log div{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:20px}#log .u{color:var(--mid)}#log .e{color:#c33}
 form{display:flex;gap:10px;padding:14px 20px 20px;max-width:780px;width:100%;margin:0 auto}input{flex:1;min-width:0;padding:12px 18px;border-radius:99px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
-button{padding:0 22px;border:0;border-radius:99px;background:#ff4f00;color:#fff;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5}</style>
-<header>__MODEL__ <span>on this computer</span></header><main id="log" aria-live="polite"></main>
+button{padding:0 22px;border:0;border-radius:99px;background:#ff4f00;color:#fff;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5}
+#pay{max-width:780px;width:100%;margin:0 auto;padding:18px 20px;border-top:1px solid var(--line)}#pay p{margin:0 0 12px}#pay .r{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}#pay button{min-height:44px}
+#pay .o{background:transparent;color:inherit;border:1px solid var(--line)}#pay dl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 14px;align-items:center;margin:0 0 12px}#pay dt{color:var(--mid)}#pay dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}#pay dl button{min-height:36px;padding:0 14px}
+[hidden]{display:none!important}</style>
+<header>__MODEL__ <span id="where">on this computer</span></header><main id="log" aria-live="polite"></main>
+<section id="pay" hidden aria-live="polite"></section>
 <form id="f"><input id="q" aria-label="Message" placeholder="Ask your model" autocomplete="off" autofocus><button id="b">Send</button></form>
 <script>
+let key = '', terms = null, timer = 0; const store = 'pythia-key:' + location.host; try { key = localStorage.getItem(store) || ''; } catch (e) {}
 const msgs = [], $ = i => document.getElementById(i), add = (c, t) => { const d = document.createElement('div'); d.className = c; d.textContent = t; $('log').append(d); d.scrollIntoView(); return d; };
 $('f').onsubmit = async e => {
   e.preventDefault(); const t = $('q').value.trim(); if (!t || $('b').disabled) return; $('q').value = ''; $('b').disabled = true; msgs.push({ role: 'user', content: t }); add('u', t); const d = add('a', '');
   try {
-    const r = await fetch('/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: msgs, stream: true }) });
+    const r = await fetch('/v1/chat/completions', { method: 'POST', headers: head(), body: JSON.stringify({ messages: msgs, stream: true }) });
+    if (r.status === 402) { msgs.pop(); d.previousSibling.remove(); d.remove(); $('q').value = t; $('b').disabled = false; return offer(); }
     if (!r.ok) throw Error((await r.json()).error.message);
     const rd = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
     for (;;) { const { value, done } = await rd.read(); if (done) break; buf += value; const p = buf.split('\n\n'); buf = p.pop(); for (const x of p) { const s = x.slice(6); if (s !== '[DONE]') { d.textContent += JSON.parse(s).choices[0].delta.content || ''; $('log').scrollTop = 1e9; } } }
     msgs.push({ role: 'assistant', content: d.textContent });
   } catch (x) { msgs.pop(); d.className = 'e'; d.textContent = x.message; }
-  $('b').disabled = false; $('q').focus();
+  $('b').disabled = false; $('q').focus(); if (terms) left();
 };
+const head = () => ({ 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) });
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const btn = (x, c, f) => { const b = el('button', c, x); b.type = 'button'; b.onclick = f; return b; };
+const copy = v => btn('Copy', 'o', async e => { try { await navigator.clipboard.writeText(v); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Select it'; } });
+const api = async (path, o) => { const r = await fetch(path, { ...o, headers: head() }), v = await r.json(); if (!r.ok) throw Error(v.error.message); return v; };
+async function left() {
+  try { const s = await api('/v1/pay/status'); $('where').textContent = `${s.answers_left} answer${s.answers_left === 1 ? '' : 's'} left`; return s; } catch (e) { $('where').textContent = `${terms.price} ${terms.symbol} per answer`; return null; }
+}
+function offer(msg) {
+  clearTimeout(timer); const p = $('pay'); p.hidden = false; p.replaceChildren(el('p', '', msg || `Each answer costs ${terms.price} ${terms.symbol}, paid straight to the person who trained this model.`));
+  const r = el('div', 'r'); for (const n of [1, 10, 50]) r.append(btn(`${n} answer${n > 1 ? 's' : ''}`, 'o', () => invoice(n))); p.append(r);
+}
+async function invoice(n) {
+  const p = $('pay'); let v; try { v = await api('/v1/pay', { method: 'POST', body: JSON.stringify({ answers: n }) }); } catch (e) { return offer(e.message); }
+  key = v.api_key; try { localStorage.setItem(store, key); } catch (e) {}
+  const d = el('dl'), row = (a, b) => d.append(el('dt', '', a), el('dd', '', b), copy(b));
+  row('Send exactly', v.amount); row('To', v.pay_to); row('Token', v.token);
+  const st = el('p', '', 'Waiting for your payment. The exact amount is how we know it is yours.'), r = el('div', 'r');
+  if (window.ethereum) r.append(btn('Pay with my wallet', '', () => wallet(v, st)));
+  r.append(btn('Cancel', 'o', () => offer())); p.replaceChildren(el('p', '', `${n} answer${n > 1 ? 's' : ''}, in ${v.symbol}${v.chain_id === 4663 ? ' on Robinhood Chain' : ` on chain ${v.chain_id}`}.`), d, r, st);
+  const wait = async () => { const s = await left(); if (s && s.paid) { p.hidden = true; $('q').focus(); } else timer = setTimeout(wait, 3000); }; timer = setTimeout(wait, 3000);
+}
+// the wallet shows the transfer and the buyer approves it there; this page never sees a key
+async function wallet(v, st) {
+  const w = window.ethereum, id = '0x' + v.chain_id.toString(16);
+  try {
+    const [from] = await w.request({ method: 'eth_requestAccounts' });
+    if (await w.request({ method: 'eth_chainId' }) !== id) await w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] });
+    const data = '0xa9059cbb' + v.pay_to.slice(2).toLowerCase().padStart(64, '0') + BigInt(v.amount_units).toString(16).padStart(64, '0');
+    await w.request({ method: 'eth_sendTransaction', params: [{ from, to: v.token, data }] }); st.textContent = 'Sent. Waiting for the chain to confirm it.';
+  } catch (e) { st.textContent = e.message || 'The wallet refused.'; }
+}
+(async () => { try { const r = await fetch('/v1/pay'); if (!r.ok) return; terms = await r.json(); const s = await left(); if (!s || !s.answers_left) offer(); } catch (e) {} })();
 </script></html>

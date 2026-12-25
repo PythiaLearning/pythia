@@ -4,9 +4,10 @@
 //! under another host name, so a web page cannot reach it through a rebound domain.
 use pythia_core::{chat::ChatTemplate, generate::Sampler, tokenizer::Tokenizer};
 use serde_json::{json, Value as J};
-use std::{io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, time::{Duration, SystemTime, UNIX_EPOCH}};
+use crate::pay::Pay;
+use std::{cell::RefCell, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
-pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, pub key: Option<String>, pub cors: bool, pub local: bool }
+pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, pub key: Option<String>, pub cors: bool, pub local: bool, pub pay: Option<RefCell<Pay>> }
 /// prompt tokens, most new tokens, sampler, seed, stop tokens, called for each token
 pub type Gen<'g> = dyn FnMut(&[u32], usize, &Sampler, u64, &[u32], &mut dyn FnMut(u32) -> bool) -> Vec<u32> + 'g;
 
@@ -60,20 +61,43 @@ impl Server<'_> {
         }
     }
     fn route(&self, s: &mut TcpStream, q: &Req, gen: &mut Gen) {
-        if self.local && !is_local(&q.host) { return self.fail(s, "403 Forbidden", "this server only answers to localhost; start it with --host to open it") }
+        if self.local && !is_local(&q.host) { return self.fail(s, "403 Forbidden", "this server only answers to localhost; start it with --host or --public to open it") }
         if q.method == "OPTIONS" { let _ = write!(s, "{}Content-Length: 0\r\n\r\n", self.head("204 No Content", "text/plain")); return }
         if q.path == "/" && q.method == "GET" { let b = include_str!("serve.html").replace("__MODEL__", &self.name.replace(['<', '&', '"'], "")); let _ = write!(s, "{}Content-Length: {}\r\n\r\n{b}", self.head("200 OK", "text/html; charset=utf-8"), b.len()); return }
-        if let Some(k) = &self.key { if q.auth.strip_prefix("Bearer ") != Some(k) { return self.fail(s, "401 Unauthorized", "wrong or missing API key") } }
+        let bearer = q.auth.strip_prefix("Bearer ").unwrap_or("");
+        // paid answers: the author's own --api-key is free, everyone else needs a key with answers on it
+        let mut buyer = None;
+        if let Some(p) = self.pay.as_ref().filter(|_| self.key.as_deref() != Some(bearer)) {
+            let mut p = p.borrow_mut();
+            match (q.method.as_str(), q.path.as_str()) {
+                ("GET", "/v1/pay") => return self.send(s, "200 OK", &p.terms()),
+                ("POST", "/v1/pay") => {
+                    if !q.json { return self.fail(s, "415 Unsupported Media Type", "send Content-Type: application/json") }
+                    let n = serde_json::from_slice::<J>(&q.body).ok().and_then(|v| v["answers"].as_u64()).unwrap_or(0);
+                    return match p.invoice(n) { Ok(v) => self.send(s, "200 OK", &v), Err(e) => self.fail(s, "400 Bad Request", &e) }
+                }
+                ("GET", "/v1/pay/status") => return match p.status(bearer) {
+                    Ok(Some((paid, left))) => self.send(s, "200 OK", &json!({"paid": paid, "answers_left": left})), Ok(None) => self.fail(s, "404 Not Found", "unknown key"),
+                    Err(e) => { eprintln!("reading the chain: {e}"); self.fail(s, "503 Service Unavailable", "the chain cannot be read right now; your payment is safe, try again") } },
+                ("POST", "/v1/chat/completions") | ("POST", "/v1/completions") => match p.status(bearer) {
+                    Ok(Some((true, n))) if n > 0 => buyer = Some(bearer),
+                    Err(_) => return self.fail(s, "503 Service Unavailable", "the chain cannot be read right now; try again"),
+                    r => { let why = match r { Ok(Some((false, _))) => "this key is not paid yet", Ok(Some(_)) => "no answers left on this key", _ => "each answer is paid" };
+                        return self.send(s, "402 Payment Required", &json!({"error": {"message": format!("{why}: POST /v1/pay with {{\"answers\": 10}} for a key and the amount to send ({} each)", p.price_text()), "type": "payment_required"}, "pay": p.terms()})) }
+                },
+                _ => {}
+            }
+        } else if let Some(k) = self.key.as_ref().filter(|_| self.pay.is_none()) { if q.auth.strip_prefix("Bearer ") != Some(k.as_str()) { return self.fail(s, "401 Unauthorized", "wrong or missing API key") } }
         match (q.method.as_str(), q.path.as_str()) {
             ("GET", "/v1/models") => self.send(s, "200 OK", &json!({"object": "list", "data": [{"id": self.name, "object": "model", "created": now(), "owned_by": "you"}]})),
             ("POST", "/v1/chat/completions") | ("POST", "/v1/completions") => {
                 if !q.json { return self.fail(s, "415 Unsupported Media Type", "send Content-Type: application/json") }
-                if let Err(e) = self.complete(s, q, gen) { self.fail(s, "400 Bad Request", &e) }
+                if let Err(e) = self.complete(s, q, gen, buyer) { self.fail(s, "400 Bad Request", &e) }
             }
             _ => self.fail(s, "404 Not Found", "unknown path; this server has /v1/models, /v1/chat/completions and /v1/completions"),
         }
     }
-    fn complete(&self, s: &mut TcpStream, q: &Req, gen: &mut Gen) -> Result<(), String> {
+    fn complete(&self, s: &mut TcpStream, q: &Req, gen: &mut Gen, buyer: Option<&str>) -> Result<(), String> {
         let v: J = serde_json::from_slice(&q.body).map_err(|e| format!("the body is not JSON: {e}"))?;
         let chat = q.path.ends_with("chat/completions");
         let (ids, stop) = if chat {
@@ -93,6 +117,8 @@ impl Server<'_> {
         let (id, t0) = (format!("{}-{:x}{seed:x}", if chat { "chatcmpl" } else { "cmpl" }, now()), now()); let stream = v["stream"].as_bool().unwrap_or(false);
         let part = |delta: J, fin: J| if chat { json!({"id": id, "object": "chat.completion.chunk", "created": t0, "model": self.name, "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}) }
             else { json!({"id": id, "object": "text_completion", "created": t0, "model": self.name, "choices": [{"index": 0, "text": delta["content"].as_str().unwrap_or(""), "finish_reason": fin}]}) };
+        // charged once the request is known to be good, before the model starts
+        if let (Some(p), Some(k)) = (&self.pay, buyer) { p.borrow_mut().take(k)?; }
         let mut alive = true;
         if stream {
             let _ = write!(s, "{}\r\n", self.head("200 OK", "text/event-stream"));

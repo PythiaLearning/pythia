@@ -1,5 +1,6 @@
 use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate::{generate, Sampler}, gguf, model::*, safetensors::{self as st, Dt, StFile}, tokenizer::Tokenizer, train::*, util::Rng, xarchive};
 mod serve;
+mod pay;
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
 
@@ -10,6 +11,7 @@ USAGE
   pythia generate <model> [--adapter DIR] --prompt TEXT [--chat [--system TEXT]] [--max 200] [--temp 0.8] [--top-k 50] [--top-p 0.95] [--seed 0]
   pythia chat <model> [--adapter DIR] [--system TEXT] [--gpu]   talk in the terminal, with the model's chat template
   pythia serve <model> [--adapter DIR] [--port 8080] [--api-key SECRET] [--gpu]   a chat page and an OpenAI-style API on this computer
+      --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia tools | pythia tool <name> <args.json>   list the agent's tools, or run one
   pythia remember <text> [--rule | --verdict] [--memory FILE]                      add to the agent's memory
@@ -165,9 +167,15 @@ fn main() {
             let l = std::net::TcpListener::bind((host, port as u16)).unwrap_or_else(|e| die(&format!("{host}:{port}: {e}. Try another --port")));
             let name = a.s("name").map(String::from).unwrap_or_else(|| run_name(&a.pos[1]));
             let (eos, max_pos) = (m.cfg.eos.clone(), m.cfg.max_pos); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
-            let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") };
+            let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
+                pay: a.s("price").map(|p| {
+                    let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
+                    std::cell::RefCell::new(ok(pay::Pay::open(Box::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json")))))
+                }) };
+            let price = sv.pay.as_ref().map(|p| p.borrow().price_text());
             println!("{} is ready\n  chat in a browser   http://localhost:{port}\n  for other apps      http://localhost:{port}/v1", sv.name);
-            if a.has("host") && sv.key.is_none() { eprintln!("anyone who can reach {host}:{port} can use this model; add --api-key SECRET to protect it") }
+            if let Some(p) = &price { println!("  price               {p} per answer, paid to {}", a.s("pay-to").unwrap()) }
+            if (a.has("host") || a.has("public")) && sv.key.is_none() && price.is_none() { eprintln!("anyone who can reach this server can use this model; add --api-key SECRET to protect it") }
             sv.run(l, &mut |ids, max, s, seed, stop, f| match gm.as_mut() { Some(g) => g.generate(ids, max, s, seed, stop, |t| f(t)), None => generate(&mut m, ids, max, s, seed, stop, |t| f(t)) });
         }
         "tools" => println!("{}", serde_json::to_string_pretty(&pythia_agent::tools::specs()).unwrap()),
