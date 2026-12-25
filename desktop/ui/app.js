@@ -106,7 +106,7 @@ function showData(d) {
 }
 async function refreshData() { const s = await invoke('status').catch(() => null); if (s && !s.busy) showData(s.data); }
 async function addPaths(paths) { if (paths && paths.length) showData(await invoke('add_data', { paths, text: null }).catch(fail) || S.data); }
-$('addFiles').onclick = async () => { const p = await T.dialog.open({ multiple: true, title: 'Text to learn from', filters: [{ name: 'Text', extensions: ['txt', 'md', 'jsonl', 'csv', 'json'] }] }); addPaths(Array.isArray(p) ? p : p ? [p] : []); };
+$('addFiles').onclick = async () => { const p = await T.dialog.open({ multiple: true, title: 'Text to learn from', filters: [{ name: 'Text', extensions: ['txt', 'md', 'jsonl', 'csv', 'json', 'zip', 'js'] }] }); addPaths(Array.isArray(p) ? p : p ? [p] : []); };
 $('addText').onclick = async () => { const t = $('paste').value; if (!t.trim()) return; const d = await invoke('add_data', { paths: [], text: t }).catch(fail); if (d) { $('paste').value = ''; showData(d); } };
 $('clearData').onclick = async () => showData(await invoke('clear_data').catch(fail));
 T.webview.getCurrentWebview().onDragDropEvent(e => {

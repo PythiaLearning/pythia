@@ -10,6 +10,8 @@ default = []
 parallel = ["dep:rayon", "dep:gemm"]
 # chat templates (Jinja) and conversation datasets
 chat = ["dep:minijinja", "dep:minijinja-contrib"]
+# read the .zip archive X gives you
+archive = ["dep:zip"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 memmap2 = "0.9"
@@ -21,4 +23,5 @@ minijinja-contrib = { version = "2", optional = true, features = ["pycompat"] }
 fancy-regex = "0.14"
 unicode-normalization = "0.1"
 rayon = { version = "1", optional = true }
+zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
 gemm = { version = "0.18", optional = true, default-features = false, features = ["rayon", "std"] }

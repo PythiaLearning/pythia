@@ -10,7 +10,7 @@ name = "pythia"
 path = "src/main.rs"
 
 [dependencies]
-pythia-core = { path = "../core", features = ["parallel", "chat"] }
+pythia-core = { path = "../core", features = ["parallel", "chat", "archive"] }
 pythia-gpu = { path = "../gpu" }
 pythia-agent = { path = "../agent" }
 serde_json = "1"

@@ -1,11 +1,11 @@
-use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate::{generate, Sampler}, gguf, model::*, safetensors::{self as st, Dt, StFile}, tokenizer::Tokenizer, train::*, util::Rng};
+use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate::{generate, Sampler}, gguf, model::*, safetensors::{self as st, Dt, StFile}, tokenizer::Tokenizer, train::*, util::Rng, xarchive};
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
 
 const HELP: &str = "pythia — fine-tune and run open language models on your own machine
 
 USAGE
-  pythia train <model> <data.txt|data.jsonl> [options]
+  pythia train <model> <data.txt|data.jsonl|x-archive.zip> [options]
   pythia generate <model> [--adapter DIR] --prompt TEXT [--chat [--system TEXT]] [--max 200] [--temp 0.8] [--top-k 50] [--top-p 0.95] [--seed 0]
   pythia chat <model> [--adapter DIR] [--system TEXT] [--gpu]   talk in the terminal, with the model's chat template
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
@@ -35,6 +35,7 @@ TRAIN OPTIONS
   --per-line         one document per line (tweets, messages); default: blank-line separated
   data.jsonl         lines with prompt and completion (loss on completions), or with a messages list of
                      role/content turns, rendered with the model's chat template (loss on assistant turns only)
+  archive.zip        the archive X gives you, or its data/tweets.js: trains on your own posts, one per document
   --val F (0.1)      held-out fraction   --eval-every N (25)   --wd X (0)   --seed S
   --time S           stop after S seconds (with a cosine schedule over that time)
   --resume DIR       continue from a saved adapter / checkpoint";
@@ -281,10 +282,18 @@ fn train(a: &Args) {
     let dir = &resolve(a.p(1, "model")); let data_p = Path::new(a.p(2, "data file"));
     let full = a.has("full") || a.has("scratch"); let seed = a.u("seed", 0) as u64;
     let (mut m, tok) = load_for(dir, a, a.has("scratch"), seed);
-    let text = read_s(data_p); let e = eos(&m, &tok); let vf = a.f("val", 0.1) as f32;
+    let e = eos(&m, &tok); let vf = a.f("val", 0.1) as f32;
+    let zip = data_p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip"));
+    let mut text = if zip { String::new() } else { read_s(data_p) };
+    let x_posts = zip || xarchive::is_posts_js(&text);
+    if x_posts {
+        let p = ok(xarchive::posts(&if zip { ok(xarchive::read_zip(data_p)) } else { vec![text] }));
+        if p.is_empty() { die("this X archive holds no posts of your own to learn from") }
+        println!("X archive: {} of your posts, reposts and links left out", p.len()); text = p.join("\n");
+    }
     let data = if data_p.extension().map_or(false, |x| x == "jsonl") {
         if chat::is_chat_jsonl(&text) { ok(Data::from_chat_jsonl(&tok, &template(dir), &text, vf)) } else { ok(Data::from_jsonl(&tok, &text, e, vf)) }
-    } else { Data::from_text(&tok, &text, e, a.has("per-line"), vf) };
+    } else { Data::from_text(&tok, &text, e, x_posts || a.has("per-line"), vf) };
     let r = a.u("lora", 16);
     if let Some(rd) = a.s("resume") {
         let rd = Path::new(rd);

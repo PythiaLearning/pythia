@@ -4,6 +4,7 @@
 //! Every heavy call runs on a worker thread and reports progress as events.
 
 use pythia_core::{
+    xarchive,
     chat::{self, ChatTemplate},
     export, gguf, io,
     generate::{generate, Sampler},
@@ -236,6 +237,14 @@ async fn add_data(app: AppHandle, paths: Vec<String>, text: Option<String>) -> R
             let files: Vec<PathBuf> = if p.is_dir() { fs::read_dir(&p).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|f| f.is_file()).collect() } else { vec![p] };
             for f in files {
                 let ext = f.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if ext == "zip" || ext == "js" {
+                    let files = if ext == "zip" { xarchive::read_zip(&f)? } else { vec![fs::read_to_string(&f).unwrap_or_default()] };
+                    if files.iter().all(|t| xarchive::is_posts_js(t)) {
+                        let p = xarchive::posts(&files)?;
+                        if p.is_empty() { return Err("This X archive holds no posts of your own to learn from.".into()) }
+                        add.push(Source { name: format!("X archive, {} posts", p.len()), text: p.join("\n"), jsonl: false }); continue;
+                    }
+                }
                 if !["txt", "md", "markdown", "jsonl", "csv", "json", "html", "rs", "py", "js", "ts", "sol"].contains(&ext.as_str()) { continue }
                 let b = fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
                 let Ok(t) = String::from_utf8(b) else { continue };
@@ -243,7 +252,7 @@ async fn add_data(app: AppHandle, paths: Vec<String>, text: Option<String>) -> R
             }
         }
         if let Some(t) = text { if !t.trim().is_empty() { add.push(Source { name: "Pasted text".into(), text: t, jsonl: false }) } }
-        if add.is_empty() { return Err("No readable text found. Use .txt, .md or .jsonl files.".into()) }
+        if add.is_empty() { return Err("No readable text found. Use .txt, .md or .jsonl files, or your X archive (.zip).".into()) }
         let mut e = st.lock(); e.data.extend(add); Ok(data_info(&e))
     }).await
 }
