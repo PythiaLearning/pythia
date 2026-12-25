@@ -13,7 +13,7 @@ USAGE
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia tools | pythia tool <name> <args.json>   list the agent's tools, or run one
   pythia remember <text> [--rule | --verdict] [--memory FILE]                      add to the agent's memory
-  pythia export <model> [--adapter DIR] (--merged DIR | --gguf FILE) [--f32]
+  pythia export <model> [--adapter DIR] (--merged DIR | --gguf FILE [--weights f16|q8|q4]) [--f32]
   pythia pull <org/model> [--dir models]
   pythia info <model>
   pythia eval <model> <text file> [--adapter DIR] [--gpu]   loss and perplexity on a text
@@ -202,7 +202,8 @@ fn main() {
             if let Some(g) = a.s("gguf") {
                 let name = dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or("pythia".into());
                 let tpl = ChatTemplate::from_dir(dir).ok().flatten();
-                let b = gguf::write_chat(&m, &tok, &name, !a.has("f32"), tpl.as_ref().map(|t| t.source.as_str())); fs::write(g, &b).unwrap_or_else(|e| die(&e.to_string()));
+                let fmt = a.s("weights").map(|w| gguf::Fmt::parse(w).unwrap_or_else(|| die("--weights is f32, f16, q8 or q4"))).unwrap_or(if a.has("f32") { gguf::Fmt::F32 } else { gguf::Fmt::F16 });
+                let b = gguf::write_fmt(&m, &tok, &name, fmt, tpl.as_ref().map(|t| t.source.as_str())); fs::write(g, &b).unwrap_or_else(|e| die(&e.to_string()));
                 println!("wrote {g} ({})", file_size(b.len()));
             } else if let Some(o) = a.s("merged") {
                 m.merge_lora(); let o = Path::new(o); fs::create_dir_all(o).ok();

@@ -85,7 +85,7 @@ code-signed yet.
 | Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. |
 | Memory | Every layer's activations are kept when they fit the budget; otherwise each layer is recomputed during the backward pass (activation checkpointing). Cross-entropy is chunked, so logits never fill memory even with 150k-token vocabularies. |
 | Generation | KV cache, temperature, top-k, top-p, repetition penalty, streaming. |
-| Export | PEFT `adapter_model.safetensors` + `adapter_config.json` (loads in `peft`; PEFT adapters also load in Pythia), merged Hugging Face checkpoint, GGUF (F16 or F32) with tokenizer, rope factors and the Llama Q/K permutation. |
+| Export | PEFT `adapter_model.safetensors` + `adapter_config.json` (loads in `peft`; PEFT adapters also load in Pythia), merged Hugging Face checkpoint, GGUF (F16, F32, or Q8 / Q4 with `--weights q8|q4`) with tokenizer, rope factors and the Llama Q/K permutation. |
 | GPU | `crates/gpu`: 15 WGSL compute kernels on wgpu, so one code path covers NVIDIA, AMD, Intel and Apple through Vulkan, DirectX 12 and Metal. Frozen weights stored in f32, f16, Q8 or Q4 (blocks of 32 with an f16 scale) and unpacked inside the matrix kernel. LoRA training (AdamW, clipping, best checkpoint) and generation with a KV cache run on the card. `--gpu --weights f16\|q8\|q4\|f32`, or `PYTHIA_DEVICE=gpu`. |
 | Platforms | Native (Linux, macOS, Windows) with Rayon threads; desktop app (Tauri); WebAssembly with SIMD (2.3 MB). |
 
@@ -131,6 +131,7 @@ Everything in `tests/` runs against the real libraries. Last run: 25 December 20
 | GGUF export run in llama.cpp (Llama, merged LoRA, Llama 3 RoPE + biases, Qwen2 and Qwen3 + PEFT adapters) | identical tokenization and greedy text |
 | Chat templates of Qwen 2.5, Qwen 3, Llama 3.1 / 3.2 / 3.3, SmolLM3, Mistral Nemo, Phi-3.5 and Gemma 2, with and without tools and generation prompt, vs Transformers' renderer | identical text (72/72) |
 | Training mask on conversations (Qwen, Llama 3, Gemma formats) | trained tokens = the assistant replies and their end-of-turn marker, exactly |
+| Q8 and Q4 GGUF tensors vs llama.cpp's reference quantizer (gguf-py) | identical, byte for byte |
 | `pythia serve` driven by OpenAI's Python client: chat, streaming, stop strings, errors, access rules | passes (15/15) |
 | Packed GEMM kernels vs a float64 reference, all layouts, edge sizes | < 1e-4 |
 | **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same four layouts, f32 weights, vs PyTorch + PEFT | max relative error 2.2e-6 (24/24) |

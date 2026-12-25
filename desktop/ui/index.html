@@ -110,7 +110,7 @@
     <section class="view" id="v-export">
       <div class="head"><div><h1>Take it anywhere</h1><p>Your model leaves Pythia in the formats the rest of the ecosystem already runs.</p></div></div>
       <div class="exp">
-        <div class="card"><h2>GGUF file</h2><p>One file for Ollama, LM Studio and llama.cpp, with your adapter merged in. A Modelfile is written next to it.</p><code>ollama create mine -f Modelfile</code><button class="btn" data-x="gguf">Save GGUF…</button></div>
+        <div class="card"><h2>GGUF file</h2><p>One file for Ollama, LM Studio and llama.cpp, with your adapter merged in. A Modelfile is written next to it.</p><div class="seg" id="xfmt" role="group" aria-label="File size" style="margin-bottom:12px"><button data-q="f16" aria-pressed="true">Full, 16-bit</button><button data-q="q8" aria-pressed="false">Half, 8-bit</button><button data-q="q4" aria-pressed="false">Smallest, 4-bit</button></div><code>ollama create mine -f Modelfile</code><button class="btn" data-x="gguf">Save GGUF…</button></div>
         <div class="card"><h2>LoRA adapter</h2><p>A few megabytes, in the Hugging Face PEFT format. Loads in Pythia, PEFT, vLLM and llama.cpp on top of the same base model.</p><code>adapter_config.json
 adapter_model.safetensors</code><button class="btn ghost" data-x="adapter">Save adapter…</button></div>
         <div class="card"><h2>Full model</h2><p>The base with your adapter merged, as a Hugging Face folder in bfloat16. Loads in Transformers like any other model.</p><code>model.safetensors

@@ -405,7 +405,7 @@ async fn save_card(path: String, png: Vec<u8>) -> Res<()> {
 }
 
 #[tauri::command]
-async fn export_model(app: AppHandle, kind: String, dest: String) -> Res<String> {
+async fn export_model(app: AppHandle, kind: String, dest: String, weights: Option<String>) -> Res<String> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?;
         let e = st.lock(); let l = e.cur.as_ref().ok_or("Open a model first.")?;
@@ -422,7 +422,7 @@ async fn export_model(app: AppHandle, kind: String, dest: String) -> Res<String>
             }
             "gguf" => {
                 let mut m = l.m.clone(); if !l.trained { m.remove_lora() }
-                let b = gguf::write_chat(&m, &l.tok, &l.name, true, l.tpl.as_ref().map(|t| t.source.as_str())); w(&dest, &b)?;
+                let b = gguf::write_fmt(&m, &l.tok, &l.name, weights.as_deref().and_then(gguf::Fmt::parse).unwrap_or(gguf::Fmt::F16), l.tpl.as_ref().map(|t| t.source.as_str())); w(&dest, &b)?;
                 if let (Some(dir), Some(f)) = (dest.parent(), dest.file_name()) {
                     let mf = dir.join("Modelfile"); if !mf.exists() { w(&mf, format!("FROM ./{}\n", f.to_string_lossy()).as_bytes())? }
                 }

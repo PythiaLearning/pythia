@@ -207,9 +207,10 @@ document.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
   if (!dest) return;
   return exportTo(k, dest);
 });
+let xfmt = 'f16'; $('xfmt').querySelectorAll('button').forEach(b => b.onclick = () => { xfmt = b.dataset.q; seg('xfmt', 'q', xfmt); });
 async function exportTo(kind, dest) {
   $('xmsg').className = 'msg'; $('xmsg').textContent = 'Writing…';
-  const r = await invoke('export_model', { kind, dest }).catch(e => { $('xmsg').className = 'msg err'; $('xmsg').textContent = String(e); return null; });
+  const r = await invoke('export_model', { kind, dest, weights: xfmt }).catch(e => { $('xmsg').className = 'msg err'; $('xmsg').textContent = String(e); return null; });
   if (r) { $('xmsg').className = 'msg ok'; $('xmsg').textContent = 'Saved to ' + r; }
   return r;
 }
@@ -249,7 +250,7 @@ window.__selftest = async () => {
     await invoke('selftest_shot', { name: '3-talk' }); await saveCard(await invoke('selftest_dir') + '/card.png'); await log('share card saved');
     go('export');
     const dir = await invoke('selftest_dir');
-    for (const [k, d] of [['adapter', dir + '/adapter'], ['merged', dir + '/merged'], ['gguf', dir + '/model.gguf']]) await log(`export ${k}: ${await exportTo(k, d)}`);
+    for (const [k, d] of [['adapter', dir + '/adapter'], ['merged', dir + '/merged'], ['gguf', dir + '/model.gguf'], ['q4', dir + '/model-q4.gguf']]) { if (k === 'q4') $('xfmt').querySelector('[data-q=q4]').click(); await log(`export ${k}: ${await exportTo(k === 'q4' ? 'gguf' : k, d)}`); }
     await invoke('selftest_shot', { name: '4-export' });
     // the native file dialog: a permission problem rejects at once, an open dialog stays pending
     const dlg = await Promise.race([T.dialog.open({ directory: true }).then(() => 'closed', e => 'refused: ' + e), wait(2500).then(() => 'open')]);
