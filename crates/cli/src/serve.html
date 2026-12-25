@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__MODEL__ · Pythia</title>
+<style>:root{color-scheme:light dark;--bg:light-dark(#f6f5f1,#0d0e10);--ink:light-dark(#111214,#ecebe6);--mid:light-dark(#5c5f66,#979aa1);--line:light-dark(#d4d2cc,#26282d)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+header{padding:14px 20px;border-bottom:1px solid var(--line);font-weight:600}header span{color:var(--mid);font-weight:400}
+#log{flex:1;overflow:auto;padding:24px 20px;max-width:780px;width:100%;margin:0 auto}#log div{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:20px}#log .u{color:var(--mid)}#log .e{color:#c33}
+form{display:flex;gap:10px;padding:14px 20px 20px;max-width:780px;width:100%;margin:0 auto}input{flex:1;min-width:0;padding:12px 18px;border-radius:99px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+button{padding:0 22px;border:0;border-radius:99px;background:#ff4f00;color:#fff;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5}</style>
+<header>__MODEL__ <span>on this computer</span></header><main id="log" aria-live="polite"></main>
+<form id="f"><input id="q" aria-label="Message" placeholder="Ask your model" autocomplete="off" autofocus><button id="b">Send</button></form>
+<script>
+const msgs = [], $ = i => document.getElementById(i), add = (c, t) => { const d = document.createElement('div'); d.className = c; d.textContent = t; $('log').append(d); d.scrollIntoView(); return d; };
+$('f').onsubmit = async e => {
+  e.preventDefault(); const t = $('q').value.trim(); if (!t || $('b').disabled) return; $('q').value = ''; $('b').disabled = true; msgs.push({ role: 'user', content: t }); add('u', t); const d = add('a', '');
+  try {
+    const r = await fetch('/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: msgs, stream: true }) });
+    if (!r.ok) throw Error((await r.json()).error.message);
+    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) { const { value, done } = await rd.read(); if (done) break; buf += value; const p = buf.split('\n\n'); buf = p.pop(); for (const x of p) { const s = x.slice(6); if (s !== '[DONE]') { d.textContent += JSON.parse(s).choices[0].delta.content || ''; $('log').scrollTop = 1e9; } } }
+    msgs.push({ role: 'assistant', content: d.textContent });
+  } catch (x) { msgs.pop(); d.className = 'e'; d.textContent = x.message; }
+  $('b').disabled = false; $('q').focus();
+};
+</script></html>
