@@ -41,7 +41,7 @@ async function hardware() {
 }
 
 // ---------- model ----------
-const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '270 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '720 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '990 MB'], ['Qwen/Qwen3-0.6B', '1.5 GB'],
+const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '270 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '720 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '990 MB'], ['Qwen/Qwen3-0.6B', '1.5 GB'], ['unsloth/gemma-3-1b-it', '2.0 GB'],
   ['Qwen/Qwen2.5-1.5B-Instruct', '3.1 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button data-r="${r}">${r.split('/')[1]} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });

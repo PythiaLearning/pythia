@@ -8,11 +8,12 @@ def run(*a):
 fails = 0
 def check(name, ok, detail=''):
     global fails; fails += not ok; print(f'{"ok " if ok else "FAIL"} {name}', detail)
-cases = [('demo base (llama, llama-bpe tokenizer)', '/home/claude/base/out', None, 'The weather in Paris'),
+cases = [('demo base (llama, llama-bpe tokenizer)', '../learn/base-3m', None, 'The weather in Paris'),
          ('llama GQA + Pythia LoRA merged', f'{W}/llama_gqa_tied', f'{W}/run_llama_gqa_tied', 'Emma Woodhouse'),
          ('llama 3 rope + biases', f'{W}/llama_bias_l3rope', None, 'Mr. Knightley'),
          ('qwen2 MQA + PEFT LoRA', f'{W}/qwen2_mqa', f'{W}/qwen2_mqa/adapter', 'She was'),
-         ('qwen3 QK norm + PEFT LoRA', f'{W}/qwen3_gqa', f'{W}/qwen3_gqa/adapter', 'Mr. Weston')]
+         ('qwen3 QK norm + PEFT LoRA', f'{W}/qwen3_gqa', f'{W}/qwen3_gqa/adapter', 'Mr. Weston'),
+         ('gemma3 windows + PEFT LoRA', f'{W}/gemma3_window', f'{W}/gemma3_window/adapter', 'Emma could not')]
 for name, d, ad, prompt in cases:
     g = f'/tmp/{os.path.basename(d)}.gguf'
     out, err, rc = run(BIN, 'export', d, *(['--adapter', ad] if ad else []), '--gguf', g, '--f32')

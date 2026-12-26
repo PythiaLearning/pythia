@@ -1,6 +1,7 @@
 //! Llama-family transformer with hand-written forward and backward passes.
 //! Supports frozen-base LoRA, full fine-tuning, GQA, RoPE (incl. Llama 3 scaling),
-//! QKV bias (Qwen2), QK norm (Qwen3), tied or untied embeddings. Backward recomputes each layer
+//! QKV bias (Qwen2), QK norm (Qwen3), Gemma 3 (sliding windows, sandwich norms, GELU gates),
+//! tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
 use crate::{config::Cfg, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
@@ -8,7 +9,9 @@ use std::{borrow::Cow, sync::Arc};
 #[derive(Clone, Debug)]
 pub struct Lin { pub w: usize, pub b: Option<usize>, pub out: usize, pub inp: usize, pub la: Option<usize>, pub lb: Option<usize> }
 #[derive(Clone, Debug)]
-pub struct Layer { pub n1: usize, pub q: Lin, pub k: Lin, pub v: Lin, pub o: Lin, pub qn: Option<usize>, pub kn: Option<usize>, pub n2: usize, pub g: Lin, pub u: Lin, pub d: Lin }
+pub struct Layer { pub n1: usize, pub q: Lin, pub k: Lin, pub v: Lin, pub o: Lin, pub qn: Option<usize>, pub kn: Option<usize>, pub n2: usize, pub g: Lin, pub u: Lin, pub d: Lin,
+    /// Gemma 3: norms on what attention and the MLP give back, before it joins the residual
+    pub pa: Option<usize>, pub pf: Option<usize> }
 
 const BLK: usize = 64;
 pub const TARGETS: [&str; 7] = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"];
@@ -34,6 +37,9 @@ pub struct Model {
     lazy_build: bool,
     cos: Vec<f32>,
     sin: Vec<f32>,
+    /// the same tables for Gemma's sliding-window layers
+    lcos: Vec<f32>,
+    lsin: Vec<f32>,
     rope_len: usize,
 }
 
@@ -45,12 +51,12 @@ impl Grads {
 
 /// Per-layer cache filled by the forward pass.
 #[derive(Default)]
-pub struct Lc { qr: Vec<f32>, qxh: Vec<f32>, qrs: Vec<f32>, kr: Vec<f32>, kxh: Vec<f32>, krs: Vec<f32>,
+pub struct Lc { ao: Vec<f32>, axh: Vec<f32>, ars: Vec<f32>, fo: Vec<f32>, fxh: Vec<f32>, frs: Vec<f32>, py: Vec<f32>, qr: Vec<f32>, qxh: Vec<f32>, qrs: Vec<f32>, kr: Vec<f32>, kxh: Vec<f32>, krs: Vec<f32>,
     xh1: Vec<f32>, rs1: Vec<f32>, y1: Vec<f32>, q: Vec<f32>, k: Vec<f32>, v: Vec<f32>, o: Vec<f32>, lse: Vec<f32>,
     xh2: Vec<f32>, rs2: Vec<f32>, y2: Vec<f32>, gt: Vec<f32>, up: Vec<f32>, s: Vec<f32>, sg: Vec<f32>,
     uq: Vec<f32>, uk: Vec<f32>, uv: Vec<f32>, uo: Vec<f32>, ug: Vec<f32>, uu: Vec<f32>, ud: Vec<f32> }
 #[derive(Default)]
-pub struct Bw { ds: Vec<f32>, dgt: Vec<f32>, dup: Vec<f32>, dyn_: Vec<f32>, do_: Vec<f32>, dq: Vec<f32>, dk: Vec<f32>, dv: Vec<f32>, du: Vec<f32>, dn: Vec<f32> }
+pub struct Bw { ds: Vec<f32>, dgt: Vec<f32>, dup: Vec<f32>, dyn_: Vec<f32>, do_: Vec<f32>, dq: Vec<f32>, dk: Vec<f32>, dv: Vec<f32>, du: Vec<f32>, dn: Vec<f32>, dp: Vec<f32> }
 /// Reusable workspace.
 #[derive(Default)]
 pub struct Ws { pub xs: Vec<f32>, pub x: Vec<f32>, pub xr: Vec<f32>, pub dx: Vec<f32>, lc: Lc, lcs: Vec<Lc>, bw: Bw,
@@ -69,11 +75,18 @@ pub struct KvCache { pub k: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub len: usize 
 impl KvCache { pub fn new(m: &Model) -> KvCache { KvCache { k: vec![vec![]; m.cfg.layers], v: vec![vec![]; m.cfg.layers], len: 0 } } }
 
 
-fn swiglu_fwd(g: &[f32], u: &[f32], n: usize, s: &mut Vec<f32>, sg: &mut Vec<f32>) {
+// tanh GELU written as g * sigmoid(gz(g)), so it shares the SiLU code: 0.5 (1 + tanh a) = sigmoid(2 a)
+const GC: f32 = 1.595_769_1; // 2 sqrt(2 / pi)
+const GK: f32 = 0.044_715;
+#[inline(always)] fn gz(g: f32) -> f32 { let g = g.max(-10.0).min(10.0); GC * (g + GK * g * g * g) }
+#[inline(always)] fn dgz(g: f32) -> f32 { let g = g.max(-10.0).min(10.0); GC * (1.0 + 3.0 * GK * g * g) }
+
+fn swiglu_fwd(g: &[f32], u: &[f32], n: usize, gelu: bool, s: &mut Vec<f32>, sg: &mut Vec<f32>) {
     let _p = prof::g(4);
     ensure(s, n); ensure(sg, n); let (ps, pg) = (SPtr(s.as_mut_ptr()), SPtr(sg.as_mut_ptr()));
     prows(n, 8192, |a, b| { let (s, sg) = unsafe { (ps.slice(a, b - a), pg.slice(a, b - a)) };
-        for i in a..b { let v = fsigmoid(g[i]); sg[i - a] = v; s[i - a] = g[i] * v * u[i]; } });
+        if gelu { for i in a..b { let v = fsigmoid(gz(g[i])); sg[i - a] = v; s[i - a] = g[i] * v * u[i]; } }
+        else { for i in a..b { let v = fsigmoid(g[i]); sg[i - a] = v; s[i - a] = g[i] * v * u[i]; } } });
 }
 
 fn rms_fwd(x: &[f32], w: &[f32], n: usize, d: usize, eps: f32, xh: &mut Vec<f32>, rs: &mut Vec<f32>, y: &mut Vec<f32>) {
@@ -104,7 +117,20 @@ fn rms_bwd(xh: &[f32], rs: &[f32], w: &[f32], dy: &[f32], n: usize, d: usize, dx
     if !dw.is_empty() { for i in 0..n { for j in 0..d { dw[j] += dy[i * d + j] * xh[i * d + j]; } } }
 }
 
+/// First position token `i` looks at, with a window of `win` tokens (0: no window).
+#[inline(always)] fn first_seen(i: usize, win: usize) -> usize { if win == 0 { 0 } else { (i + 1).saturating_sub(win) } }
+/// x += y
+fn add_into(x: &mut [f32], y: &[f32], n: usize) { let px = SPtr(x.as_mut_ptr()); prows(n, 8192, |a, b| { let x = unsafe { px.slice(a, b - a) }; for (v, w) in x.iter_mut().zip(&y[a..b]) { *v += w } }); }
+
+/// A tensor of the model files. The Gemma 3 sizes that also read images keep the text model under a prefix.
+fn find<'a>(files: &'a [StFile], name: &str) -> Option<(&'a StFile, String)> {
+    let alt = [name.to_string(), format!("language_model.{name}"), name.replacen("model.", "model.language_model.", 1), format!("model.{name}")];
+    alt.into_iter().find_map(|n| files.iter().find(|f| f.tensors.contains_key(&n)).map(|f| (f, n)))
+}
+
 impl Model {
+    /// Gemma stores each norm weight as its distance from 1. Here every norm weight is the factor itself.
+    pub fn norm_shift(&self, i: usize) -> f32 { if self.cfg.gemma.is_some() && self.names[i].ends_with("norm.weight") { 1.0 } else { 0.0 } }
     fn add(&mut self, name: String, shape: Vec<usize>, fill: f32) -> usize {
         let n = shape.iter().product();
         self.p.push(if self.lazy_build && shape.len() == 2 { vec![] } else { vec![fill; n] }); self.names.push(name); self.shapes.push(shape); self.train.push(false); self.p.len() - 1
@@ -118,7 +144,7 @@ impl Model {
     pub fn skeleton(cfg: Cfg) -> Model { Model::skeleton_with(cfg, false) }
     fn skeleton_with(cfg: Cfg, lazy: bool) -> Model {
         let mut m = Model { cfg: cfg.clone(), p: vec![], names: vec![], shapes: vec![], train: vec![], embed: 0, layers: vec![], norm: 0, head: None,
-            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, cos: vec![], sin: vec![], rope_len: 0 };
+            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
         let (d, f, qd, kd) = (cfg.dim, cfg.ffn, cfg.qdim(), cfg.kdim());
         m.embed = m.add("model.embed_tokens.weight".into(), vec![cfg.vocab, d], 0.0);
         for i in 0..cfg.layers {
@@ -129,11 +155,13 @@ impl Model {
             let v = m.lin(format!("{pre}.self_attn.v_proj"), kd, d, cfg.qkv_bias);
             let o = m.lin(format!("{pre}.self_attn.o_proj"), d, qd, cfg.o_bias);
             let (qn, kn) = if cfg.qk_norm { (Some(m.add(format!("{pre}.self_attn.q_norm.weight"), vec![cfg.head_dim], 1.0)), Some(m.add(format!("{pre}.self_attn.k_norm.weight"), vec![cfg.head_dim], 1.0))) } else { (None, None) };
-            let n2 = m.add(format!("{pre}.post_attention_layernorm.weight"), vec![d], 1.0);
+            let gm = cfg.gemma.is_some(); let pa = gm.then(|| m.add(format!("{pre}.post_attention_layernorm.weight"), vec![d], 1.0));
+            let n2 = m.add(format!("{pre}.{}.weight", if gm { "pre_feedforward_layernorm" } else { "post_attention_layernorm" }), vec![d], 1.0);
+            let pf = gm.then(|| m.add(format!("{pre}.post_feedforward_layernorm.weight"), vec![d], 1.0));
             let g = m.lin(format!("{pre}.mlp.gate_proj"), f, d, false);
             let u = m.lin(format!("{pre}.mlp.up_proj"), f, d, false);
             let dn = m.lin(format!("{pre}.mlp.down_proj"), d, f, false);
-            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn });
+            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn, pa, pf });
         }
         m.norm = m.add("model.norm.weight".into(), vec![d], 1.0);
         if !cfg.tie { m.head = Some(m.add("lm_head.weight".into(), vec![cfg.vocab, d], 0.0)); }
@@ -158,12 +186,11 @@ impl Model {
         let mut m = Model::skeleton(cfg);
         for i in 0..m.p.len() {
             let name = m.names[i].clone();
-            let got = files.iter().find_map(|f| f.get(&name));
-            match got {
+            match find(files, &name).and_then(|(f, n)| f.get(&n)) {
                 Some(r) => {
                     let (v, shape) = r?;
                     if v.len() != m.p[i].len() { return Err(format!("{name}: expected shape {:?}, found {:?}", m.shapes[i], shape)); }
-                    m.p[i] = v;
+                    m.p[i] = v; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } }
                 }
                 None => return Err(format!("weights: missing tensor {name}")),
             }
@@ -177,10 +204,10 @@ impl Model {
         let mut m = Model::skeleton_with(cfg, true);
         for i in 0..m.p.len() {
             let name = m.names[i].clone();
-            let f = files.iter().find(|f| f.tensors.contains_key(&name)).ok_or_else(|| format!("weights: missing tensor {name}"))?;
+            let (f, name) = find(&files, &name).ok_or_else(|| format!("weights: missing tensor {name}"))?;
             let sh = f.shape(&name).unwrap().to_vec();
             if sh.iter().product::<usize>() != m.numel(i) { return Err(format!("{name}: expected shape {:?}, found {:?}", m.shapes[i], sh)) }
-            if m.shapes[i].len() != 2 { m.p[i] = f.get(&name).unwrap()?.0 }
+            if m.shapes[i].len() != 2 { m.p[i] = f.get(&name).unwrap()?.0; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
         }
         m.src = Some(Arc::new(files)); Ok(m)
     }
@@ -192,7 +219,7 @@ impl Model {
         if !self.p[i].is_empty() || self.numel(i) == 0 { return Ok(Cow::Borrowed(&self.p[i])) }
         let src = self.src.as_ref().ok_or_else(|| format!("{}: not loaded", self.names[i]))?;
         let name = &self.names[i];
-        let r = src.iter().find_map(|f| f.get(name)).ok_or_else(|| format!("weights: missing tensor {name}"))??;
+        let r = find(src, name).and_then(|(f, n)| f.get(&n)).ok_or_else(|| format!("weights: missing tensor {name}"))??;
         Ok(Cow::Owned(r.0))
     }
     /// Read every lazy matrix into memory (needed to train or run on the CPU).
@@ -262,6 +289,8 @@ impl Model {
 
     /// RoPE cos/sin tables ([pos][head_dim/2]) for at least `len` positions (shared with the GPU backend).
     pub fn rope_tables(&mut self, len: usize) -> (Vec<f32>, Vec<f32>) { self.ensure_rope(len); (self.cos.clone(), self.sin.clone()) }
+    /// The tables of Gemma's sliding-window layers; empty for the other models.
+    pub fn local_rope_tables(&mut self, len: usize) -> (Vec<f32>, Vec<f32>) { self.ensure_rope(len); (self.lcos.clone(), self.lsin.clone()) }
     pub fn ensure_rope(&mut self, len: usize) {
         if len <= self.rope_len { return; }
         let hd = self.cfg.head_dim; let h = hd / 2;
@@ -276,19 +305,27 @@ impl Model {
                 }
             }
         }
-        let inv32: Vec<f32> = inv.iter().map(|x| *x as f32).collect();
-        self.cos = vec![0.0; len * h]; self.sin = vec![0.0; len * h];
-        for p in 0..len { for i in 0..h { let a = p as f32 * inv32[i]; self.cos[p * h + i] = a.cos(); self.sin[p * h + i] = a.sin(); } }
+        let fill = |inv: &[f64]| {
+            let inv32: Vec<f32> = inv.iter().map(|x| *x as f32).collect(); let (mut cos, mut sin) = (vec![0.0; len * h], vec![0.0; len * h]);
+            for p in 0..len { for i in 0..h { let a = p as f32 * inv32[i]; cos[p * h + i] = a.cos(); sin[p * h + i] = a.sin(); } }
+            (cos, sin)
+        };
+        if let Some(g) = &self.cfg.gemma {
+            for f in inv.iter_mut() { *f /= g.linear as f64 }
+            (self.lcos, self.lsin) = fill(&(0..h).map(|i| 1.0 / (g.local_theta as f64).powf(2.0 * i as f64 / hd as f64)).collect::<Vec<_>>());
+        }
+        (self.cos, self.sin) = fill(&inv);
         self.rope_len = len;
     }
 
     /// Apply (or undo, for gradients) rotary embeddings in place. Row r is at position pos0 + r % t.
-    fn rope(&self, x: &mut [f32], n: usize, t: usize, nh: usize, pos0: usize, back: bool) {
+    fn rope(&self, local: bool, x: &mut [f32], n: usize, t: usize, nh: usize, pos0: usize, back: bool) {
         let _p = prof::g(5);
         let hd = self.cfg.head_dim; let h = hd / 2; let w = nh * hd; let px = SPtr(x.as_mut_ptr());
         assert!(pos0 + t.min(n) <= self.rope_len, "sequence longer than rope table");
+        let (cos, sin) = if local { (&self.lcos, &self.lsin) } else { (&self.cos, &self.sin) };
         prows(n, 32, |a, b| for r in a..b {
-            let pos = pos0 + r % t; let (c, s) = (&self.cos[pos * h..pos * h + h], &self.sin[pos * h..pos * h + h]);
+            let pos = pos0 + r % t; let (c, s) = (&cos[pos * h..pos * h + h], &sin[pos * h..pos * h + h]);
             let row = unsafe { px.slice(r * w, w) };
             for hh in 0..nh {
                 let v = &mut row[hh * hd..hh * hd + hd];
@@ -329,10 +366,11 @@ impl Model {
         }
     }
 
-    fn attn_fwd(&self, c: &mut Lc, b: usize, t: usize) {
+    /// `win`: how many of the last tokens each one sees, itself included (0: all of them).
+    fn attn_fwd(&self, win: usize, c: &mut Lc, b: usize, t: usize) {
         let _p = prof::g(1);
         let cfg = &self.cfg; let (hd, nh, rep) = (cfg.head_dim, cfg.heads, cfg.heads / cfg.kv_heads);
-        let (qd, kd) = (cfg.qdim(), cfg.kdim()); let n = b * t; let sc = 1.0 / (hd as f32).sqrt();
+        let (qd, kd) = (cfg.qdim(), cfg.kdim()); let n = b * t; let sc = cfg.attn_scale();
         ensure(&mut c.o, n * qd); ensure(&mut c.lse, b * nh * t);
         let (q, k, v) = (&c.q, &c.k, &c.v); let (po, pl) = (SPtr(c.o.as_mut_ptr()), SPtr(c.lse.as_mut_ptr()));
         pfor(b * nh, |task| {
@@ -342,9 +380,9 @@ impl Model {
                 gemm_st(i1 - i0, i1, hd, &q[(bi * t + i0) * qd + h * hd..], qd, 1, &k[bi * t * kd + g * hd..], 1, kd, &mut s[i0 * t..], t, false, sc); }
             let lse = unsafe { pl.slice(task * t, t) };
             for i in 0..t {
-                let row = &mut s[i * t..i * t + t]; let mx = vmax(&row[..=i]);
-                let z = exp_sub_sum(&mut row[..=i], mx);
-                let iz = 1.0 / z; for x in row[..=i].iter_mut() { *x *= iz } row[i + 1..].fill(0.0);
+                let row = &mut s[i * t..i * t + t]; let lo = first_seen(i, win); let mx = vmax(&row[lo..=i]);
+                let z = exp_sub_sum(&mut row[lo..=i], mx);
+                let iz = 1.0 / z; for x in row[lo..=i].iter_mut() { *x *= iz } row[..lo].fill(0.0); row[i + 1..].fill(0.0);
                 lse[i] = mx + z.ln();
             }
             for i0 in (0..t).step_by(BLK) { let i1 = (i0 + BLK).min(t);
@@ -353,10 +391,10 @@ impl Model {
             });
         });
     }
-    fn attn_bwd(&self, c: &Lc, dout: &[f32], bw_dq: &mut Vec<f32>, bw_dk: &mut Vec<f32>, bw_dv: &mut Vec<f32>, b: usize, t: usize) {
+    fn attn_bwd(&self, win: usize, c: &Lc, dout: &[f32], bw_dq: &mut Vec<f32>, bw_dk: &mut Vec<f32>, bw_dv: &mut Vec<f32>, b: usize, t: usize) {
         let _p = prof::g(2);
         let cfg = &self.cfg; let (hd, nh, nkv, rep) = (cfg.head_dim, cfg.heads, cfg.kv_heads, cfg.heads / cfg.kv_heads);
-        let (qd, kd) = (cfg.qdim(), cfg.kdim()); let n = b * t; let sc = 1.0 / (hd as f32).sqrt();
+        let (qd, kd) = (cfg.qdim(), cfg.kdim()); let n = b * t; let sc = cfg.attn_scale();
         ensure(bw_dq, n * qd); ensure(bw_dk, n * kd); ensure(bw_dv, n * kd);
         bw_dk[..n * kd].fill(0.0); bw_dv[..n * kd].fill(0.0);
         let (q, k, v, o, lse) = (&c.q, &c.k, &c.v, &c.o, &c.lse);
@@ -376,8 +414,8 @@ impl Model {
                 for i in 0..t {
                     let di = vdot(&dd[i * qd..i * qd + hd], &oo[i * qd..i * qd + hd]); let l = ls[i];
                     let (pr, dr) = (&mut p[i * t..i * t + t], &mut dp[i * t..i * t + t]);
-                    for j in 0..=i { let pij = fexp(pr[j] - l); pr[j] = pij; dr[j] = pij * (dr[j] - di); }
-                    pr[i + 1..].fill(0.0); dr[i + 1..].fill(0.0);
+                    let lo = first_seen(i, win); for j in lo..=i { let pij = fexp(pr[j] - l); pr[j] = pij; dr[j] = pij * (dr[j] - di); }
+                    pr[..lo].fill(0.0); dr[..lo].fill(0.0); pr[i + 1..].fill(0.0); dr[i + 1..].fill(0.0);
                 }
                 let dq = unsafe { pq.slice(bi * t * qd + h * hd, (t - 1) * qd + hd) };
                 for i0 in (0..t).step_by(BLK) { let i1 = (i0 + BLK).min(t);
@@ -398,6 +436,15 @@ impl Model {
         if let Some(w) = ly.qn { std::mem::swap(&mut c.q, &mut c.qr); rms_fwd(&c.qr, &self.p[w], n * self.cfg.heads, hd, eps, &mut c.qxh, &mut c.qrs, &mut c.q) }
         if let Some(w) = ly.kn { std::mem::swap(&mut c.k, &mut c.kr); rms_fwd(&c.kr, &self.p[w], n * self.cfg.kv_heads, hd, eps, &mut c.kxh, &mut c.krs, &mut c.k) }
     }
+    /// x += what attention gives back (normalized first in Gemma 3).
+    fn attn_out(&self, ly: &Layer, c: &mut Lc, n: usize, x: &mut Vec<f32>) {
+        let Some(w) = ly.pa else { return self.lin_fwd(&ly.o, &c.o, n, x, true, &mut c.uo) }; let d = self.cfg.dim;
+        self.lin_fwd(&ly.o, &c.o, n, &mut c.ao, false, &mut c.uo); rms_fwd(&c.ao, &self.p[w], n, d, self.cfg.eps, &mut c.axh, &mut c.ars, &mut c.py); add_into(x, &c.py, n * d);
+    }
+    fn mlp_out(&self, ly: &Layer, c: &mut Lc, n: usize, x: &mut Vec<f32>) {
+        let Some(w) = ly.pf else { return self.lin_fwd(&ly.d, &c.s, n, x, true, &mut c.ud) }; let d = self.cfg.dim;
+        self.lin_fwd(&ly.d, &c.s, n, &mut c.fo, false, &mut c.ud); rms_fwd(&c.fo, &self.p[w], n, d, self.cfg.eps, &mut c.fxh, &mut c.frs, &mut c.py); add_into(x, &c.py, n * d);
+    }
     fn layer_fwd(&self, li: usize, x: &mut Vec<f32>, b: usize, t: usize, c: &mut Lc) {
         let cfg = &self.cfg; let (d, n) = (cfg.dim, b * t); let ly = &self.layers[li];
         rms_fwd(x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
@@ -405,30 +452,36 @@ impl Model {
         self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk);
         self.lin_fwd(&ly.v, &c.y1, n, &mut c.v, false, &mut c.uv);
         self.qk_fwd(ly, c, n);
-        self.rope(&mut c.q[..n * cfg.qdim()], n, t, cfg.heads, 0, false);
-        self.rope(&mut c.k[..n * cfg.kdim()], n, t, cfg.kv_heads, 0, false);
-        self.attn_fwd(c, b, t);
-        self.lin_fwd(&ly.o, &c.o, n, x, true, &mut c.uo);
+        let win = cfg.window(li);
+        self.rope(win > 0, &mut c.q[..n * cfg.qdim()], n, t, cfg.heads, 0, false);
+        self.rope(win > 0, &mut c.k[..n * cfg.kdim()], n, t, cfg.kv_heads, 0, false);
+        self.attn_fwd(win, c, b, t);
+        self.attn_out(ly, c, n, x);
         rms_fwd(x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
         self.lin_fwd(&ly.g, &c.y2, n, &mut c.gt, false, &mut c.ug);
         self.lin_fwd(&ly.u, &c.y2, n, &mut c.up, false, &mut c.uu);
-        swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, &mut c.s, &mut c.sg);
-        self.lin_fwd(&ly.d, &c.s, n, x, true, &mut c.ud);
+        swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);
+        self.mlp_out(ly, c, n, x);
     }
     fn layer_bwd(&self, li: usize, dx: &mut Vec<f32>, b: usize, t: usize, c: &Lc, bw: &mut Bw, g: &mut Grads) {
         let cfg = &self.cfg; let (d, n, f) = (cfg.dim, b * t, cfg.ffn); let ly = &self.layers[li];
-        self.lin_bwd(&ly.d, &c.s, dx, n, &mut bw.ds, false, &c.ud, g, &mut bw.du);
+        // gradient through a norm on the way out of a block, or straight from the residual
+        let out = |w: Option<usize>, xh: &[f32], rs: &[f32], dx: &[f32], dp: &mut Vec<f32>, g: &mut Grads| if let Some(w) = w { ensure(dp, n * d); dp[..n * d].fill(0.0); rms_bwd(xh, rs, &self.p[w], dx, n, d, dp, &mut g.g[w]) };
+        out(ly.pf, &c.fxh, &c.frs, dx, &mut bw.dp, g);
+        self.lin_bwd(&ly.d, &c.s, if ly.pf.is_some() { &bw.dp } else { dx }, n, &mut bw.ds, false, &c.ud, g, &mut bw.du);
         ensure(&mut bw.dgt, n * f); ensure(&mut bw.dup, n * f);
         { let (pg, pu) = (SPtr(bw.dgt.as_mut_ptr()), SPtr(bw.dup.as_mut_ptr())); let (ds, gt, up, sgv) = (&bw.ds, &c.gt, &c.up, &c.sg);
           prows(n * f, 8192, |a, b| { let (dg, du) = unsafe { (pg.slice(a, b - a), pu.slice(a, b - a)) };
-            for i in a..b { let (gv, sg) = (gt[i], sgv[i]); dg[i - a] = ds[i] * up[i] * sg * (1.0 + gv * (1.0 - sg)); du[i - a] = ds[i] * gv * sg; } }); }
+            if cfg.gemma.is_some() { for i in a..b { let (gv, sg) = (gt[i], sgv[i]); dg[i - a] = ds[i] * up[i] * sg * (1.0 + gv * (1.0 - sg) * dgz(gv)); du[i - a] = ds[i] * gv * sg; } }
+            else { for i in a..b { let (gv, sg) = (gt[i], sgv[i]); dg[i - a] = ds[i] * up[i] * sg * (1.0 + gv * (1.0 - sg)); du[i - a] = ds[i] * gv * sg; } } }); }
         self.lin_bwd(&ly.g, &c.y2, &bw.dgt, n, &mut bw.dyn_, false, &c.ug, g, &mut bw.du);
         self.lin_bwd(&ly.u, &c.y2, &bw.dup, n, &mut bw.dyn_, true, &c.uu, g, &mut bw.du);
         rms_bwd(&c.xh2, &c.rs2, &self.p[ly.n2], &bw.dyn_, n, d, dx, &mut g.g[ly.n2]);
-        self.lin_bwd(&ly.o, &c.o, dx, n, &mut bw.do_, false, &c.uo, g, &mut bw.du);
-        self.attn_bwd(c, &bw.do_, &mut bw.dq, &mut bw.dk, &mut bw.dv, b, t);
-        self.rope(&mut bw.dq[..n * cfg.qdim()], n, t, cfg.heads, 0, true);
-        self.rope(&mut bw.dk[..n * cfg.kdim()], n, t, cfg.kv_heads, 0, true);
+        out(ly.pa, &c.axh, &c.ars, dx, &mut bw.dp, g); let win = cfg.window(li);
+        self.lin_bwd(&ly.o, &c.o, if ly.pa.is_some() { &bw.dp } else { dx }, n, &mut bw.do_, false, &c.uo, g, &mut bw.du);
+        self.attn_bwd(win, c, &bw.do_, &mut bw.dq, &mut bw.dk, &mut bw.dv, b, t);
+        self.rope(win > 0, &mut bw.dq[..n * cfg.qdim()], n, t, cfg.heads, 0, true);
+        self.rope(win > 0, &mut bw.dk[..n * cfg.kdim()], n, t, cfg.kv_heads, 0, true);
         for (w, xh, rs, dv, nh) in [(ly.qn, &c.qxh, &c.qrs, &mut bw.dq, cfg.heads), (ly.kn, &c.kxh, &c.krs, &mut bw.dk, cfg.kv_heads)] {
             if let Some(w) = w {
                 let hd = cfg.head_dim; let m = n * nh * hd; ensure(&mut bw.dn, m); bw.dn[..m].fill(0.0);
@@ -451,7 +504,8 @@ impl Model {
         rms_fwd(x, &self.p[self.norm], n, d, self.cfg.eps, &mut ws.hxh, &mut ws.hrs, &mut ws.hy);
         let cnt = tgt[..n].iter().filter(|&&x| x >= 0).count(); let inv = 1.0 / cnt.max(1) as f32;
         if g.is_some() { ensure(&mut ws.hdy, n * d); }
-        let ch = std::env::var("PYTHIA_CH").ok().and_then(|x| x.parse().ok()).unwrap_or(256usize).min(n); ensure(&mut ws.logits, ch * v);
+        let ch = std::env::var("PYTHIA_CH").ok().and_then(|x| x.parse().ok()).unwrap_or(((16 << 20) / v).clamp(16, 256)).min(n); // at most 64 MB of logits at a time
+        ensure(&mut ws.logits, ch * v);
         let mut total = 0f64; let mut r0 = 0;
         while r0 < n {
             let cn = (n - r0).min(ch);
@@ -485,6 +539,7 @@ impl Model {
     fn embed_rows(&self, ids: &[u32], out: &mut [f32]) {
         let d = self.cfg.dim; let e = &self.p[self.embed];
         for (i, &id) in ids.iter().enumerate() { out[i * d..i * d + d].copy_from_slice(&e[id as usize * d..id as usize * d + d]) }
+        let s = self.cfg.embed_scale(); if s != 1.0 { for x in &mut out[..ids.len() * d] { *x *= s } }
     }
 
     /// Loss over b sequences of length t (targets < 0 are ignored). With `g`, accumulates gradients
@@ -503,7 +558,7 @@ impl Model {
         ensure(&mut ws.xs, (nl + 1) * nd);
         let mut xs = std::mem::take(&mut ws.xs); let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd);
         self.embed_rows(&ids[..n], &mut x);
-        let c = &self.cfg; let per_layer = 4 * n * (6 * c.dim + 2 * c.qdim() + 2 * c.kdim() + 4 * c.ffn + 7 * self.lora_r + c.heads + if c.qk_norm { 2 * c.qdim() + 2 * c.kdim() } else { 0 });
+        let c = &self.cfg; let per_layer = 4 * n * (6 * c.dim + 2 * c.qdim() + 2 * c.kdim() + 4 * c.ffn + 7 * self.lora_r + c.heads + if c.qk_norm { 2 * c.qdim() + 2 * c.kdim() } else { 0 } + if c.gemma.is_some() { 5 * c.dim } else { 0 });
         let keep = per_layer * nl <= ws.cache_budget;
         if keep { while ws.lcs.len() < nl { ws.lcs.push(Lc::default()) } } else { ws.lcs.clear() }
         for l in 0..nl {
@@ -522,8 +577,8 @@ impl Model {
             }
         }
         if self.train[self.embed] {
-            let ge = &mut g.g[self.embed];
-            for (i, &id) in ids[..n].iter().enumerate() { for j in 0..d { ge[id as usize * d + j] += dx[i * d + j] } }
+            let ge = &mut g.g[self.embed]; let s = self.cfg.embed_scale();
+            for (i, &id) in ids[..n].iter().enumerate() { for j in 0..d { ge[id as usize * d + j] += dx[i * d + j] * s } }
         }
         ws.xs = xs; ws.x = x; ws.dx = dx; ws.xr = xr;
         r
@@ -533,18 +588,18 @@ impl Model {
     pub fn infer(&mut self, toks: &[u32], kv: &mut KvCache, ws: &mut Ws) -> Vec<f32> {
         let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) }
         let cfg = self.cfg.clone(); let (d, n, qd, kd, hd) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim);
-        let (nh, rep) = (cfg.heads, cfg.heads / cfg.kv_heads); let p0 = kv.len; let tot = p0 + n; let sc = 1.0 / (hd as f32).sqrt();
+        let (nh, rep) = (cfg.heads, cfg.heads / cfg.kv_heads); let p0 = kv.len; let tot = p0 + n; let sc = cfg.attn_scale();
         let mut x = vec![0f32; n * d]; self.embed_rows(toks, &mut x);
         let c = &mut ws.lc;
         for li in 0..cfg.layers {
-            let ly = self.layers[li].clone();
+            let ly = self.layers[li].clone(); let win = cfg.window(li);
             rms_fwd(&x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
             self.lin_fwd(&ly.q, &c.y1, n, &mut c.q, false, &mut c.uq);
             self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk);
             self.lin_fwd(&ly.v, &c.y1, n, &mut c.v, false, &mut c.uv);
             self.qk_fwd(&ly, c, n);
-            self.rope(&mut c.q[..n * qd], n, n, nh, p0, false);
-            self.rope(&mut c.k[..n * kd], n, n, cfg.kv_heads, p0, false);
+            self.rope(win > 0, &mut c.q[..n * qd], n, n, nh, p0, false);
+            self.rope(win > 0, &mut c.k[..n * kd], n, n, cfg.kv_heads, p0, false);
             kv.k[li].truncate(p0 * kd); kv.v[li].truncate(p0 * kd);
             kv.k[li].extend_from_slice(&c.k[..n * kd]); kv.v[li].extend_from_slice(&c.v[..n * kd]);
             let (kk, vv) = (&kv.k[li], &kv.v[li]); ensure(&mut c.o, n * qd); let po = SPtr(c.o.as_mut_ptr()); let q = &c.q;
@@ -552,20 +607,20 @@ impl Model {
                 let g = h / rep; let mut s = vec![0f32; n * tot];
                 gemm_st(n, tot, hd, &q[h * hd..], qd, 1, &kk[g * hd..], 1, kd, &mut s, tot, false, sc);
                 for i in 0..n {
-                    let row = &mut s[i * tot..(i + 1) * tot]; let lim = p0 + i;
-                    let mx = row[..=lim].iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-                    let mut z = 0.0; for j in 0..=lim { row[j] = (row[j] - mx).exp(); z += row[j] }
-                    for j in 0..=lim { row[j] /= z } for j in lim + 1..tot { row[j] = 0.0 }
+                    let row = &mut s[i * tot..(i + 1) * tot]; let lim = p0 + i; let lo = first_seen(lim, win);
+                    let mx = row[lo..=lim].iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+                    let mut z = 0.0; for j in lo..=lim { row[j] = (row[j] - mx).exp(); z += row[j] }
+                    for j in lo..=lim { row[j] /= z } row[..lo].fill(0.0); row[lim + 1..].fill(0.0);
                 }
                 let o = unsafe { po.slice(h * hd, (n - 1) * qd + hd) };
                 gemm_st(n, hd, tot, &s, tot, 1, &vv[g * hd..], kd, 1, o, qd, false, 1.0);
             });
-            self.lin_fwd(&ly.o, &c.o, n, &mut x, true, &mut c.uo);
+            self.attn_out(&ly, c, n, &mut x);
             rms_fwd(&x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
             self.lin_fwd(&ly.g, &c.y2, n, &mut c.gt, false, &mut c.ug);
             self.lin_fwd(&ly.u, &c.y2, n, &mut c.up, false, &mut c.uu);
-            swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, &mut c.s, &mut c.sg);
-            self.lin_fwd(&ly.d, &c.s, n, &mut x, true, &mut c.ud);
+            swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);
+            self.mlp_out(&ly, c, n, &mut x);
         }
         kv.len = tot;
         let last = &x[(n - 1) * d..n * d]; let mut xh = vec![]; let mut rs = vec![]; let mut y = vec![];

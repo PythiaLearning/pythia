@@ -2,7 +2,7 @@
 against PyTorch: loss, every gradient (full and LoRA), and greedy generation."""
 import json, os, subprocess, sys, glob, torch, numpy as np
 from safetensors.torch import load_file
-from transformers import LlamaConfig, LlamaForCausalLM, Qwen2Config, Qwen2ForCausalLM, Qwen3Config, Qwen3ForCausalLM
+from transformers import LlamaConfig, LlamaForCausalLM, Qwen2Config, Qwen2ForCausalLM, Qwen3Config, Qwen3ForCausalLM, Gemma3TextConfig, Gemma3ForCausalLM
 from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders
 from peft import LoraConfig, get_peft_model
 torch.manual_seed(0); BIN = os.path.abspath('../target/release/pythia'); W = '/tmp/pyt_ref'; os.makedirs(W, exist_ok=True)
@@ -19,7 +19,11 @@ CASES = {
         rope_scaling={'rope_type':'llama3','factor':8.0,'low_freq_factor':1.0,'high_freq_factor':4.0,'original_max_position_embeddings':16}, max_position_embeddings=256)),
   'qwen2_mqa': lambda: Qwen2ForCausalLM(Qwen2Config(vocab_size=512, hidden_size=64, intermediate_size=128, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=1, tie_word_embeddings=False, rope_theta=1000000.0, max_position_embeddings=256)),
   'qwen3_gqa': lambda: Qwen3ForCausalLM(Qwen3Config(vocab_size=512, hidden_size=64, intermediate_size=144, num_hidden_layers=3, num_attention_heads=4, num_key_value_heads=2, head_dim=24, tie_word_embeddings=True, rope_theta=1000000.0, max_position_embeddings=256)),
+  # every third layer sees everything, the others the last 7 tokens; a query scale that is not the head size, as in the 27B
+  'gemma3_window': lambda: Gemma3ForCausalLM(Gemma3TextConfig(vocab_size=512, hidden_size=64, intermediate_size=144, num_hidden_layers=4, num_attention_heads=4, num_key_value_heads=2, head_dim=24, sliding_window=7, query_pre_attn_scalar=16, max_position_embeddings=256,
+        layer_types=['sliding_attention', 'sliding_attention', 'full_attention', 'sliding_attention'], rope_parameters={'full_attention': {'rope_type': 'linear', 'factor': 8.0, 'rope_theta': 1000000.0}, 'sliding_attention': {'rope_type': 'default', 'rope_theta': 10000.0}}, attn_implementation='eager')),
 }
+ONLY = sys.argv[1:]
 TG = ['q_proj','k_proj','v_proj','o_proj','gate_proj','up_proj','down_proj']
 def rel(a, b): return float((a - b).abs().max() / (b.abs().max() + 1e-12))
 def run(*a): return subprocess.run([BIN, *a], capture_output=True, text=True, check=True).stdout
@@ -28,11 +32,12 @@ def check(name, err, tol):
     global fails; ok = err < tol; fails += (not ok); print(f'  {"ok " if ok else "FAIL"} {name:<44} max rel err {err:.2e}')
 
 for cname, mk in CASES.items():
+    if ONLY and cname not in ONLY: continue
     print(cname); d = f'{W}/{cname}'; os.makedirs(d, exist_ok=True)
     m = mk().float(); g = torch.Generator().manual_seed(1)
     with torch.no_grad():
         for n, p in m.named_parameters():
-            p.copy_(1 + 0.1 * torch.randn(p.shape, generator=g) if 'norm' in n else (0.1 if 'bias' in n else 0.08) * torch.randn(p.shape, generator=g))
+            p.copy_((0 if 'gemma' in cname else 1) + 0.1 * torch.randn(p.shape, generator=g) if 'norm' in n else (0.1 if 'bias' in n else 0.08) * torch.randn(p.shape, generator=g))
     m.save_pretrained(d, safe_serialization=True); tokenizer(f'{d}/tokenizer.json')
     B, T = 2, 24; ids = torch.randint(0, 512, (B, T), generator=g); tgt = torch.randint(0, 512, (B, T), generator=g); tgt[0, :3] = -1; tgt[1, 10] = -1
     json.dump({'ids': ids.flatten().tolist(), 'tgt': tgt.flatten().tolist(), 'b': B, 't': T}, open(f'{d}/batch.json', 'w'))

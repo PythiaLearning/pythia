@@ -152,7 +152,7 @@ pub struct GpuModel {
     layers: Vec<Layer>, names: Vec<String>, shapes: Vec<Vec<usize>>,
     w: Vec<GW>, grad: HashMap<usize, wgpu::Buffer>, am: HashMap<usize, wgpu::Buffer>, av: HashMap<usize, wgpu::Buffer>,
     embed: usize, norm: usize, head: Option<usize>, lora_r: usize, lora_scale: f32, pub lora_on: bool,
-    cos: wgpu::Buffer, sin: wgpu::Buffer, rope_len: usize, ws: HashMap<&'static str, wgpu::Buffer>, wsz: HashMap<&'static str, usize>, t_adam: i32,
+    cos: wgpu::Buffer, sin: wgpu::Buffer, local: Option<(wgpu::Buffer, wgpu::Buffer)>, rope_len: usize, ws: HashMap<&'static str, wgpu::Buffer>, wsz: HashMap<&'static str, usize>, t_adam: i32,
     pub vram: u64,
 }
 
@@ -161,7 +161,7 @@ impl GpuModel {
     pub fn new(m: &mut Model, fmt: WFmt) -> Res<GpuModel> {
         let g = Gpu::new()?;
         let rope_len = m.cfg.max_pos.min(8192).max(64);
-        let (c, s) = m.rope_tables(rope_len);
+        let (c, s) = m.rope_tables(rope_len); let (lc, ls) = m.local_rope_tables(rope_len);
         let mut w = vec![]; let mut vram = 0u64;
         for i in 0..m.p.len() {
             let f = if m.shapes[i].len() == 2 && !m.train[i] { fmt } else { WFmt::F32 };
@@ -172,9 +172,9 @@ impl GpuModel {
         }
         let mut grad = HashMap::new(); let mut am = HashMap::new(); let mut av = HashMap::new();
         for i in 0..m.p.len() { if m.train[i] { let n = m.p[i].len(); grad.insert(i, g.buf(n)); am.insert(i, g.buf(n)); av.insert(i, g.buf(n)); vram += 12 * n as u64; } }
-        let (cos, sin) = (g.upload_f32(&c), g.upload_f32(&s));
+        let (cos, sin) = (g.upload_f32(&c), g.upload_f32(&s)); let local = (!lc.is_empty()).then(|| (g.upload_f32(&lc), g.upload_f32(&ls)));
         Ok(GpuModel { cfg: m.cfg.clone(), fmt, layers: m.layers.clone(), names: m.names.clone(), shapes: m.shapes.clone(), w, grad, am, av,
-            embed: m.embed, norm: m.norm, head: m.head, lora_r: m.lora_r, lora_scale: m.lora_scale, lora_on: m.lora_on, cos, sin, rope_len,
+            embed: m.embed, norm: m.norm, head: m.head, lora_r: m.lora_r, lora_scale: m.lora_scale, lora_on: m.lora_on, cos, sin, local, rope_len,
             ws: HashMap::new(), wsz: HashMap::new(), t_adam: 0, vram, g })
     }
     pub fn trainable(&self) -> Vec<usize> { let mut v: Vec<usize> = self.grad.keys().cloned().collect(); v.sort(); v }
@@ -198,6 +198,7 @@ impl GpuModel {
             ("uq", n * r), ("uk", n * r), ("uv", n * r), ("uo", n * r), ("ug", n * r), ("uu", n * r), ("ud", n * r),
             ("hxh", n * d), ("hrs", n), ("hy", n * d), ("logits", 64.min(n) * c.vocab), ("loss", n), ("ids", n), ("tg", n)];
         if c.qk_norm { v.extend([("qr", n * qd), ("qxh", n * qd), ("qrs", n * h), ("kr", n * kd), ("kxh", n * kd), ("krs", n * c.kv_heads)]); if train { v.extend([("dqr", n * qd), ("dkr", n * kd)]) } }
+        if c.gemma.is_some() { v.extend([("ao", n * d), ("axh", n * d), ("ars", n), ("fo", n * d), ("fxh", n * d), ("frs", n), ("py", n * d)]); if train { v.push(("dp", n * d)) } }
         if train { v.extend([("xs", (c.layers + 1) * n * d), ("dx", n * d), ("hdy", n * d), ("dyn", n * d), ("dP", b * h * t * t), ("D", b * h * t), ("do", n * qd), ("dq", n * qd), ("dk", n * kd), ("dv", n * kd),
             ("ds", n * f), ("dgt", n * f), ("dup", n * f), ("du", n * r), ("sq", self.grad.len().max(1))]) }
         self.need(&v);
@@ -231,24 +232,36 @@ impl GpuModel {
     fn head_rms(&self, e: &mut Enc, wi: usize, rows: usize, raw: &str, xh: &str, rs: &str, y: &str) {
         e.run("rms_fwd", &[rows as u32, self.cfg.head_dim as u32, self.cfg.eps.to_bits()], &[self.b(raw), &self.w[wi].buf, self.b(xh), self.b(rs), self.b(y)], Enc::grid(rows));
     }
-    fn rope(&self, e: &mut Enc, x: &wgpu::Buffer, n: usize, t: usize, nh: usize, pos0: usize, back: bool) {
-        let hd = self.cfg.head_dim;
-        e.run("rope", &[n as u32, t as u32, nh as u32, hd as u32, pos0 as u32, back as u32], &[x, &self.cos, &self.sin], Enc::threads(n * nh * hd / 2));
+    fn rope(&self, e: &mut Enc, local: bool, x: &wgpu::Buffer, n: usize, t: usize, nh: usize, pos0: usize, back: bool) {
+        let hd = self.cfg.head_dim; let (cos, sin) = match &self.local { Some((c, s)) if local => (c, s), _ => (&self.cos, &self.sin) };
+        e.run("rope", &[n as u32, t as u32, nh as u32, hd as u32, pos0 as u32, back as u32], &[x, cos, sin], Enc::threads(n * nh * hd / 2));
     }
+    /// x += what a block gives back: straight from its last matrix, or through Gemma's norm.
+    fn out_fwd(&self, e: &mut Enc, l: &Lin, norm: Option<usize>, from: &str, n: usize, x: &wgpu::Buffer, u: &str, raw: &str, xh: &str, rs: &str) {
+        let Some(w) = norm else { return self.lin_fwd(e, l, self.b(from), n, x, true, u) }; let nd = n * self.cfg.dim;
+        self.lin_fwd(e, l, self.b(from), n, self.b(raw), false, u); self.rms(e, self.b(raw), w, n, xh, rs, "py");
+        e.run("bias", &[1, nd as u32], &[self.b("py"), x], Enc::threads(nd));
+    }
+    /// Gradient at the output of a block's last matrix: the residual's, or that taken back through Gemma's norm.
+    fn out_bwd<'a>(&'a self, e: &mut Enc, norm: Option<usize>, n: usize, dx: &'a wgpu::Buffer, xh: &str, rs: &str) -> &'a wgpu::Buffer {
+        let Some(w) = norm else { return dx }; let dp = self.b("dp"); e.clear(dp);
+        e.run("rms_bwd", &[n as u32, self.cfg.dim as u32], &[self.b(xh), self.b(rs), &self.w[w].buf, dx, dp], Enc::grid(n)); dp
+    }
+    fn gelu(&self) -> u32 { self.cfg.gemma.is_some() as u32 }
     /// Attention over b sequences of t tokens (training).
-    fn attn_fwd(&self, e: &mut Enc, b: usize, t: usize) {
+    fn attn_fwd(&self, e: &mut Enc, win: usize, b: usize, t: usize) {
         let c = &self.cfg; let (hd, h, qd, kd) = (c.head_dim, c.heads, c.qdim(), c.kdim()); let rep = h / c.kv_heads;
         let mut s = Mm::new(t, t, hd); s.ars = qd; s.acs = 1; s.asb = t * qd; s.ash = hd; s.brs = 1; s.bcs = kd; s.bsb = t * kd; s.bsh = hd; s.rep = rep;
-        s.ldc = t; s.csb = h * t * t; s.csh = t * t; s.nbh = h; s.z = b * h; s.alpha = 1.0 / (hd as f32).sqrt();
+        s.ldc = t; s.csb = h * t * t; s.csh = t * t; s.nbh = h; s.z = b * h; s.alpha = c.attn_scale();
         e.mm(&s, self.b("q"), &self.f32buf("k"), self.b("S"));
-        e.run("softmax", &[(b * h * t) as u32, t as u32, t as u32, t as u32, 0], &[self.b("S"), self.b("lse")], Enc::grid(b * h * t));
+        e.run("softmax", &[(b * h * t) as u32, t as u32, t as u32, t as u32, 0, win as u32], &[self.b("S"), self.b("lse")], Enc::grid(b * h * t));
         let mut o = Mm::new(t, hd, t); o.ars = t; o.acs = 1; o.asb = h * t * t; o.ash = t * t; o.brs = kd; o.bcs = 1; o.bsb = t * kd; o.bsh = hd; o.rep = rep;
         o.ldc = qd; o.csb = t * qd; o.csh = hd; o.nbh = h; o.z = b * h;
         e.mm(&o, self.b("S"), &self.f32buf("v"), self.b("o"));
     }
-    fn attn_bwd(&self, e: &mut Enc, b: usize, t: usize) {
-        let c = &self.cfg; let (hd, h, kvh, qd, kd) = (c.head_dim, c.heads, c.kv_heads, c.qdim(), c.kdim()); let rep = h / kvh; let sc = 1.0 / (hd as f32).sqrt();
-        let pr = [(b * h * t) as u32, t as u32, t as u32, t as u32, 0];
+    fn attn_bwd(&self, e: &mut Enc, win: usize, b: usize, t: usize) {
+        let c = &self.cfg; let (hd, h, kvh, qd, kd) = (c.head_dim, c.heads, c.kv_heads, c.qdim(), c.kdim()); let rep = h / kvh; let sc = c.attn_scale();
+        let pr = [(b * h * t) as u32, t as u32, t as u32, t as u32, 0, win as u32];
         let mut s = Mm::new(t, t, hd); s.ars = qd; s.acs = 1; s.asb = t * qd; s.ash = hd; s.brs = 1; s.bcs = kd; s.bsb = t * kd; s.bsh = hd; s.rep = rep;
         s.ldc = t; s.csb = h * t * t; s.csh = t * t; s.nbh = h; s.z = b * h; s.alpha = sc;
         e.mm(&s, self.b("q"), &self.f32buf("k"), self.b("S"));
@@ -276,25 +289,25 @@ impl GpuModel {
         self.lin_fwd(e, &ly.k, self.b("y1"), n, self.b(if ly.kn.is_some() { "kr" } else { "k" }), false, "uk");
         if let (Some(q), Some(k)) = (ly.qn, ly.kn) { self.head_rms(e, q, n * c.heads, "qr", "qxh", "qrs", "q"); self.head_rms(e, k, n * c.kv_heads, "kr", "kxh", "krs", "k"); }
         self.lin_fwd(e, &ly.v, self.b("y1"), n, self.b("v"), false, "uv");
-        self.rope(e, self.b("q"), n, t, c.heads, 0, false); self.rope(e, self.b("k"), n, t, c.kv_heads, 0, false);
-        self.attn_fwd(e, b, t);
-        self.lin_fwd(e, &ly.o, self.b("o"), n, x, true, "uo");
+        let win = c.window(li); self.rope(e, win > 0, self.b("q"), n, t, c.heads, 0, false); self.rope(e, win > 0, self.b("k"), n, t, c.kv_heads, 0, false);
+        self.attn_fwd(e, win, b, t);
+        self.out_fwd(e, &ly.o, ly.pa, "o", n, x, "uo", "ao", "axh", "ars");
         self.rms(e, x, ly.n2, n, "xh2", "rs2", "y2");
         self.lin_fwd(e, &ly.g, self.b("y2"), n, self.b("gt"), false, "ug");
         self.lin_fwd(e, &ly.u, self.b("y2"), n, self.b("up"), false, "uu");
-        e.run("swiglu_fwd", &[(n * c.ffn) as u32], &[self.b("gt"), self.b("up"), self.b("s"), self.b("sg")], Enc::threads(n * c.ffn));
-        self.lin_fwd(e, &ly.d, self.b("s"), n, x, true, "ud");
+        e.run("swiglu_fwd", &[(n * c.ffn) as u32, self.gelu()], &[self.b("gt"), self.b("up"), self.b("s"), self.b("sg")], Enc::threads(n * c.ffn));
+        self.out_fwd(e, &ly.d, ly.pf, "s", n, x, "ud", "fo", "fxh", "frs");
     }
     fn layer_bwd(&self, e: &mut Enc, li: usize, b: usize, t: usize) {
         let c = &self.cfg; let n = b * t; let ly = &self.layers[li]; let dx = self.b("dx");
-        self.lin_bwd(e, &ly.d, self.b("s"), dx, n, self.b("ds"), false, "ud");
-        e.run("swiglu_bwd", &[(n * c.ffn) as u32], &[self.b("ds"), self.b("gt"), self.b("up"), self.b("sg"), self.b("dgt"), self.b("dup")], Enc::threads(n * c.ffn));
+        let dy = self.out_bwd(e, ly.pf, n, dx, "fxh", "frs"); self.lin_bwd(e, &ly.d, self.b("s"), dy, n, self.b("ds"), false, "ud");
+        e.run("swiglu_bwd", &[(n * c.ffn) as u32, self.gelu()], &[self.b("ds"), self.b("gt"), self.b("up"), self.b("sg"), self.b("dgt"), self.b("dup")], Enc::threads(n * c.ffn));
         self.lin_bwd(e, &ly.g, self.b("y2"), self.b("dgt"), n, self.b("dyn"), false, "ug");
         self.lin_bwd(e, &ly.u, self.b("y2"), self.b("dup"), n, self.b("dyn"), true, "uu");
         e.run("rms_bwd", &[n as u32, c.dim as u32], &[self.b("xh2"), self.b("rs2"), &self.w[ly.n2].buf, self.b("dyn"), dx], Enc::grid(n));
-        self.lin_bwd(e, &ly.o, self.b("o"), dx, n, self.b("do"), false, "uo");
-        self.attn_bwd(e, b, t);
-        self.rope(e, self.b("dq"), n, t, c.heads, 0, true); self.rope(e, self.b("dk"), n, t, c.kv_heads, 0, true);
+        let dy = self.out_bwd(e, ly.pa, n, dx, "axh", "ars"); self.lin_bwd(e, &ly.o, self.b("o"), dy, n, self.b("do"), false, "uo"); let win = c.window(li);
+        self.attn_bwd(e, win, b, t);
+        self.rope(e, win > 0, self.b("dq"), n, t, c.heads, 0, true); self.rope(e, win > 0, self.b("dk"), n, t, c.kv_heads, 0, true);
         let (mut dq, mut dk) = ("dq", "dk");
         if let (Some(q), Some(k)) = (ly.qn, ly.kn) {
             for (w, xh, rs, dy, out, nh) in [(q, "qxh", "qrs", "dq", "dqr", c.heads), (k, "kxh", "krs", "dk", "dkr", c.kv_heads)] {
@@ -319,7 +332,7 @@ impl GpuModel {
         let cnt = tgt[..n].iter().filter(|&&x| x >= 0).count();
         let mut e = Enc::new(&s.g);
         let ew = &s.w[s.embed];
-        e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff], &[s.b("ids"), &ew.buf, s.b("x")], Enc::threads(n * d));
+        e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff, c.embed_scale().to_bits()], &[s.b("ids"), &ew.buf, s.b("x")], Enc::threads(n * d));
         for l in 0..nl { if train { e.copy(s.b("x"), 0, s.b("xs"), l * n * d, n * d) } s.layer_fwd(&mut e, l, s.b("x"), b, t) }
         s.rms(&mut e, s.b("x"), s.norm, n, "hxh", "hrs", "hy");
         let hw = &s.w[s.hw()]; let ch = 64.min(n); let inv = 1.0 / cnt.max(1) as f32;
@@ -380,29 +393,30 @@ impl GpuModel {
             ("igt", n * f), ("iup", n * f), ("is", n * f), ("isg", n * f), ("ids", n), ("ilast", d), ("ihxh", d), ("ihrs", 1), ("ihy", d), ("ilog", c.vocab),
             ("uq", n * r), ("uk", n * r), ("uv", n * r), ("uo", n * r), ("ug", n * r), ("uu", n * r), ("ud", n * r)]);
         if c.qk_norm { self.need(&[("qr", n * qd), ("qxh", n * qd), ("qrs", n * h), ("kr", n * kd), ("kxh", n * kd), ("krs", n * c.kv_heads)]) }
+        if c.gemma.is_some() { self.need(&[("ao", n * d), ("axh", n * d), ("ars", n), ("fo", n * d), ("fxh", n * d), ("frs", n), ("py", n * d)]) }
         let s = &*self; s.g.queue.write_buffer(s.b("ids"), 0, bytemuck::cast_slice(toks));
         let mut e = Enc::new(&s.g); let ew = &s.w[s.embed]; let x = s.b("ix");
-        e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff], &[s.b("ids"), &ew.buf, x], Enc::threads(n * d));
+        e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff, c.embed_scale().to_bits()], &[s.b("ids"), &ew.buf, x], Enc::threads(n * d));
         for li in 0..c.layers {
-            let ly = &s.layers[li];
+            let ly = &s.layers[li]; let win = c.window(li);
             s.rms(&mut e, x, ly.n1, n, "ixh", "irs", "iy");
             s.lin_fwd(&mut e, &ly.q, s.b("iy"), n, s.b(if ly.qn.is_some() { "qr" } else { "iq" }), false, "uq");
             s.lin_fwd(&mut e, &ly.k, s.b("iy"), n, s.b(if ly.kn.is_some() { "kr" } else { "ik" }), false, "uk");
             if let (Some(q), Some(k)) = (ly.qn, ly.kn) { s.head_rms(&mut e, q, n * h, "qr", "qxh", "qrs", "iq"); s.head_rms(&mut e, k, n * c.kv_heads, "kr", "kxh", "krs", "ik"); }
             s.lin_fwd(&mut e, &ly.v, s.b("iy"), n, s.b("iv"), false, "uv");
-            s.rope(&mut e, s.b("iq"), n, n, h, p0, false); s.rope(&mut e, s.b("ik"), n, n, c.kv_heads, p0, false);
+            s.rope(&mut e, win > 0, s.b("iq"), n, n, h, p0, false); s.rope(&mut e, win > 0, s.b("ik"), n, n, c.kv_heads, p0, false);
             e.copy(s.b("ik"), 0, &kv.k[li], p0 * kd, n * kd); e.copy(s.b("iv"), 0, &kv.v[li], p0 * kd, n * kd);
-            let mut sm = Mm::new(n, tot, hd); sm.ars = qd; sm.acs = 1; sm.ash = hd; sm.brs = 1; sm.bcs = kd; sm.bsh = hd; sm.rep = rep; sm.ldc = tot; sm.csh = n * tot; sm.nbh = h; sm.z = h; sm.alpha = 1.0 / (hd as f32).sqrt();
+            let mut sm = Mm::new(n, tot, hd); sm.ars = qd; sm.acs = 1; sm.ash = hd; sm.brs = 1; sm.bcs = kd; sm.bsh = hd; sm.rep = rep; sm.ldc = tot; sm.csh = n * tot; sm.nbh = h; sm.z = h; sm.alpha = c.attn_scale();
             e.mm(&sm, s.b("iq"), &GW { buf: kv.k[li].clone(), fmt: WFmt::F32, qoff: 0, n: 0 }, s.b("iS"));
-            e.run("softmax", &[(h * n) as u32, tot as u32, tot as u32, n as u32, p0 as u32], &[s.b("iS"), s.b("ilse")], Enc::grid(h * n));
+            e.run("softmax", &[(h * n) as u32, tot as u32, tot as u32, n as u32, p0 as u32, win as u32], &[s.b("iS"), s.b("ilse")], Enc::grid(h * n));
             let mut om = Mm::new(n, hd, tot); om.ars = tot; om.acs = 1; om.ash = n * tot; om.brs = kd; om.bcs = 1; om.bsh = hd; om.rep = rep; om.ldc = qd; om.csh = hd; om.nbh = h; om.z = h;
             e.mm(&om, s.b("iS"), &GW { buf: kv.v[li].clone(), fmt: WFmt::F32, qoff: 0, n: 0 }, s.b("io"));
-            s.lin_fwd(&mut e, &ly.o, s.b("io"), n, x, true, "uo");
+            s.out_fwd(&mut e, &ly.o, ly.pa, "io", n, x, "uo", "ao", "axh", "ars");
             s.rms(&mut e, x, ly.n2, n, "ixh", "irs", "iy");
             s.lin_fwd(&mut e, &ly.g, s.b("iy"), n, s.b("igt"), false, "ug");
             s.lin_fwd(&mut e, &ly.u, s.b("iy"), n, s.b("iup"), false, "uu");
-            e.run("swiglu_fwd", &[(n * f) as u32], &[s.b("igt"), s.b("iup"), s.b("is"), s.b("isg")], Enc::threads(n * f));
-            s.lin_fwd(&mut e, &ly.d, s.b("is"), n, x, true, "ud");
+            e.run("swiglu_fwd", &[(n * f) as u32, s.gelu()], &[s.b("igt"), s.b("iup"), s.b("is"), s.b("isg")], Enc::threads(n * f));
+            s.out_fwd(&mut e, &ly.d, ly.pf, "is", n, x, "ud", "fo", "fxh", "frs");
         }
         e.copy(x, (n - 1) * d, s.b("ilast"), 0, d);
         s.rms(&mut e, s.b("ilast"), s.norm, 1, "ihxh", "ihrs", "ihy");

@@ -1,5 +1,5 @@
 //! Pythia core: a small, dependency-light engine that loads Llama-family
-//! models (Llama 2/3, SmolLM, Mistral, Qwen2/2.5, Qwen3) from safetensors, fine-tunes
+//! models (Llama 2/3, SmolLM, Mistral, Qwen2/2.5, Qwen3, Gemma 3) from safetensors, fine-tunes
 //! them (LoRA or full), and generates text. The same code compiles natively
 //! (multithreaded with the `parallel` feature) and to WebAssembly.
 // the threaded WebAssembly build (nightly features through RUSTC_BOOTSTRAP) parks helpers with atomic waits

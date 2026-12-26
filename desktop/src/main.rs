@@ -418,7 +418,7 @@ async fn export_model(app: AppHandle, kind: String, dest: String, weights: Optio
                 fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
                 let mut m = l.m.clone(); if m.lora_r > 0 && l.trained { m.merge_lora() }
                 w(&dest.join("model.safetensors"), &export::save_model(&m, Dt::BF16))?;
-                for f in ["config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { if l.dir.join(f).exists() { fs::copy(l.dir.join(f), dest.join(f)).ok(); } }
+                io::copy_model_files(&m, &l.dir, &dest)?;
             }
             "gguf" => {
                 let mut m = l.m.clone(); if !l.trained { m.remove_lora() }

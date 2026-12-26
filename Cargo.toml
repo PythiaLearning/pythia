@@ -5,7 +5,7 @@ members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/age
 default-members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent"]
 
 [workspace.package]
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/PythiaLearning/pythia"

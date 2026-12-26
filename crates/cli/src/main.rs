@@ -217,7 +217,7 @@ fn main() {
             } else if let Some(o) = a.s("merged") {
                 m.merge_lora(); let o = Path::new(o); fs::create_dir_all(o).ok();
                 fs::write(o.join("model.safetensors"), export::save_model(&m, if a.has("f32") { Dt::F32 } else { Dt::BF16 })).unwrap();
-                for f in ["config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { if dir.join(f).exists() { fs::copy(dir.join(f), o.join(f)).ok(); } }
+                ok(io::copy_model_files(&m, dir, o));
                 println!("wrote merged model to {}", o.display());
             } else { die("export needs --merged DIR or --gguf FILE") }
         }

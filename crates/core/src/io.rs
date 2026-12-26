@@ -26,13 +26,13 @@ fn open_files(dir: &Path) -> Res<Vec<StFile>> {
 }
 /// Load a Hugging Face style model folder, every weight in memory as f32 (for the CPU).
 pub fn load_dir(dir: &Path) -> Res<(Model, Tokenizer)> {
-    let cfg = load_config(dir)?; let tok = load_tokenizer(dir)?;
+    let cfg = load_config(dir)?; let mut tok = load_tokenizer(dir)?; tok.limit(cfg.vocab);
     Ok((Model::load(cfg, &open_files(dir)?)?, tok))
 }
 /// Open a model folder without reading its matrices; they are read one at a time when needed
 /// (uploading to a GPU, exporting). A 7B model opens in a few hundred megabytes of RAM.
 pub fn load_dir_lazy(dir: &Path) -> Res<(Model, Tokenizer)> {
-    let cfg = load_config(dir)?; let tok = load_tokenizer(dir)?;
+    let cfg = load_config(dir)?; let mut tok = load_tokenizer(dir)?; tok.limit(cfg.vocab);
     Ok((Model::load_lazy(cfg, open_files(dir)?)?, tok))
 }
 
@@ -40,6 +40,14 @@ pub fn load_dir_lazy(dir: &Path) -> Res<(Model, Tokenizer)> {
 pub fn load_adapter_dir(m: &mut Model, dir: &Path) -> Res<()> {
     let c = read_s(&dir.join("adapter_config.json"))?; let st = StFile::parse(read(&dir.join("adapter_model.safetensors"))?)?;
     export::load_adapter(m, &c, &st)
+}
+
+/// The files that go with merged weights: copies of the model's own, except that a Gemma that also
+/// reads images gets the configuration of its text model, the only part saved.
+pub fn copy_model_files(m: &Model, from: &Path, to: &Path) -> Res<()> {
+    for f in ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { if from.join(f).exists() { fs::copy(from.join(f), to.join(f)).map_err(|e| format!("{f}: {e}"))?; } }
+    let c = read_s(&from.join("config.json"))?; let v: serde_json::Value = serde_json::from_str(&c).map_err(|e| format!("config.json: {e}"))?;
+    fs::write(to.join("config.json"), if v["text_config"].is_object() { m.cfg.to_json() } else { c }).map_err(|e| e.to_string())
 }
 
 /// Write a PEFT LoRA adapter folder that PEFT, llama.cpp and Pythia can all load.

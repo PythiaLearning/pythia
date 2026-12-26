@@ -50,7 +50,8 @@ pub fn load_adapter(m: &mut Model, cfg_json: &str, st: &StFile) -> Res<()> {
 
 /// All base weights under their Hugging Face names (LoRA tensors excluded).
 pub fn save_model(m: &Model, dt: Dt) -> Vec<u8> {
-    let ws: Vec<(usize, std::borrow::Cow<[f32]>)> = (0..m.p.len()).filter(|&i| !m.names[i].contains("lora_")).map(|i| (i, m.weight(i).expect("reading model weights"))).collect();
+    let ws: Vec<(usize, std::borrow::Cow<[f32]>)> = (0..m.p.len()).filter(|&i| !m.names[i].contains("lora_")).map(|i| {
+        let w = m.weight(i).expect("reading model weights"); let s = m.norm_shift(i); (i, if s != 0.0 { std::borrow::Cow::Owned(w.iter().map(|x| x - s).collect()) } else { w }) }).collect();
     let ts: Vec<_> = ws.iter().map(|(i, w)| (m.names[*i].clone(), m.shapes[*i].clone(), &w[..])).collect();
     safetensors::write(&ts, dt, &[("format", "pt")])
 }

@@ -56,9 +56,9 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
 }
 "#;
 
-/// Embedding gather: out[r] = W[ids[r]].
+/// Embedding gather: out[r] = scale * W[ids[r]].
 pub const GATHER: &str = r#"
-struct P { n: u32, d: u32, qoff: u32, p0: u32 }
+struct P { n: u32, d: u32, qoff: u32, sc: f32 }
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> ids: array<u32>;
 @group(0) @binding(2) var<storage, read> B: array<BTYPE>;
@@ -67,7 +67,7 @@ LOADB_FN
 @compute @workgroup_size(256)
 fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
     let i = g.x + g.y * nw.x * 256u; if (i >= p.n * p.d) { return; }
-    let r = i / p.d; let j = i % p.d; o[i] = loadb(ids[r] * p.d + j);
+    let r = i / p.d; let j = i % p.d; o[i] = p.sc * loadb(ids[r] * p.d + j);
 }
 "#;
 
@@ -156,8 +156,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw
 "#;
 
 /// Causal softmax over rows of S in place; row r is query (r % t) at position p0 + r % t.
+/// `win`: how many of the last tokens it sees, itself included (0: all of them).
 pub const SOFTMAX: &str = r#"
-struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, a: u32, b: u32, c: u32 }
+struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, win: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read_write> S: array<f32>;
 @group(0) @binding(2) var<storage, read_write> lse: array<f32>;
@@ -165,25 +166,25 @@ var<workgroup> sh: array<f32, 256>;
 @compute @workgroup_size(256)
 fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let r = wg.x + wg.y * nw.x; if (r >= p.rows) { return; }
-    let o = r * p.ld; let lim = min(p.p0 + r % p.t + 1u, p.cols);
+    let o = r * p.ld; let lim = min(p.p0 + r % p.t + 1u, p.cols); var lo = 0u; if (p.win > 0u && lim > p.win) { lo = lim - p.win; }
     var m = -3.0e38;
-    for (var j = l.x; j < lim; j += 256u) { m = max(m, S[o + j]); }
+    for (var j = l.x; j < lim; j += 256u) { if (j >= lo) { m = max(m, S[o + j]); } }
     sh[l.x] = m; workgroupBarrier();
     for (var k = 128u; k > 0u; k >>= 1u) { if (l.x < k) { sh[l.x] = max(sh[l.x], sh[l.x + k]); } workgroupBarrier(); }
     let mx = sh[0]; workgroupBarrier();
     var s = 0.0;
-    for (var j = l.x; j < lim; j += 256u) { let e = exp(S[o + j] - mx); S[o + j] = e; s += e; }
+    for (var j = l.x; j < lim; j += 256u) { if (j >= lo) { let e = exp(S[o + j] - mx); S[o + j] = e; s += e; } }
     sh[l.x] = s; workgroupBarrier();
     for (var k = 128u; k > 0u; k >>= 1u) { if (l.x < k) { sh[l.x] += sh[l.x + k]; } workgroupBarrier(); }
     let z = sh[0]; let iz = 1.0 / z;
-    for (var j = l.x; j < p.cols; j += 256u) { if (j < lim) { S[o + j] *= iz; } else { S[o + j] = 0.0; } }
+    for (var j = l.x; j < p.cols; j += 256u) { if (j < lim && j >= lo) { S[o + j] *= iz; } else { S[o + j] = 0.0; } }
     if (l.x == 0u) { lse[r] = mx + log(z); }
 }
 "#;
 
-/// Recompute probabilities from scores: P = exp(S - lse), zero above the diagonal.
+/// Recompute probabilities from scores: P = exp(S - lse), zero outside what the token sees.
 pub const ATTN_P: &str = r#"
-struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, a: u32, b: u32, c: u32 }
+struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, win: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read_write> S: array<f32>;
 @group(0) @binding(2) var<storage, read> lse: array<f32>;
@@ -191,7 +192,7 @@ struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, a: u32, b: u32, c: u3
 fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
     let i = g.x + g.y * nw.x * 256u; if (i >= p.rows * p.cols) { return; }
     let r = i / p.cols; let j = i % p.cols; let o = r * p.ld + j;
-    if (j <= p.p0 + r % p.t) { S[o] = exp(S[o] - lse[r]); } else { S[o] = 0.0; }
+    let q = p.p0 + r % p.t; if (j <= q && (p.win == 0u || j + p.win > q)) { S[o] = exp(S[o] - lse[r]); } else { S[o] = 0.0; }
 }
 "#;
 
@@ -214,7 +215,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw
 
 /// dS = P * (dP - D_row), in place in dP.
 pub const ATTN_DS: &str = r#"
-struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, a: u32, b: u32, c: u32 }
+struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, win: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> Pm: array<f32>;
 @group(0) @binding(2) var<storage, read> D: array<f32>;
@@ -223,12 +224,13 @@ struct P { rows: u32, cols: u32, ld: u32, t: u32, p0: u32, a: u32, b: u32, c: u3
 fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
     let i = g.x + g.y * nw.x * 256u; if (i >= p.rows * p.cols) { return; }
     let r = i / p.cols; let j = i % p.cols; let o = r * p.ld + j;
-    if (j <= p.p0 + r % p.t) { dP[o] = Pm[o] * (dP[o] - D[r]); } else { dP[o] = 0.0; }
+    let q = p.p0 + r % p.t; if (j <= q && (p.win == 0u || j + p.win > q)) { dP[o] = Pm[o] * (dP[o] - D[r]); } else { dP[o] = 0.0; }
 }
 "#;
 
+/// Gated MLP: SiLU, or with `gelu` = 1 the tanh GELU, written as g * sigmoid(gz(g)).
 pub const SWIGLU_FWD: &str = r#"
-struct P { n: u32, a: u32, b: u32, c: u32 }
+struct P { n: u32, gelu: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> gt: array<f32>;
 @group(0) @binding(2) var<storage, read> up: array<f32>;
@@ -237,12 +239,13 @@ struct P { n: u32, a: u32, b: u32, c: u32 }
 @compute @workgroup_size(256)
 fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
     let i = g.x + g.y * nw.x * 256u; if (i >= p.n) { return; }
-    let v = 1.0 / (1.0 + exp(-gt[i])); sg[i] = v; s[i] = gt[i] * v * up[i];
+    var z = gt[i]; if (p.gelu == 1u) { z = clamp(z, -10.0, 10.0); z = 1.5957691 * (z + 0.044715 * z * z * z); }
+    let v = 1.0 / (1.0 + exp(-z)); sg[i] = v; s[i] = gt[i] * v * up[i];
 }
 "#;
 
 pub const SWIGLU_BWD: &str = r#"
-struct P { n: u32, a: u32, b: u32, c: u32 }
+struct P { n: u32, gelu: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> ds: array<f32>;
 @group(0) @binding(2) var<storage, read> gt: array<f32>;
@@ -254,7 +257,8 @@ struct P { n: u32, a: u32, b: u32, c: u32 }
 fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
     let i = g.x + g.y * nw.x * 256u; if (i >= p.n) { return; }
     let v = gt[i]; let s = sg[i];
-    dg[i] = ds[i] * up[i] * s * (1.0 + v * (1.0 - s)); du[i] = ds[i] * v * s;
+    var k = 1.0; if (p.gelu == 1u) { let z = clamp(v, -10.0, 10.0); k = 1.5957691 * (1.0 + 0.134145 * z * z); }
+    dg[i] = ds[i] * up[i] * s * (1.0 + v * (1.0 - s) * k); du[i] = ds[i] * v * s;
 }
 "#;
 

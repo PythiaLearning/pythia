@@ -8,7 +8,7 @@ def run(*a, env=None): r = subprocess.run([BIN, *a], capture_output=True, text=T
 fails = 0
 def check(name, err, tol):
     global fails; ok = err < tol; fails += not ok; print(f'{"ok " if ok else "FAIL"} {name:<52} {err:.2e}')
-for case in ['llama_gqa_tied', 'qwen2_mqa', 'qwen3_gqa']:
+for case in ['llama_gqa_tied', 'qwen2_mqa', 'qwen3_gqa', 'gemma3_window']:
     d = f'{W}/{case}'
     for fmt in ['f16', 'q8', 'q4']:
         dq = f'{W}/{case}_{fmt}'; run('dbg-dequant', d, '--weights', fmt, '--out', dq)

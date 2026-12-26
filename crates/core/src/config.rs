@@ -4,6 +4,11 @@ use serde_json::{json, Value};
 #[derive(Clone, Debug)]
 pub struct RopeScaling { pub factor: f32, pub low: f32, pub high: f32, pub orig: f32 }
 
+/// What Gemma 3 does differently from Llama: scaled embeddings, a norm before and after each block,
+/// GELU gates, and most layers looking only at the last `window` tokens, with their own rotary base.
+#[derive(Clone, Debug)]
+pub struct Gemma { pub window: usize, pub full: Vec<bool>, pub local_theta: f32, pub linear: f32, pub q_scalar: f32 }
+
 /// Model hyper-parameters, read from a Hugging Face `config.json`.
 #[derive(Clone, Debug)]
 pub struct Cfg {
@@ -23,6 +28,7 @@ pub struct Cfg {
     pub o_bias: bool,
     /// RMS norm on each head's queries and keys (Qwen3)
     pub qk_norm: bool,
+    pub gemma: Option<Gemma>,
     pub max_pos: usize,
     pub bos: Option<u32>,
     pub eos: Vec<u32>,
@@ -31,14 +37,20 @@ pub struct Cfg {
 /// f32 -> shortest decimal (1e-5 instead of 9.99999974e-6)
 fn tidy(x: f32) -> f64 { format!("{x}").parse().unwrap_or(x as f64) }
 fn u(v: &Value, k: &str) -> Option<usize> { v.get(k).and_then(|x| x.as_u64()).map(|x| x as usize) }
+fn eos_of(v: &Value) -> Vec<u32> {
+    match v.get("eos_token_id") { Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_u64()).map(|x| x as u32).collect(), Some(x) => x.as_u64().map(|x| vec![x as u32]).unwrap_or_default(), None => vec![] }
+}
 fn f(v: &Value, k: &str) -> Option<f32> { v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32) }
 
 impl Cfg {
     pub fn from_json(s: &str) -> Res<Cfg> {
-        let v: Value = serde_json::from_str(s).map_err(|e| format!("config.json: {e}"))?;
+        let mut v: Value = serde_json::from_str(s).map_err(|e| format!("config.json: {e}"))?;
+        // the models that also read images keep their language model in `text_config`; that is the part used here
+        if v["model_type"] == "gemma3" { if let Some(mut t) = v.get("text_config").cloned() { for k in ["eos_token_id", "bos_token_id"] { if t.get(k).is_none() && v.get(k).is_some() { t[k] = v[k].clone() } } t["model_type"] = json!("gemma3_text"); v = t } }
         let arch = v.get("model_type").and_then(|x| x.as_str()).unwrap_or("llama").to_string();
+        if arch == "gemma3_text" { return Cfg::gemma3(&v) }
         if !["llama", "mistral", "qwen2", "qwen3", "smollm"].contains(&arch.as_str()) {
-            return Err(format!("model_type '{arch}' is not supported yet (supported: llama, mistral, qwen2, qwen3)"));
+            return Err(format!("model_type '{arch}' is not supported yet (supported: llama, mistral, qwen2, qwen3, gemma3)"));
         }
         if let Some(a) = v.get("hidden_act").and_then(|x| x.as_str()) { if a != "silu" { return Err(format!("hidden_act '{a}' not supported")); } }
         if v.get("mlp_bias").and_then(|x| x.as_bool()).unwrap_or(false) { return Err("mlp_bias not supported".into()); }
@@ -62,11 +74,7 @@ impl Cfg {
                 }
             }
         };
-        let eos = match v.get("eos_token_id") {
-            Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_u64()).map(|x| x as u32).collect(),
-            Some(x) => x.as_u64().map(|x| vec![x as u32]).unwrap_or_default(),
-            None => vec![],
-        };
+        let eos = eos_of(&v);
         let qkv_bias = arch == "qwen2" || v.get("attention_bias").and_then(|x| x.as_bool()).unwrap_or(false);
         Ok(Cfg {
             vocab: need("vocab_size")?, dim, ffn: need("intermediate_size")?, layers: need("num_hidden_layers")?, heads,
@@ -74,11 +82,43 @@ impl Cfg {
             // Transformers' own default for Qwen3 when the field is missing
             head_dim: u(&v, "head_dim").unwrap_or(if arch == "qwen3" { 128 } else { dim / heads }),
             eps: f(&v, "rms_norm_eps").unwrap_or(1e-6), theta, rope_scaling,
-            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(false), qkv_bias, o_bias: arch != "qwen2" && qkv_bias, qk_norm: arch == "qwen3",
+            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(false), qkv_bias, o_bias: arch != "qwen2" && qkv_bias, qk_norm: arch == "qwen3", gemma: None,
             max_pos: u(&v, "max_position_embeddings").unwrap_or(4096),
             bos: v.get("bos_token_id").and_then(|x| x.as_u64()).map(|x| x as u32), eos, arch,
         })
     }
+
+    /// Fields missing from Google's own files take Transformers' defaults for `Gemma3TextConfig`.
+    fn gemma3(v: &Value) -> Res<Cfg> {
+        let n = |k: &str, d: usize| u(v, k).unwrap_or(d); let on = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+        for k in ["attn_logit_softcapping", "final_logit_softcapping"] { if v.get(k).map_or(false, |x| !x.is_null()) { return Err(format!("{k} is not supported")) } }
+        if on("use_bidirectional_attention") { return Err("this Gemma reads in both directions (an embedding model); it cannot write text".into()) }
+        if let Some(a) = v.get("hidden_activation").and_then(|x| x.as_str()) { if a != "gelu_pytorch_tanh" { return Err(format!("hidden_activation '{a}' not supported")) } }
+        let layers = n("num_hidden_layers", 26); let every = n("sliding_window_pattern", 6).max(1);
+        let full: Vec<bool> = match v.get("layer_types").and_then(|x| x.as_array()) { Some(a) => a.iter().map(|x| x == "full_attention").collect(), None => (0..layers).map(|i| (i + 1) % every == 0).collect() };
+        if full.len() != layers { return Err("config.json: layer_types does not match num_hidden_layers".into()) }
+        // rope: one entry per kind of layer (transformers >= 5), or rope_theta, rope_local_base_freq and rope_scaling
+        let (rf, rs) = (&v["rope_parameters"]["full_attention"], &v["rope_parameters"]["sliding_attention"]);
+        let r = if rf.is_object() { rf } else { &v["rope_scaling"] };
+        let linear = match r.get("rope_type").or(r.get("type")).and_then(|x| x.as_str()).unwrap_or("default") { "default" => 1.0, "linear" => f(r, "factor").unwrap_or(1.0), t => return Err(format!("rope_scaling type '{t}' not supported")) };
+        if rs.get("rope_type").map_or(false, |t| t != "default") { return Err("rope scaling on the sliding layers is not supported".into()) }
+        let qkv_bias = on("attention_bias");
+        let c = Cfg {
+            arch: "gemma3_text".into(), vocab: n("vocab_size", 262_208), dim: n("hidden_size", 2304), ffn: n("intermediate_size", 9216), layers, heads: n("num_attention_heads", 8), kv_heads: n("num_key_value_heads", 4), head_dim: n("head_dim", 256),
+            eps: f(v, "rms_norm_eps").unwrap_or(1e-6), theta: f(rf, "rope_theta").or(f(v, "rope_theta")).unwrap_or(1e6), rope_scaling: None,
+            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(true), qkv_bias, o_bias: qkv_bias, qk_norm: true,
+            gemma: Some(Gemma { window: n("sliding_window", 4096), full, local_theta: f(rs, "rope_theta").or(f(v, "rope_local_base_freq")).unwrap_or(1e4), linear, q_scalar: f(v, "query_pre_attn_scalar").unwrap_or(256.0) }),
+            max_pos: n("max_position_embeddings", 131_072), bos: Some(n("bos_token_id", 2) as u32), eos: if v.get("eos_token_id").is_some() { eos_of(v) } else { vec![1] },
+        };
+        Ok(c)
+    }
+
+    /// Attention scores are divided by the square root of this.
+    pub fn attn_scale(&self) -> f32 { 1.0 / self.gemma.as_ref().map_or(self.head_dim as f32, |g| g.q_scalar).sqrt() }
+    /// How many of the last tokens layer `l` sees; 0 means all of them.
+    pub fn window(&self, l: usize) -> usize { self.gemma.as_ref().map_or(0, |g| if g.full[l] { 0 } else { g.window }) }
+    /// Gemma multiplies the embeddings by the square root of the width.
+    pub fn embed_scale(&self) -> f32 { if self.gemma.is_some() { (self.dim as f32).sqrt() } else { 1.0 } }
 
     /// A Hugging Face compatible config.json for this model.
     pub fn to_json(&self) -> String {
@@ -96,8 +136,34 @@ impl Cfg {
         if let Some(r) = &self.rope_scaling {
             v["rope_scaling"] = json!({"rope_type":"llama3","factor":r.factor,"low_freq_factor":r.low,"high_freq_factor":r.high,"original_max_position_embeddings":r.orig as u64});
         }
+        if let Some(g) = &self.gemma {
+            v["architectures"] = json!(["Gemma3ForCausalLM"]); v["model_type"] = json!("gemma3_text"); let o = v.as_object_mut().unwrap(); for k in ["hidden_act", "mlp_bias"] { o.remove(k); }
+            v["hidden_activation"] = json!("gelu_pytorch_tanh"); v["query_pre_attn_scalar"] = json!(tidy(g.q_scalar)); if g.q_scalar.fract() == 0.0 { v["query_pre_attn_scalar"] = json!(g.q_scalar as u64) }
+            v["sliding_window"] = json!(g.window); v["rope_local_base_freq"] = json!(tidy(g.local_theta)); v["attn_logit_softcapping"] = Value::Null; v["final_logit_softcapping"] = Value::Null;
+            v["layer_types"] = g.full.iter().map(|f| if *f { "full_attention" } else { "sliding_attention" }).collect();
+            if g.linear != 1.0 { v["rope_scaling"] = json!({"rope_type": "linear", "factor": tidy(g.linear)}) }
+        }
         serde_json::to_string_pretty(&v).unwrap()
     }
     pub fn qdim(&self) -> usize { self.heads * self.head_dim }
     pub fn kdim(&self) -> usize { self.kv_heads * self.head_dim }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Model;
+    /// Google's own configurations: the number of weights must be the one Hugging Face counts in the files.
+    #[test]
+    fn gemma3_sizes() {
+        let size = |j: &str| { let c = Cfg::from_json(j).unwrap(); let n = Model::skeleton(Cfg { vocab: 8, ..c.clone() }).n_params() + (c.vocab - 8) * c.dim; (c, n) };
+        let (c, n) = size(r#"{"model_type":"gemma3_text","_sliding_window_pattern":6,"head_dim":256,"hidden_size":640,"intermediate_size":2048,"max_position_embeddings":32768,"num_attention_heads":4,"num_hidden_layers":18,"num_key_value_heads":1,"query_pre_attn_scalar":256,"rope_local_base_freq":10000.0,"rope_scaling":null,"rope_theta":1000000.0,"sliding_window":512,"vocab_size":262144,"eos_token_id":106}"#);
+        assert_eq!(n, 268_098_176); assert_eq!((c.window(0), c.window(5), c.window(17), c.theta, c.tie), (512, 0, 0, 1e6, true)); assert_eq!(c.eos, [106]);
+        let (_, n) = size(r#"{"model_type":"gemma3_text","head_dim":256,"hidden_size":1152,"intermediate_size":6912,"num_attention_heads":4,"num_hidden_layers":26,"num_key_value_heads":1,"sliding_window":512,"sliding_window_pattern":6,"vocab_size":262144}"#);
+        assert_eq!(n, 999_885_952);
+        // what is written back reads the same, linear rope scaling included
+        let a = Cfg::from_json(r#"{"model_type":"gemma3","eos_token_id":[1,106],"text_config":{"hidden_size":2560,"intermediate_size":10240,"num_hidden_layers":34,"rope_scaling":{"factor":8.0,"rope_type":"linear"},"sliding_window":1024}}"#).unwrap();
+        let b = Cfg::from_json(&a.to_json()).unwrap(); assert_eq!(format!("{a:?}"), format!("{b:?}")); assert_eq!((a.eos.as_slice(), a.gemma.unwrap().linear, a.vocab, a.heads), ([1, 106].as_slice(), 8.0, 262_208, 8));
+        assert!(Cfg::from_json(r#"{"model_type":"gemma3_text","use_bidirectional_attention":true}"#).is_err());
+    }
 }
