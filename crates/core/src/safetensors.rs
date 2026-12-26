@@ -22,6 +22,7 @@ impl StFile {
     }
     pub fn parse(data: Vec<u8>) -> Res<StFile> { StFile::from_bytes(Bytes::Owned(data)) }
     pub fn from_bytes(data: Bytes) -> Res<StFile> {
+        if data.starts_with(b"GGUF") { return crate::gguf::open(data) }
         if data.len() < 8 { return Err("safetensors: file too small".into()); }
         let n = u64::from_le_bytes(data[0..8].try_into().unwrap()) as usize;
         if 8 + n > data.len() { return Err("safetensors: bad header length".into()); }
@@ -42,7 +43,7 @@ impl StFile {
     }
     pub fn shape(&self, name: &str) -> Option<&[usize]> { self.tensors.get(name).map(|t| &t.1[..]) }
     pub fn names(&self) -> Vec<String> { let mut v: Vec<_> = self.tensors.keys().cloned().collect(); v.sort(); v }
-    /// Read a tensor as f32 (F32, F16 and BF16 supported).
+    /// Read a tensor as f32: F32, F16, BF16, and the 4, 5 and 8-bit blocks of a GGUF file.
     pub fn get(&self, name: &str) -> Option<Res<(Vec<f32>, Vec<usize>)>> {
         let (dt, shape, s, e) = self.tensors.get(name)?;
         let b = match self.data.get(self.start + s..self.start + e) { Some(b) => b, None => return Some(Err(format!("{name}: out of bounds"))) };
@@ -50,8 +51,9 @@ impl StFile {
             "F32" => b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(),
             "F16" => b.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes(c.try_into().unwrap()))).collect(),
             "BF16" => b.chunks_exact(2).map(|c| bf16_to_f32(u16::from_le_bytes(c.try_into().unwrap()))).collect(),
-            _ => return Some(Err(format!("{name}: dtype {dt} not supported"))),
+            q => match crate::gguf::unpack(q, b) { Some(v) => v, None => return Some(Err(format!("{name}: dtype {dt} not supported"))) },
         };
+        let v = match self.meta.get(&format!("heads:{name}")).and_then(|h| h.parse().ok()) { Some(h) => crate::gguf::unpermute(&v, h, shape[1]), None => v };
         Some(Ok((v, shape.clone())))
     }
 }

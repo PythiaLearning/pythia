@@ -1,5 +1,5 @@
 //! GGUF writer so a trained model runs in llama.cpp, Ollama and LM Studio.
-use crate::{model::*, tokenizer::Tokenizer, util::f32_to_f16};
+use crate::{model::*, safetensors::{Bytes, StFile}, tokenizer::Tokenizer, util::{f16_to_f32, f32_to_f16}, Res};
 
 /// How the matrices are stored in the file. Norms and biases are always F32.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -150,4 +150,86 @@ pub fn write_fmt(m: &Model, tok: &Tokenizer, name: &str, fmt: Fmt, chat_template
     }
     while o.len() % al != 0 { o.push(0) }
     o
+}
+
+// ---------- reading ----------
+/// The weights of a GGUF file under the names Hugging Face gives them, so the rest of the engine reads them like
+/// safetensors: a model in 4 bits is a third of the download. Llama-family files; the config and the tokenizer
+/// still come from the model's own JSON files.
+pub fn open(data: Bytes) -> Res<StFile> {
+    struct R<'a> { b: &'a [u8], p: usize }
+    impl R<'_> {
+        fn take(&mut self, n: usize) -> Res<&[u8]> { let e = self.p.checked_add(n).filter(|e| *e <= self.b.len()).ok_or("GGUF: the file is cut short")?; let v = &self.b[self.p..e]; self.p = e; Ok(v) }
+        fn u32(&mut self) -> Res<u32> { Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap())) }
+        fn u64(&mut self) -> Res<usize> { Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()) as usize) }
+        fn str(&mut self) -> Res<String> { let n = self.u64()?; Ok(String::from_utf8_lossy(self.take(n)?).into_owned()) }
+        /// A value of the header: numbers and text are kept, lists are passed over.
+        fn val(&mut self, t: u32) -> Res<Option<String>> {
+            Ok(match t {
+                0 | 1 | 7 => Some(self.take(1)?[0].to_string()), 2 | 3 => Some(u16::from_le_bytes(self.take(2)?.try_into().unwrap()).to_string()), 4 | 5 => Some(self.u32()?.to_string()), 6 => Some(f32::from_bits(self.u32()?).to_string()),
+                8 => Some(self.str()?), 10 | 11 => Some(self.u64()?.to_string()), 12 => { self.take(8)?; None }
+                9 => { let (e, n) = (self.u32()?, self.u64()?); for _ in 0..n { self.val(e)?; } None } _ => return Err(format!("GGUF: unknown value type {t}")),
+            })
+        }
+    }
+    let mut r = R { b: &data, p: 4 }; let ver = r.u32()?; if !(2..=3).contains(&ver) { return Err(format!("GGUF version {ver} is not supported")) }
+    let (nt, nk) = (r.u64()?, r.u64()?); let mut kv = std::collections::HashMap::new();
+    for _ in 0..nk { let k = r.str()?; let t = r.u32()?; if let Some(v) = r.val(t)? { kv.insert(k, v); } }
+    let arch = kv.get("general.architecture").cloned().unwrap_or_default(); let num = |k: &str| kv.get(&format!("{arch}.{k}")).and_then(|v| v.parse::<usize>().ok());
+    let heads = num("attention.head_count").ok_or("GGUF: no head count")?; let kv_heads = num("attention.head_count_kv").unwrap_or(heads);
+    let (mut tensors, mut meta) = (std::collections::HashMap::new(), std::collections::HashMap::new()); let mut list = vec![];
+    for _ in 0..nt { let n = r.str()?; let d = r.u32()? as usize; if d > 4 { return Err(format!("{n}: {d} dimensions")) } let mut sh = vec![]; for _ in 0..d { sh.push(r.u64()?) } sh.reverse(); let ty = r.u32()?; list.push((n, sh, ty, r.u64()?)) }
+    let al = kv.get("general.alignment").and_then(|a| a.parse().ok()).unwrap_or(32usize).max(1); let start = r.p.div_ceil(al) * al;
+    for (n, sh, ty, off) in list {
+        let count = sh.iter().try_fold(1usize, |a, b| a.checked_mul(*b)).ok_or("GGUF: a tensor is too large")?; let (dt, len) = match ty { 0 => ("F32", count * 4), 1 => ("F16", count * 2), 30 => ("BF16", count * 2), 2 => ("Q4_0", count / 32 * 18), 3 => ("Q4_1", count / 32 * 20), 6 => ("Q5_0", count / 32 * 22), 7 => ("Q5_1", count / 32 * 24), 8 => ("Q8_0", count / 32 * 34), t => return Err(format!("{n}: this GGUF file uses a weight format (type {t}) that is not supported. F16, Q8_0, Q5_0, Q5_1, Q4_0 and Q4_1 are")) };
+        let hf = match n.as_str() {
+            "token_embd.weight" => "model.embed_tokens.weight".to_string(), "output_norm.weight" => "model.norm.weight".into(), "output.weight" => "lm_head.weight".into(), "rope_freqs.weight" => continue,
+            _ => {
+                let mut p = n.splitn(3, '.'); let (Some("blk"), Some(i), Some(rest)) = (p.next(), p.next(), p.next()) else { return Err(format!("GGUF: unknown tensor {n}")) }; let (part, end) = rest.rsplit_once('.').unwrap_or((rest, "weight"));
+                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", p => return Err(format!("GGUF: unknown tensor {p}")) };
+                format!("model.layers.{i}.{part}.{end}")
+            }
+        };
+        // llama.cpp stores the rows of these two in another order, for the way it turns the positions
+        if arch == "llama" && hf.ends_with("q_proj.weight") { meta.insert(format!("heads:{hf}"), heads.to_string()); } if arch == "llama" && hf.ends_with("k_proj.weight") { meta.insert(format!("heads:{hf}"), kv_heads.to_string()); }
+        tensors.insert(hf, (dt.to_string(), sh, off, off + len));
+    }
+    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
+    Ok(StFile { data, start, tensors, meta })
+}
+/// Blocks of 32 weights back to f32. `None` for a format that is not one of these.
+pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {
+    let f = |c: &[u8]| f16_to_f32(u16::from_le_bytes([c[0], c[1]])); let mut o = Vec::with_capacity(b.len() * 2);
+    let nib = |c: &[u8], i: usize| if i < 16 { c[i] & 15 } else { c[i - 16] >> 4 }; let hi = |c: &[u8], i: usize| (c[i / 8] >> (i % 8) & 1) << 4;
+    match dt {
+        "Q8_0" => for c in b.chunks_exact(34) { let d = f(c); o.extend(c[2..].iter().map(|x| *x as i8 as f32 * d)) },
+        "Q4_0" => for c in b.chunks_exact(18) { let d = f(c); o.extend((0..32).map(|i| (nib(&c[2..], i) as f32 - 8.0) * d)) },
+        "Q4_1" => for c in b.chunks_exact(20) { let (d, m) = (f(c), f(&c[2..])); o.extend((0..32).map(|i| nib(&c[4..], i) as f32 * d + m)) },
+        "Q5_0" => for c in b.chunks_exact(22) { let d = f(c); o.extend((0..32).map(|i| ((nib(&c[6..], i) | hi(&c[2..6], i)) as f32 - 16.0) * d)) },
+        "Q5_1" => for c in b.chunks_exact(24) { let (d, m) = (f(c), f(&c[2..])); o.extend((0..32).map(|i| (nib(&c[8..], i) | hi(&c[4..8], i)) as f32 * d + m)) },
+        _ => return None,
+    }
+    Some(o)
+}
+/// Undo the row order llama.cpp gives the query and key matrices.
+pub fn unpermute(w: &[f32], heads: usize, inp: usize) -> Vec<f32> {
+    let hd = w.len() / inp / heads; let h2 = hd / 2; let mut o = vec![0f32; w.len()];
+    for h in 0..heads { for i in 0..h2 { for j in 0..2 { let (a, b) = (h * hd + i * 2 + j, h * hd + j * h2 + i); o[b * inp..(b + 1) * inp].copy_from_slice(&w[a * inp..(a + 1) * inp]) } } }
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*; use crate::config::Cfg;
+    /// What the exporter writes, the reader gives back: the same words, within the rounding of each format.
+    #[test]
+    fn a_written_file_reads_back() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../learn/base-3m"); let (m, tok) = crate::io::load_dir(&dir).unwrap(); let cfg = std::fs::read_to_string(dir.join("config.json")).unwrap();
+        let ids = tok.encode("The market opened lower on Monday as traders waited for news from the central bank, and oil prices fell.", false); let say = |m: &Model| m.likely(&ids, 1, ids.len(), 8, &mut Ws::new()); let want = say(&m);
+        for (f, near) in [("f32", 1e-4), ("f16", 0.01), ("q8", 0.12), ("q4", 1.5)] {
+            let n = Model::load(Cfg::from_json(&cfg).unwrap(), &[StFile::parse(write_fmt(&m, &tok, "t", Fmt::parse(f).unwrap(), None)).unwrap()]).unwrap(); let got = say(&n);
+            let gap = want.iter().zip(&got).map(|(a, b)| (a[0].1.ln() - b.iter().find(|x| x.0 == a[0].0).map_or(-9.0, |x| x.1.ln())).abs()).sum::<f32>() / want.len() as f32; println!("{f}: {gap}"); assert!(gap < near, "{f}: {gap}");
+        }
+        assert!(open(Bytes::Owned(b"GGUF\x03\0\0\0\x09\0\0\0\0\0\0\0\x09".to_vec())).is_err());
+    }
 }

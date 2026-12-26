@@ -147,6 +147,7 @@ Everything in `tests/` runs against the real libraries. Last run: 26 December 20
 | Training mask on conversations (Qwen, Llama 3, Gemma formats) | trained tokens = the assistant replies and their end-of-turn marker, exactly |
 | Paid answers end to end against a stand-in node: invoice, near miss, exact payment, restart 400,000 blocks later, node down, node slow, too many invoices, refused requests, and the chat page paying from a wallet that has never seen the network, cancelling after paying, two tabs, a key moved to another browser | passes (30/30) |
 | Q8 and Q4 GGUF tensors vs llama.cpp's reference quantizer (gguf-py) | identical, byte for byte |
+| Reading GGUF weights back (F16, Q8_0, Q5, Q4_0, Q4_1): a llama.cpp file of SmolLM2-135M-Instruct against its safetensors, 272 tensors | identical within bf16 rounding |
 | `pythia serve` driven by OpenAI's Python client: chat, streaming, stop strings, errors, access rules | passes (15/15) |
 | Packed GEMM kernels vs a float64 reference, all layouts, edge sizes | < 1e-4 |
 | **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same five layouts, f32 weights, vs PyTorch + PEFT | max relative error 3.0e-6 (30/30) |
