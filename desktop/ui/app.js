@@ -16,11 +16,12 @@ const fail = e => { toast(String(e), true); return null; };
 // ---------- navigation ----------
 function go(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === v));
+  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (v === 'talk' ? 'chat' : v)));
+  document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat();
 }
 document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v));
 function marks() {
-  const d = { model: !!S.model, teach: S.trained, talk: false, export: false };
+  const d = { model: !!S.model, teach: S.trained, chat: false, export: false };
   document.querySelectorAll('.step').forEach(b => b.classList.toggle('done', !!d[b.dataset.v]));
 }
 function seg(id, attr, val) { $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val)); }
@@ -47,18 +48,27 @@ $('sugg').innerHTML = SUGG.map(([r, s]) => `<button data-r="${r}">${r.split('/')
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
 
 async function listModels() {
-  const l = await invoke('list_models').catch(fail) || [];
-  $('mlist').innerHTML = l.length ? l.map(m => `<button class="mi${S.model && S.model.dir === m.dir ? ' on' : ''}" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>${m.source} · ${mb(m.size_mb)}</small></span><span class="tag">${S.model && S.model.dir === m.dir ? 'open' : 'open →'}</span></button>`).join('')
+  const all = await invoke('list_models').catch(fail) || [], l = all.filter(m => m.source !== 'trained'), mine = all.filter(m => m.source === 'trained');
+  const cur = S.model && (S.model.run || S.model.dir), on = m => cur === m.dir;
+  $('mlist').innerHTML = l.length ? l.map(m => `<button class="mi${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>${m.source} · ${mb(m.size_mb)}</small></span><span class="tag">${on(m) ? 'open' : 'open →'}</span></button>`).join('')
     : '<p class="mid" style="font-size:14px">No models yet. Download one below or open a folder.</p>';
-  $('mlist').querySelectorAll('.mi').forEach(b => b.onclick = () => openModel(b.dataset.dir));
-  return l;
+  $('mineCard').hidden = !mine.length;
+  $('mine').innerHTML = mine.map(m => `<div class="mv${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><button class="mi" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>on ${esc((m.base || '').split('/').pop())}${m.when ? ' · ' + new Date(m.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></span><span class="tag">${on(m) ? 'open' : 'open →'}</span></button><button class="ren">Rename</button></div>`).join('');
+  document.querySelectorAll('#mlist .mi, #mine .mi').forEach(b => b.onclick = () => openModel(b.dataset.dir));
+  $('mine').querySelectorAll('.ren').forEach(b => b.onclick = () => {
+    const d = b.parentNode, m = mine.find(x => x.dir === d.dataset.dir); d.innerHTML = `<input class="field" value="${esc(m.name)}" maxlength="60" aria-label="Name of this version">`;
+    const f = d.firstElementChild; let over = false; f.focus(); f.select();
+    const end = async keep => { if (over) return; over = true; if (keep && f.value.trim() && f.value.trim() !== m.name) { const t = await invoke('rename_run', { dir: m.dir, title: f.value }).catch(fail); if (t && S.model && S.model.run === m.dir) { S.model.title = t; showModel(); } } listModels(); };
+    f.onkeydown = e => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }; f.onblur = () => end(true);
+  });
+  return all;
 }
 async function openModel(dir) {
   $('minfo').innerHTML = '<p class="empty">Loading…</p>';
   const m = await invoke('open_model', { dir }).catch(fail);
   if (!m) { $('minfo').innerHTML = '<p class="empty">Could not open this model.</p>'; return null; }
-  S.model = m; S.trained = false; showModel(); listModels(); marks(); refreshData();
-  $('gYours').textContent = 'Train in step 2, then press Write.'; $('gYours').classList.add('mid');
+  S.model = m; S.trained = m.adapter; S.secs = S.times = 0; showModel(); listModels(); marks(); refreshData();
+  $('gYours').textContent = m.adapter ? 'Press Write.' : 'Train in step 2, then press Write.'; $('gYours').classList.add('mid'); $('cardBtn').hidden = true;
   return m;
 }
 function showModel() {
@@ -66,8 +76,9 @@ function showModel() {
   $('modeRow').hidden = !m.chat; if (m.chat && $('prompt').value === 'The market') $('prompt').value = 'What should I check before buying a new token?';
   const lr = m.params < 1e8 ? '1e-3' : '2e-4';
   if ($('oLr').dataset.user !== '1') $('oLr').value = 'auto';
-  $('minfo').innerHTML = `<h1 style="font-size:24px;margin-bottom:14px">${esc(m.name)}</h1>
+  $('minfo').innerHTML = `<h1 style="font-size:24px;margin-bottom:14px">${esc(m.title || m.name)}</h1>
     <dl class="spec">
+      ${m.title ? `<dt>trained on</dt><dd>${esc(m.name)}</dd>` : ''}
       <dt>architecture</dt><dd>${esc(m.arch)}, ${m.layers} layers, ${m.heads} heads${m.kv_heads !== m.heads ? ` (${m.kv_heads} key/value)` : ''}</dd>
       <dt>weights</dt><dd class="num">${human(m.params)}</dd>
       <dt>context</dt><dd class="num">${m.context.toLocaleString()} tokens</dd>
@@ -80,8 +91,9 @@ function showModel() {
       ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8-bit' : f === 'q4' ? '4-bit' : f}${f === m.recommended ? ' · auto' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
     </tbody></table>
     <p class="msg">On the CPU the engine keeps a 32-bit copy: ${mb(m.ram_mb)} of RAM.</p>
-    <div class="row" style="margin-top:14px"><button class="btn" onclick="go('teach')">Next: teach it →</button></div>`;
-  $('tdev').textContent = 'on ' + m.device;
+    <div class="row" style="margin-top:14px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>`;
+  $('mTalk').onclick = () => go('chat'); $('mTeach').onclick = () => go('teach');
+  $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title || 'this version';
 }
 $('openDir').onclick = async () => { const d = await T.dialog.open({ directory: true, title: 'Choose a Hugging Face model folder' }); if (d) openModel(d); };
 T.event.listen('download', e => {
@@ -139,7 +151,7 @@ addEventListener('resize', chart);
 let t0best = null;
 T.event.listen('train', e => {
   const p = e.payload;
-  if (p.phase === 'start') { total = p.steps; pts = []; evs = []; $('tdev').textContent = 'on ' + p.device; $('tmsg').className = 'msg'; $('tmsg').textContent = `Training ${human(p.trainable)} adapter weights beside ${human(p.params)} frozen ones, on ${p.train_tokens.toLocaleString()} tokens.`; }
+  if (p.phase === 'start') { total = p.steps; pts = []; evs = []; $('tdev').textContent = 'on ' + p.device; $('tmsg').className = 'msg'; $('tmsg').textContent = `Training ${human(p.trainable)} adapter weights beside ${human(p.params)} frozen ones, on ${p.train_tokens.toLocaleString()} tokens.`; $('lgVal').textContent = p.held ? 'held-out loss (text it never trains on)' : 'loss on your lessons'; }
   if (p.phase === 'eval') { evs.push([p.step, p.val]); if (p.step === 0) { $('kBase').textContent = p.val.toFixed(3); t0best = p.val; } else { t0best = Math.min(t0best, p.val); $('kBest').textContent = t0best.toFixed(3); } chart(); }
   if (p.phase === 'step') { pts.push([p.step, p.ema]); $('kStep').textContent = `${p.step}/${p.steps}`; $('kSpeed').textContent = Math.round(p.tok_s).toLocaleString(); if (p.step % 2 === 0 || p.step === p.steps) chart(); }
 });
@@ -147,20 +159,23 @@ $('trainBtn').onclick = async () => {
   if (!S.model) { go('model'); return toast('Open a model first.'); }
   const lrIn = $('oLr').value.trim(); const lr = lrIn === 'auto' || !lrIn ? (S.model.params < 1e8 ? 1e-3 : 2e-4) : parseFloat(lrIn);
   if (!(lr > 0)) return toast('The learning rate must be a number, like 2e-4.', true);
-  const opts = { steps: +$('oSteps').value || 400, rank: +$('oRank').value, lr, seq: +$('oSeq').value, batch: +$('oBatch').value };
-  $('trainBtn').disabled = true; $('stopBtn').hidden = false; $('kBest').textContent = '–'; $('kStep').textContent = '0'; $('kSpeed').textContent = '–';
-  const r = await invoke('train', { opts }).catch(e => { $('tmsg').className = 'msg err'; $('tmsg').textContent = String(e); return null; });
-  $('trainBtn').disabled = false; $('stopBtn').hidden = true;
-  if (r) {
-    S.trained = true; S.secs = r.secs; S.times = Math.exp(r.base_val - r.best_val); $('cardBtn').hidden = true; marks();
-    const gain = Math.exp(r.base_val) / Math.exp(r.best_val);
-    $('tmsg').className = 'msg ok';
-    $('tmsg').textContent = `${r.stopped ? 'Stopped' : 'Done'} after ${r.steps} steps in ${r.secs.toFixed(0)} s. On text it never trained on, your model is ${gain.toFixed(2)}× less surprised than the base (perplexity ${Math.exp(r.base_val).toFixed(1)} → ${Math.exp(r.best_val).toFixed(1)}). Adapter saved to ${r.out}`;
-    $('kBest').textContent = r.best_val.toFixed(3);
-    $('gYours').textContent = 'Press Write.';
-  }
-  return r;
+  const resume = S.trained && $('goOnBox').checked;
+  const opts = { steps: +$('oSteps').value || 400, rank: +$('oRank').value, lr, seq: +$('oSeq').value, batch: +$('oBatch').value, resume };
+  return runTraining(opts).catch(e => { $('tmsg').className = 'msg err'; $('tmsg').textContent = String(e); return null; });
 };
+/** Train, then make the result the version in use everywhere in the app. */
+async function runTraining(opts) {
+  $('trainBtn').disabled = true; $('stopBtn').hidden = false; $('afterTrain').hidden = true; $('kBest').textContent = '–'; $('kStep').textContent = '0'; $('kSpeed').textContent = '–';
+  let r; try { r = await invoke('train', { opts }); } finally { $('trainBtn').disabled = false; $('stopBtn').hidden = true; }
+  S.trained = true; S.secs = r.secs; S.times = r.held && !opts.resume ? Math.exp(r.base_val - r.best_val) : 0; $('cardBtn').hidden = true; S.model.adapter = true; S.model.run = r.out; S.model.title = r.title;
+  showModel(); marks(); listModels(); $('afterTrain').hidden = false;
+  const gain = Math.exp(r.base_val - r.best_val), pp = `(perplexity ${Math.exp(r.base_val).toFixed(1)} → ${Math.exp(r.best_val).toFixed(1)})`;
+  $('tmsg').className = 'msg ok';
+  $('tmsg').textContent = `${r.stopped ? 'Stopped' : 'Done'} after ${r.steps} steps in ${r.secs.toFixed(0)} s. ` + (r.held ? `On text it never trained on, your model is ${gain.toFixed(2)}× less surprised than ${opts.resume ? 'before' : 'the base'} ${pp}.` : `It knows your ${r.lessons === 1 ? 'answer' : r.lessons + ' answers'} now ${pp}, and went over what it already knew along the way.`) + ` Adapter saved to ${r.out}`;
+  $('kBest').textContent = r.best_val.toFixed(3); $('gYours').textContent = 'Press Write.';
+  return r;
+}
+$('afterTrain').onclick = () => go('chat');
 $('stopBtn').onclick = () => invoke('stop');
 
 // ---------- talk ----------
@@ -197,6 +212,7 @@ $('cardBtn').onclick = async () => {
   await saveCard(path).then(() => toast('Share card saved.'), fail);
 };
 $('genStop').onclick = () => invoke('stop');
+$('toChat').onclick = () => go('chat');
 
 // ---------- export ----------
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
@@ -220,7 +236,7 @@ async function exportTo(kind, dest) {
   hardware();
   const l = await listModels();
   const st = await invoke('status').catch(() => null);
-  if (st && st.model) { S.model = st.model; showModel(); }
+  if (st && st.model) { S.model = st.model; S.trained = st.model.adapter; showModel(); }
   showData(st && st.data);
   marks(); chart();
   window.__ready = true;
@@ -237,7 +253,8 @@ window.__selftest = async () => {
     const repo = await invoke('selftest_env', { name: 'REPO' });
     if (repo) { $('repo').value = repo; await $('dl').onclick(); await log('download: ' + $('dlmsg').textContent); }
     const l = await listModels(); await log('models: ' + l.map(m => m.name).join(', '));
-    const m = repo ? S.model : await openModel(l[0].dir); await log(`opened ${m.name}: ${m.params} params on ${m.device}`);
+    const pick = await invoke('selftest_env', { name: 'MODEL' });
+    const m = repo ? S.model : await openModel((l.find(m => pick && m.name.includes(pick)) || l[0]).dir); await log(`opened ${m.name}: ${m.params} params on ${m.device}`);
     await invoke('selftest_shot', { name: '1-model' });
     go('teach'); const data = await invoke('selftest_env', { name: 'DATA' });
     if (data) await addPaths(data.split(',')); else { $('paste').value = (await invoke('selftest_text')); await $('addText').onclick(); }
@@ -248,13 +265,33 @@ window.__selftest = async () => {
     go('talk'); $('prompt').value = (await invoke('selftest_env', { name: 'PROMPT' })) || 'The market'; const [a, b] = await $('genBtn').onclick();
     await log('base: ' + JSON.stringify(a.slice(0, 80))); await log('yours: ' + JSON.stringify(b.slice(0, 80)));
     await invoke('selftest_shot', { name: '3-talk' }); await saveCard(await invoke('selftest_dir') + '/card.png'); await log('share card saved');
+    await chatSelftest(log, name => invoke('selftest_shot', { name }));
     go('export');
     const dir = await invoke('selftest_dir');
     for (const [k, d] of [['adapter', dir + '/adapter'], ['merged', dir + '/merged'], ['gguf', dir + '/model.gguf'], ['q4', dir + '/model-q4.gguf']]) { if (k === 'q4') $('xfmt').querySelector('[data-q=q4]').click(); await log(`export ${k}: ${await exportTo(k === 'q4' ? 'gguf' : k, d)}`); }
-    await invoke('selftest_shot', { name: '4-export' });
+    await invoke('selftest_shot', { name: '9-export' });
     // the native file dialog: a permission problem rejects at once, an open dialog stays pending
     const dlg = await Promise.race([T.dialog.open({ directory: true }).then(() => 'closed', e => 'refused: ' + e), wait(2500).then(() => 'open')]);
-    await log('file dialog: ' + dlg); await invoke('selftest_shot', { name: '5-dialog' });
+    await log('file dialog: ' + dlg); await invoke('selftest_shot', { name: '10-dialog' });
     await invoke('selftest_done', { ok: dlg === 'open' || dlg === 'closed' });
   } catch (e) { await log('ERROR ' + e); await invoke('selftest_done', { ok: false }); }
 };
+/** The chat, through its own buttons: talk, correct, teach, ask again, close, reopen. */
+async function chatSelftest(log, shot) {
+  const must = (ok, what) => { if (!ok) throw new Error('chat: ' + what); };
+  const ask = q => { $('say').value = q; return send(); };
+  go('chat'); await shot('4-chat-empty');
+  const a = await ask(S.model.chat ? 'What is your name?' : 'The market'); must(a && a.text && !C.err, 'no answer: ' + C.err); await log('chat: ' + JSON.stringify(a.text.slice(0, 90)));
+  if (S.model.chat) {
+    const b = await ask('Name three fruits.'); must(b && b.kept > 0, 'the conversation was read again from the start'); await log(`chat: second answer read ${b.prompt - b.kept} of ${b.prompt} tokens`); await shot('5-chat');
+    const want = "I'm Pyth, your own model. I live on your computer and nowhere else.";
+    $('thread').querySelector('[data-i="1"] [data-a=fix]').click(); $('thread').querySelector('textarea.fix').value = want; await shot('6-chat-correct'); $('thread').querySelector('[data-a=saveedit]').click();
+    must(!$('lessonBar').hidden, 'no lesson offered'); const t = await $('lessonGo').onclick(); must(t && t.steps && !t.held, 'the lesson was not learned'); await log(`lesson: ${t.base_val.toFixed(3)} -> ${t.best_val.toFixed(3)} in ${t.steps} steps, ${t.secs.toFixed(1)} s, version "${t.title}"`); await shot('7-chat-learned');
+    const c = await $('lessonAsk').onclick(); await log('asked again: ' + JSON.stringify(c.text)); must(/Pyth/.test(c.text), 'it did not remember'); await ask('Who are you?'); await log('asked another way: ' + JSON.stringify(alt(C.chat.messages[3]).content)); await shot('8-chat-after');
+    const run = S.model.run; await openModel(S.model.dir); must(!S.trained, 'base still trained'); await invoke('rename_run', { dir: run, title: 'Pyth' }); await switchTo(run); must(S.trained && S.model.title === 'Pyth', 'version not reopened');
+    newChat(); const d = await ask('What is your name?'); await log('reopened: ' + JSON.stringify(d.text)); must(/Pyth/.test(d.text), 'the reopened version forgot');
+    side = 'base'; const e = await reply(1); side = 'mine'; await log('before training: ' + JSON.stringify(e.text.slice(0, 90))); must(C.chat.messages[1].alts.length === 2, 'no second version of the answer');
+  }
+  await listChats(); const n = C.list.length; must(n > 0, 'chat not kept'); const id = C.list[0].id; newChat(); await openChat(id); must(C.chat.messages.length > 1, 'chat not reopened');
+  await invoke('chat_delete', { id }); newChat(); await listChats(); must(C.list.length === n - 1, 'chat not deleted'); await log(`chats kept: ${n}, one deleted`);
+}

@@ -119,6 +119,48 @@ pub fn sample(ids: &[u32], mask: &[bool], b: usize, t: usize, rng: &mut Rng, x: 
     }
 }
 
+/// The `k` highest scores as (token, share of the choice), the shares adding up to 1.
+pub fn likeliest(logits: &[f32], k: usize) -> Vec<(u32, f32)> {
+    let k = k.clamp(1, logits.len()); let mut i: Vec<u32> = (0..logits.len() as u32).collect();
+    let by = |a: &u32, b: &u32| logits[*b as usize].total_cmp(&logits[*a as usize]);
+    if k < i.len() { i.select_nth_unstable_by(k - 1, by); i.truncate(k) } i.sort_unstable_by(by);
+    let mx = logits[i[0] as usize]; let e: Vec<f32> = i.iter().map(|&t| (logits[t as usize] - mx).exp()).collect(); let z: f32 = e.iter().sum();
+    i.into_iter().zip(e).map(|(t, x)| (t, x / z)).collect()
+}
+
+/// Everyday conversations a model goes over while it learns a few lessons, so that the rest of what it
+/// knows stays where it is. Nothing in their text is learned: before the lessons, the model says what it
+/// would answer at every step of them, and each training step asks it to still say that. The targets are
+/// drawn from its own choices, so on average the gradient is the one of the KL divergence to the model
+/// as it was.
+pub struct Rehearsal { ids: Vec<u32>, ask: Vec<bool>, pub t: usize, pub rows: usize, was: Vec<Vec<(u32, f32)>> }
+impl Rehearsal {
+    /// How many choices are remembered at each step.
+    pub const CHOICES: usize = 64;
+    /// `d` holds the conversations, each cut at `t` tokens.
+    pub fn new(d: &Data, t: usize) -> Rehearsal {
+        let (mut ids, mut ask) = (vec![], vec![]);
+        for (k, &s) in d.starts.iter().enumerate() {
+            let end = d.starts.get(k + 1).cloned().unwrap_or(d.train.len());
+            for p in s..s + t { ids.push(if p < end { d.train[p] } else { 0 }); ask.push(p + 1 < end && d.train_mask[p + 1]) }
+        }
+        Rehearsal { rows: d.starts.len(), ids, ask, t, was: vec![] }
+    }
+    /// The texts to run through the model once, before anything is learned; give the result to `remember`.
+    pub fn ids(&self) -> &[u32] { &self.ids }
+    pub fn remember(&mut self, was: Vec<Vec<(u32, f32)>>) { assert_eq!(was.len(), self.ids.len()); self.was = was }
+    /// Add `k` of them to a batch of texts of length `t`.
+    pub fn add(&self, k: usize, t: usize, rng: &mut Rng, x: &mut Vec<u32>, y: &mut Vec<i32>) {
+        for _ in 0..k {
+            let r = rng.below(self.rows) * self.t;
+            for i in 0..t {
+                let p = r + i; x.push(if i < self.t { self.ids[p] } else { 0 });
+                y.push(if i < self.t && self.ask[p] { let mut u = rng.uniform() as f32; let c = &self.was[p]; c.iter().find(|c| { u -= c.1; u <= 0.0 }).unwrap_or(&c[0]).0 as i32 } else { -1 });
+            }
+        }
+    }
+}
+
 /// Mean loss over the whole held-out set, in non-overlapping windows.
 /// Held-out windows when the data is made of conversations: one per conversation, covering its end
 /// (its last answer) and as much before it as `t` holds. None for plain text.
@@ -159,4 +201,26 @@ pub fn lr_at(step: usize, total: usize, warmup: usize, lr: f32) -> f32 {
     if step < warmup { return lr * (step + 1) as f32 / warmup as f32; }
     let p = (step - warmup) as f32 / (total - warmup).max(1) as f32;
     lr * (0.1 + 0.9 * 0.5 * (1.0 + (std::f32::consts::PI * p.min(1.0)).cos()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{config::Cfg, model::KvCache};
+    #[test]
+    fn a_rehearsal_asks_for_what_the_model_already_says() {
+        let cfg = Cfg::from_json(r#"{"hidden_size":64,"intermediate_size":128,"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"vocab_size":50,"max_position_embeddings":128}"#).unwrap();
+        let mut m = Model::random(cfg, 3); let mut ws = Ws::new();
+        let d = Data { train: (0..23).map(|i| i % 50).collect(), train_mask: (0..23).map(|i| i % 10 > 4).collect(), starts: vec![0, 10], ..Default::default() };
+        let mut r = Rehearsal::new(&d, 12); let was = m.likely(r.ids(), 2, 12, 50, &mut ws);
+        // the shares are the ones the model gives when it reads the same text to answer
+        let lg = m.infer(&r.ids()[12..20], &mut KvCache::new(&m), &mut ws);
+        for ((a, p), (b, q)) in likeliest(&lg, 50).iter().zip(&was[19]) { assert_eq!(a, b); assert!((p - q).abs() < 1e-5) }
+        assert!(was.iter().all(|c| (c.iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-4));
+        r.remember(was.clone());
+        // drawn often enough, the targets follow those shares; padding and questions ask for nothing
+        let (mut x, mut y, mut rng, mut seen) = (vec![], vec![], Rng::new(5), vec![0usize; 50]); let mut n = 0;
+        for _ in 0..4000 { x.clear(); y.clear(); r.add(1, 14, &mut rng, &mut x, &mut y); assert_eq!((x.len(), y.len()), (14, 14)); assert!(y[12] == -1 && y[0] == -1); if x[0] == 0 { n += 1; seen[y[4] as usize] += 1 } }
+        for (t, p) in &was[4][..5] { assert!((seen[*t as usize] as f32 / n as f32 - p).abs() < 0.03) }
+    }
 }

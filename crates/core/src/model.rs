@@ -584,6 +584,20 @@ impl Model {
         r
     }
 
+    /// The `k` likeliest tokens after every position of `b` texts of length `t`, with their share of the choice.
+    pub fn likely(&self, ids: &[u32], b: usize, t: usize, k: usize, ws: &mut Ws) -> Vec<Vec<(u32, f32)>> {
+        let (d, v, n) = (self.cfg.dim, self.cfg.vocab, b * t);
+        let mut x = std::mem::take(&mut ws.x); ensure(&mut x, n * d); self.embed_rows(&ids[..n], &mut x);
+        for l in 0..self.cfg.layers { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
+        rms_fwd(&x, &self.p[self.norm], n, d, self.cfg.eps, &mut ws.hxh, &mut ws.hrs, &mut ws.hy); ws.x = x;
+        let ch = 64.min(n); ensure(&mut ws.logits, ch * v); let mut out = Vec::with_capacity(n);
+        for r in (0..n).step_by(ch) {
+            let cn = ch.min(n - r); gemm(cn, v, d, &ws.hy[r * d..], d, 1, &self.p[self.head_w()], 1, d, &mut ws.logits, v, false, 1.0);
+            out.extend(ws.logits[..cn * v].chunks(v).map(|row| crate::train::likeliest(row, k)));
+        }
+        out
+    }
+
     /// Incremental forward for generation. Returns logits of the last token.
     pub fn infer(&mut self, toks: &[u32], kv: &mut KvCache, ws: &mut Ws) -> Vec<f32> {
         let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) }

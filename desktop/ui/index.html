@@ -13,7 +13,7 @@
     <nav class="steps" aria-label="Steps">
       <button class="step" data-v="model" aria-current="true"><span class="n">01</span><span>Model</span><span class="d"></span></button>
       <button class="step" data-v="teach" aria-current="false"><span class="n">02</span><span>Teach</span><span class="d"></span></button>
-      <button class="step" data-v="talk" aria-current="false"><span class="n">03</span><span>Talk</span><span class="d"></span></button>
+      <button class="step" data-v="chat" aria-current="false"><span class="n">03</span><span>Chat</span><span class="d"></span></button>
       <button class="step" data-v="export" aria-current="false"><span class="n">04</span><span>Export</span><span class="d"></span></button>
     </nav>
     <div class="compute">
@@ -35,6 +35,10 @@
             <h2>On this computer</h2>
             <div class="mlist" id="mlist"></div>
             <button class="btn ghost" id="openDir">Open a model folder…</button>
+          </div>
+          <div class="card" id="mineCard" hidden>
+            <h2>Trained by you</h2>
+            <div class="mlist" id="mine" style="margin:0"></div>
           </div>
           <div class="card">
             <h2>Download from Hugging Face</h2>
@@ -74,6 +78,7 @@
                 <label>Batch<select id="oBatch"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
               </div>
             </details>
+            <label class="goon" id="goOn" hidden><input type="checkbox" id="goOnBox"> <span>Go on from <b id="goOnName"></b> and keep what it already learned</span></label>
             <div class="row" style="margin-top:14px"><button class="btn hot" id="trainBtn">Start training</button><button class="btn ghost" id="stopBtn" hidden>Stop</button><span class="mid" id="tdev" style="font-size:13px"></span></div>
             <div class="kpis">
               <div><b id="kStep">–</b><span>step</span></div>
@@ -82,16 +87,46 @@
               <div><b id="kSpeed">–</b><span>tokens / s</span></div>
             </div>
             <canvas id="chart" aria-label="Loss during training"></canvas>
-            <div class="legend"><span><i style="background:var(--mid)"></i>training loss</span><span><i style="background:var(--hot)"></i>held-out loss (text it never trains on)</span></div>
+            <div class="legend"><span><i style="background:var(--mid)"></i>training loss</span><span><i style="background:var(--hot)"></i><span id="lgVal">held-out loss (text it never trains on)</span></span></div>
             <p class="msg" id="tmsg"></p>
+            <button class="btn" id="afterTrain" style="margin-top:12px" hidden>Talk to it</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 3 TALK -->
+    <!-- 3 CHAT -->
+    <section class="view chat" id="v-chat">
+      <aside class="side">
+        <button class="btn ghost" id="newChat">New chat</button>
+        <div class="threads" id="threads"></div>
+      </aside>
+      <div class="room">
+        <header class="top">
+          <button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false"><b id="whoName">Choose a model</b><small id="whoSub">none open yet</small></button>
+          <div class="seg" id="sideSeg" role="group" aria-label="Which version answers" hidden><button type="button" data-s="mine" aria-pressed="true">Yours</button><button type="button" data-s="base" aria-pressed="false">Before training</button></div>
+          <span class="gap"></span>
+          <button type="button" class="btn ghost sm" id="toCompare" hidden>Side by side</button>
+          <button type="button" class="btn ghost sm" id="setBtn">Settings</button>
+          <div class="pop" id="whoPop" hidden></div>
+          <div class="pop set" id="setPop" hidden>
+            <label>System prompt<textarea id="cSys" placeholder="Who it is and how it should answer (optional)"></textarea></label>
+            <label>Temperature <span class="num" id="cTempV">0.70</span><input type="range" id="cTemp" min="0" max="150" value="70"></label>
+            <label>Longest answer <span class="num"><span id="cMaxV">512</span> tokens</span><input type="range" id="cMax" min="64" max="4096" step="64" value="512"></label>
+          </div>
+        </header>
+        <p class="note" id="plainNote" hidden>This model only continues text: it was never taught to hold a conversation. For a real chat, open an Instruct model.</p>
+        <div class="thread" id="thread"></div>
+        <div class="foot">
+          <div class="lessonbar" id="lessonBar" hidden><i id="lessonFill"></i><span id="lessonText"></span><button type="button" class="btn sm hot" id="lessonGo">Teach it</button><button type="button" class="btn sm ghost" id="lessonStop" hidden>Stop</button><button type="button" class="btn sm" id="lessonAsk" hidden>Ask it again</button></div>
+          <form class="ask" id="ask"><textarea id="say" rows="1" placeholder="Write a message" aria-label="Your message"></textarea><button class="btn hot" id="sendBtn">Send</button><button type="button" class="btn ghost" id="haltBtn" hidden>Stop</button></form>
+        </div>
+      </div>
+    </section>
+
+    <!-- BEFORE AND AFTER -->
     <section class="view" id="v-talk">
-      <div class="head"><div><h1>Talk to it</h1><p>Same prompt, before and after. The left side is the base model, the right side is yours.</p></div></div>
+      <div class="head"><div><h1>Side by side</h1><p>Same prompt, before and after. The left side is the base model, the right side is yours.</p></div><button class="btn ghost" id="toChat">Back to the chat</button></div>
       <div class="card">
         <div class="row" id="modeRow" hidden style="margin-bottom:10px;justify-content:space-between"><div class="seg" id="mode" role="group" aria-label="Mode" style="width:260px"><button data-m="chat" aria-pressed="true">Chat</button><button data-m="text" aria-pressed="false">Continue text</button></div><input class="field" id="system" placeholder="System prompt (optional)" aria-label="System prompt" style="max-width:520px"></div>
         <textarea id="prompt" style="min-height:80px" aria-label="Prompt">The market</textarea>
@@ -123,5 +158,6 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
 <div id="toast" role="status"></div>
 <script src="card.js"></script>
 <script src="app.js"></script>
+<script src="chat.js"></script>
 </body>
 </html>

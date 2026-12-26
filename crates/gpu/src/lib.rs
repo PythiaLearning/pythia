@@ -145,6 +145,8 @@ impl<'a> Enc<'a> {
 
 /// A tensor on the GPU, in any storage format.
 pub struct GW { pub buf: wgpu::Buffer, pub fmt: WFmt, pub qoff: u32, pub n: usize }
+/// A conversation on the GPU: its keys and values, and the tokens they stand for.
+pub struct GSession { kv: GKv, ids: Vec<u32> }
 pub struct GKv { k: Vec<wgpu::Buffer>, v: Vec<wgpu::Buffer>, pub len: usize, cap: usize }
 
 pub struct GpuModel {
@@ -359,6 +361,23 @@ impl GpuModel {
         (loss, cnt)
     }
 
+    /// The `k` likeliest tokens after every position of `b` texts of length `t`; see `Model::likely`.
+    pub fn likely(&mut self, ids: &[u32], b: usize, t: usize, k: usize) -> Vec<Vec<(u32, f32)>> {
+        let n = b * t; self.alloc(b, t, false); let s = &*self; let c = &s.cfg; let (d, v) = (c.dim, c.vocab);
+        s.g.queue.write_buffer(s.b("ids"), 0, bytemuck::cast_slice(&ids[..n]));
+        let mut e = Enc::new(&s.g); let ew = &s.w[s.embed];
+        e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff, c.embed_scale().to_bits()], &[s.b("ids"), &ew.buf, s.b("x")], Enc::threads(n * d));
+        for l in 0..c.layers { s.layer_fwd(&mut e, l, s.b("x"), b, t) }
+        s.rms(&mut e, s.b("x"), s.norm, n, "hxh", "hrs", "hy"); e.submit();
+        let hw = &s.w[s.hw()]; let ch = 64.min(n); let mut out = Vec::with_capacity(n);
+        for r in (0..n).step_by(ch) {
+            let cn = ch.min(n - r); let mut lg = Mm::new(cn, v, d); lg.ars = d; lg.acs = 1; lg.aoff = r * d; lg.brs = 1; lg.bcs = d; lg.ldc = v;
+            let mut e = Enc::new(&s.g); e.mm(&lg, s.b("hy"), hw, s.b("logits")); e.submit();
+            out.extend(s.g.read_f32(s.b("logits"), cn * v).chunks(v).map(|row| pythia_core::train::likeliest(row, k)));
+        }
+        out
+    }
+
     /// One AdamW step on the LoRA adapter: zero grads, forward + backward, clip to norm 1, update.
     pub fn step(&mut self, ids: &[u32], tgt: &[i32], b: usize, t: usize, lr: f32) -> (f32, f32) {
         { let mut e = Enc::new(&self.g); for g in self.grad.values() { e.clear(g) } e.submit(); }
@@ -449,14 +468,27 @@ impl GpuModel {
             }
         }
     }
+    /// The longest text this model can hold on the GPU, in tokens.
+    pub fn context(&self) -> usize { self.rope_len }
     /// Sample up to `max` tokens after `prompt`; `on_token` returns false to stop early.
-    pub fn generate(&mut self, prompt: &[u32], max: usize, s: &pythia_core::generate::Sampler, seed: u64, stop: &[u32], mut on_token: impl FnMut(u32) -> bool) -> Vec<u32> {
-        let mut kv = self.new_kv(prompt.len() + max + 1); let mut rng = pythia_core::util::Rng::new(seed); let mut out = vec![]; let mut hist = prompt.to_vec();
-        let mut lg = self.infer(prompt, &mut kv);
+    pub fn generate(&mut self, prompt: &[u32], max: usize, s: &pythia_core::generate::Sampler, seed: u64, stop: &[u32], on_token: impl FnMut(u32) -> bool) -> Vec<u32> {
+        let mut se = GSession { kv: self.new_kv(prompt.len() + max + 1), ids: vec![] }; self.generate_in(&mut se, prompt, max, s, seed, stop, on_token).0
+    }
+    /// A conversation kept on the GPU between turns; see `pythia_core::generate::Session`.
+    pub fn session(&self) -> GSession { GSession { kv: self.new_kv(1), ids: vec![] } }
+    /// Only what `se` has not seen is read. Returns the new tokens and how many of the prompt's were already there.
+    pub fn generate_in(&mut self, se: &mut GSession, prompt: &[u32], max: usize, s: &pythia_core::generate::Sampler, seed: u64, stop: &[u32], mut on_token: impl FnMut(u32) -> bool) -> (Vec<u32>, usize) {
+        let need = (prompt.len() + max + 1).min(self.rope_len);
+        // room for a few more turns, so that growing (which means reading again) stays rare
+        if se.kv.cap < need { se.kv = self.new_kv(if se.kv.cap <= 1 { need.max(2048) } else { need * 2 }); se.ids.clear() }
+        let kept = pythia_core::generate::shared(&se.ids, prompt); se.kv.len = kept; se.ids.truncate(kept);
+        let mut rng = pythia_core::util::Rng::new(seed); let mut out = vec![]; let mut hist = prompt.to_vec(); let mut lg = vec![];
+        for c in prompt[kept..].chunks(pythia_core::generate::READ) { lg = self.infer(c, &mut se.kv); se.ids.extend(c); }
+        if lg.is_empty() { return (out, kept) }
         for _ in 0..max {
-            let recent: Vec<u32> = hist.iter().rev().take(64).cloned().collect(); let t = s.pick(&mut lg, &recent, &mut rng);
-            if stop.contains(&t) { break; } out.push(t); hist.push(t); if !on_token(t) { break; } lg = self.infer(&[t], &mut kv);
+            let recent = pythia_core::generate::penalized(&hist, stop); let t = s.pick(&mut lg, &recent, &mut rng);
+            if stop.contains(&t) { break; } out.push(t); hist.push(t); if !on_token(t) || se.kv.len >= se.kv.cap { break; } lg = self.infer(&[t], &mut se.kv); se.ids.push(t);
         }
-        out
+        (out, kept)
     }
 }

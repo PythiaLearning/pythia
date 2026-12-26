@@ -196,9 +196,27 @@ Worker: tokenize, train, generate. `crates/wasm/src/lib.rs` is the whole browser
 ### Desktop app
 
 `desktop/` is a Tauri 2 app around the native engine: choose or download a model, drop files to learn from,
-train on the CPU or the GPU (auto, or forced, with the weight format), compare the base and your model on
-the same prompt, and export a GGUF (with a ready Modelfile for Ollama), a PEFT adapter or a merged model.
-The 3M demo model is built in, so it works offline on first launch.
+train on the CPU or the GPU (auto, or forced, with the weight format), talk to it, and export a GGUF (with a
+ready Modelfile for Ollama), a PEFT adapter or a merged model. The 3M demo model is built in, so it works
+offline on first launch.
+
+**A chat that learns.** Talk to any model or any version you trained. When an answer is wrong, write the right
+one and press Teach: the correction is trained into the weights, on your machine, and the next chat starts
+with it. Each lesson makes a new version with a name, on top of the ones before, and "Before training"
+answers the same question without it.
+
+<p align="center">
+  <img src="docs/app-chat.webp" alt="The chat in the Pythia desktop app: a corrected answer, learned in 32 seconds on two processor cores" width="80%">
+</p>
+
+- A lesson pairs each corrected answer with 24 everyday conversations on which the model must keep answering
+  as it did: before training it says how likely it finds every next token there, and the training targets are
+  drawn from those shares. On SmolLM2-135M-Instruct (4-bit weights), one lesson moves the loss on ten
+  unrelated questions from 0.81 to 0.90; without the rehearsal it goes to 1.53.
+- That lesson takes 20 steps, 32 seconds on two processor cores. Training ends as soon as every answer is known.
+- What a conversation has already said is kept in memory between turns, so only the new part is read. The same
+  goes for `pythia chat` and `pythia serve`.
+- Chats and lessons are plain JSON files in the app's folder (`chats/`, `runs/*/lessons.jsonl`). Nothing is sent.
 
 <p align="center">
   <img src="docs/app-model.webp" alt="Choosing a model in the Pythia desktop app, with the memory it needs in 32, 16, 8 and 4 bits" width="49%">
@@ -211,8 +229,8 @@ cargo install tauri-cli --version "^2" && cd desktop && cargo tauri build   # in
 ```
 
 Windows needs the WebView2 runtime (built into Windows 10 and 11). Linux needs `libwebkit2gtk-4.1-dev`.
-Models go to the app data folder (`HF_ENDPOINT` and `HF_TOKEN` are honoured), trained adapters to its
-`runs/` folder. End-to-end test of the real window: `PYTHIA_SELFTEST=1 cargo run --release -p pythia-desktop --features selftest`
+Models go to the app data folder (`HF_ENDPOINT` and `HF_TOKEN` are honoured), trained versions to its
+`runs/` folder, conversations to `chats/`. End-to-end test of the real window: `PYTHIA_SELFTEST=1 cargo run --release -p pythia-desktop --features selftest`
 (add `PYTHIA_SELFTEST_GPU=1` to train on the GPU in 4-bit).
 
 ## Layout

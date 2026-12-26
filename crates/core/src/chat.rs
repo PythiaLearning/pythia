@@ -111,17 +111,20 @@ impl ChatTemplate {
     }
 
     /// Tokens of one conversation and, for each, whether it is trained on: only what the assistant
-    /// writes (its content and the end-of-turn marker), never the system, user or tool text.
+    /// writes (its content and the end-of-turn marker), never the system, user or tool text, nor an
+    /// answer marked with "weight": 0.
     pub fn encode_conversation(&self, tok: &Tokenizer, messages: &J, tools: Option<&J>) -> Res<(Vec<u32>, Vec<bool>)> {
         let msgs = messages.as_array().ok_or("messages must be a list")?;
         let full = self.render(messages, tools, false)?;
         // Cut the text at every assistant turn: before it is context, the turn itself is trained on.
-        let mut cuts: Vec<(usize, usize)> = vec![];
+        let mut cuts: Vec<(usize, usize, bool)> = vec![];
         for (i, m) in msgs.iter().enumerate() {
             if m["role"] != "assistant" { continue }
+            // {"weight": 0} on an answer: it is there as context, not as something to learn
+            let learn = m["weight"].as_f64() != Some(0.0);
             let before = self.render(&J::Array(msgs[..i].to_vec()), tools, true)?;
             let upto = self.render(&J::Array(msgs[..=i].to_vec()), tools, false)?;
-            if full.starts_with(&before) && full.starts_with(&upto) && upto.len() >= before.len() { cuts.push((before.len(), upto.len())) }
+            if full.starts_with(&before) && full.starts_with(&upto) && upto.len() >= before.len() { cuts.push((before.len(), upto.len(), learn)) }
             else {
                 // templates that rewrite earlier turns (e.g. dropping old reasoning): find the reply in the full text
                 let c = m["content"].as_str().unwrap_or(""); let from = cuts.last().map_or(0, |x| x.1);
@@ -130,13 +133,13 @@ impl ChatTemplate {
                     // keep the end-of-turn marker that follows the reply
                     if let Some(q) = full[e..].find(&self.eos).filter(|&q| q < 8 && !self.eos.is_empty()) { e += q + self.eos.len() }
                     else { for mk in ["<|im_end|>", "<|eot_id|>", "<end_of_turn>", "</s>", "<|end|>"] { if full[e..].starts_with(mk) { e += mk.len(); break } } }
-                    cuts.push((s, e));
+                    cuts.push((s, e, learn));
                 }
             }
         }
         let (mut ids, mut mask) = (vec![], vec![]); let mut at = 0;
-        for (s, mut e) in cuts {
-            if s < at { continue }
+        for (s, mut e, learn) in cuts {
+            if s < at || !learn { continue }
             // the newline a template puts after the end-of-turn marker is layout, not something to learn
             while e > s && full[..e].ends_with(|c: char| c.is_whitespace()) && e > s + 1 { e -= full[..e].chars().last().unwrap().len_utf8() }
             let a = tok.encode(&full[at..s], false); mask.extend(std::iter::repeat(false).take(a.len())); ids.extend(a);
@@ -150,7 +153,7 @@ impl ChatTemplate {
 
 impl Data {
     /// JSONL with {"messages": [...]} (and optional "tools") per line, rendered with the model's chat
-    /// template. Loss on assistant turns only. The last `val_frac` of conversations is held out.
+    /// template. Loss on assistant turns only. The last `val_frac` of conversations is held out (none at 0).
     pub fn from_chat_jsonl(tok: &Tokenizer, tpl: &ChatTemplate, text: &str, val_frac: f32) -> Res<Data> {
         let mut rows = vec![];
         for (i, l) in text.lines().enumerate() {
@@ -163,11 +166,30 @@ impl Data {
         let join = |rs: &[(Vec<u32>, Vec<bool>)]| { let (mut a, mut b, mut st) = (vec![], vec![], vec![]); for (x, y) in rs { st.push(a.len()); a.extend(x); b.extend(y) } (a, b, st) };
         let (tr, va) = rows.split_at(rows.len() - nv);
         let ((train, train_mask, starts), (val, val_mask, val_starts)) = (join(tr), join(va));
-        Ok(Data { train, train_mask, val, val_mask, starts, val_starts }.ensure_val(val_frac))
+        let d = Data { train, train_mask, val, val_mask, starts, val_starts }; Ok(if val_frac > 0.0 { d.ensure_val(val_frac) } else { d })
     }
 }
+
+/// Short everyday conversations for a `Rehearsal`: greetings, facts, sums, code, advice, other languages.
+pub const EVERYDAY: &str = include_str!("everyday.jsonl");
 
 /// True if a JSONL dataset is in the conversation format.
 pub fn is_chat_jsonl(text: &str) -> bool {
     text.lines().find(|l| !l.trim().is_empty()).and_then(|l| serde_json::from_str::<J>(l).ok()).map_or(false, |v| v["messages"].is_array())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// "weight": 0 keeps an answer as context: it is read, and never learned.
+    #[test]
+    fn answers_kept_as_context_are_not_learned() {
+        let tok = crate::io::load_tokenizer(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../learn/base-3m")).unwrap();
+        let t = ChatTemplate::new("{% for m in messages %}<|{{ m.role }}|>{{ m.content }}</s>{% endfor %}{% if add_generation_prompt %}<|assistant|>{% endif %}", "", "</s>").unwrap();
+        let msgs = json!([{"role": "user", "content": "one"}, {"role": "assistant", "content": "wrong", "weight": 0}, {"role": "user", "content": "two"}, {"role": "assistant", "content": "right", "weight": 1}, {"role": "user", "content": "three"}, {"role": "assistant", "content": "also right"}]);
+        let (ids, mask) = t.encode_conversation(&tok, &msgs, None).unwrap();
+        let learned: Vec<u32> = ids.iter().zip(&mask).filter(|(_, m)| **m).map(|(i, _)| *i).collect();
+        assert_eq!(tok.decode(&learned, false), "right</s>also right</s>");
+        assert_eq!(tok.decode(&ids, false), t.render(&msgs, None, false).unwrap());
+    }
 }

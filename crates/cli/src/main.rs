@@ -1,4 +1,4 @@
-use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate::{generate, Sampler}, gguf, model::*, safetensors::{self as st, Dt, StFile}, tokenizer::Tokenizer, train::*, util::Rng, xarchive};
+use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate::{generate, generate_in, Sampler, Session}, gguf, model::*, safetensors::{self as st, Dt, StFile}, tokenizer::Tokenizer, train::*, util::Rng, xarchive};
 mod serve;
 mod pay;
 use pythia_gpu::{GpuModel, WFmt};
@@ -143,6 +143,7 @@ fn main() {
             let tpl = template(dir); let stop = tpl.stop_tokens(&tok, &m.cfg.eos);
             let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
             let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
+            let (mut se, mut gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); // each turn only reads what is new
             let mut msgs: Vec<serde_json::Value> = vec![];
             if let Some(sy) = a.s("system") { msgs.push(serde_json::json!({"role": "system", "content": sy})) }
             eprintln!("chatting with {} · empty line to quit", dir.display());
@@ -156,7 +157,7 @@ fn main() {
                 let mut show = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true);
                     if !txt.ends_with('\u{FFFD}') { print!("{}", &txt[shown.min(txt.len())..]); shown = txt.len(); std::io::stdout().flush().ok(); } true };
                 let max = a.u("max", 400).min(m.cfg.max_pos - ids.len() - 1);
-                let out = match gm.as_mut() { Some(g) => g.generate(&ids, max, &s, msgs.len() as u64, &stop, &mut show), None => generate(&mut m, &ids, max, &s, msgs.len() as u64, &stop, &mut show) };
+                let out = match (gm.as_mut(), gs.as_mut()) { (Some(g), Some(q)) => g.generate_in(q, &ids, max, &s, msgs.len() as u64, &stop, &mut show).0, _ => generate_in(&mut m, &mut se, &ids, max, &s, msgs.len() as u64, &stop, &mut show).0 };
                 println!(); msgs.push(serde_json::json!({"role": "assistant", "content": tok.decode(&out, true)}));
             }
         }
@@ -177,7 +178,8 @@ fn main() {
             println!("{} is ready\n  chat in a browser   http://localhost:{port}\n  for other apps      http://localhost:{port}/v1", sv.name);
             if let Some(p) = &price { println!("  price               {p} per answer, paid to {}", a.s("pay-to").unwrap()) }
             if (a.has("host") || a.has("public")) && sv.key.is_none() && price.is_none() { eprintln!("anyone who can reach this server can use this model; add --api-key SECRET to protect it") }
-            sv.run(l, &mut |ids, max, s, seed, stop, f| match gm.as_mut() { Some(g) => g.generate(ids, max, s, seed, stop, |t| f(t)), None => generate(&mut m, ids, max, s, seed, stop, |t| f(t)) });
+            let (mut se, mut gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); // a conversation that goes on is not read again from the start
+            sv.run(l, &mut |ids, max, s, seed, stop, f| match (gm.as_mut(), gs.as_mut()) { (Some(g), Some(q)) => g.generate_in(q, ids, max, s, seed, stop, |t| f(t)).0, _ => generate_in(&mut m, &mut se, ids, max, s, seed, stop, |t| f(t)).0 });
         }
         "tools" => println!("{}", serde_json::to_string_pretty(&pythia_agent::tools::specs()).unwrap()),
         "tool" => {
