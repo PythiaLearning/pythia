@@ -1,9 +1,9 @@
 //! Browser build of the Pythia engine: a tiny C ABI around pythia-core, driven from a Web Worker.
-use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::Sampler, gguf, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
+use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::{penalized, Sampler}, gguf, lesson::{self, Lessons}, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
 
 struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool }
 struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)>,
-    tpl: Option<ChatTemplate>, stops: Vec<u32> }
+    tpl: Option<ChatTemplate>, stops: Vec<u32>, lessons: Option<Lessons>, was: Vec<Vec<(u32, f32)>>, taught: String }
 static mut S: Option<St> = None;
 static mut ERR: Vec<u8> = Vec::new();
 #[allow(static_mut_refs)]
@@ -32,7 +32,7 @@ fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
         let m = { let f = StFile::parse(w)?; Model::load(cfg, &[f])? };
         let eos = m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>"));
         let stops = m.cfg.eos.clone();
-        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![], tpl: None, stops })
+        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![], tpl: None, stops, lessons: None, was: vec![], taught: String::new() })
     })();
     match r { Ok(s) => { unsafe { S = Some(s); } 0 } Err(e) => fail(e) }
 }
@@ -92,7 +92,7 @@ fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
 /// Attach a fresh LoRA adapter (or train everything with r = 0).
 #[no_mangle] pub extern "C" fn init_training(r: i32, alpha: f32, seed: u32) {
     let s = st(); s.m.lora_on = true;
-    if r > 0 { remove_lora(&mut s.m); s.m.add_lora(r as usize, alpha, &TARGETS, seed as u64) } else { s.m.set_full_training() }
+    s.taught.clear(); if r > 0 { remove_lora(&mut s.m); s.m.add_lora(r as usize, alpha, &TARGETS, seed as u64) } else { s.m.set_full_training() }
     s.g = Some(Grads::new(&s.m)); s.opt = Some(AdamW::new(&s.m, 0.0)); s.rng = Rng::new(seed as u64 + 7);
 }
 fn remove_lora(m: &mut Model) {
@@ -113,6 +113,37 @@ fn remove_lora(m: &mut Model) {
     let (mut x, mut y) = (vec![], vec![]); sample(&d.train, &d.train_mask, b as usize, t as usize, &mut s.rng, &mut x, &mut y);
     g.zero(); let (l, c) = s.m.forward_backward(&x, &y, b as usize, t as usize, &mut s.ws, Some(g)); opt.step(&mut s.m, g, lr);
     (l / c.max(1) as f64) as f32
+}
+/// Corrected answers: one {"chat": id, "messages": [...]} per line, "weight": 0 on the answers that are only
+/// context. What was taught before stays on the list, and the adapter goes on from where it is.
+/// Returns the number of answers to learn, or -1.
+#[no_mangle] pub extern "C" fn teach(p: *const u8, n: usize, seq: i32, r: i32) -> i32 {
+    let s = st(); let Some(t) = &s.tpl else { return fail("this model has no chat template".into()) };
+    let rows = lesson::rows(&s.taught, std::iter::once(text(p, n).as_str()));
+    match Lessons::new(&s.tok, t, &rows, seq as usize, true) {
+        Ok(l) => {
+            s.taught = rows.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"); let k = l.n as i32; s.lessons = Some(l); s.was = vec![];
+            if s.m.lora_r == 0 { s.m.add_lora(r as usize, 2.0 * r as f32, &TARGETS, 0) } s.m.lora_on = true;
+            s.g = Some(Grads::new(&s.m)); s.opt = Some(AdamW::new(&s.m, 0.0)); k
+        }
+        Err(e) => fail(e),
+    }
+}
+/// Before the first step the model goes over everyday conversations, a few per call. Returns how many are left.
+#[no_mangle] pub extern "C" fn teach_read() -> i32 {
+    let s = st(); let l = s.lessons.as_mut().unwrap(); let t = l.everyday.t; let at = s.was.len(); let ids = l.everyday.ids(); let end = (at + 2 * t).min(ids.len());
+    if at < end { let v = s.m.likely(&ids[at..end], (end - at) / t, t, Rehearsal::CHOICES, &mut s.ws); s.was.extend(v); }
+    let left = (ids.len() - s.was.len()) / t; if left == 0 && !s.was.is_empty() { l.everyday.remember(std::mem::take(&mut s.was)) } left as i32
+}
+/// Loss on the answer it knows least.
+#[no_mangle] pub extern "C" fn teach_worst() -> f32 { let s = st(); let (l, m, ws) = (s.lessons.as_mut().unwrap(), &s.m, &mut s.ws); l.measure(|x, y, w| m.forward_backward(x, y, 1, w, ws, None)) }
+/// 1 once every answer is known.
+#[no_mangle] pub extern "C" fn teach_known() -> i32 { st().lessons.as_ref().unwrap().known() as i32 }
+#[no_mangle] pub extern "C" fn teach_steps() -> i32 { st().lessons.as_ref().unwrap().steps() as i32 }
+#[no_mangle] pub extern "C" fn teach_step(i: i32, lr: f32) -> f32 {
+    let s = st(); let (l, g, opt) = (s.lessons.as_mut().unwrap(), s.g.as_mut().unwrap(), s.opt.as_mut().unwrap());
+    let (x, y) = l.batch(); let lr = l.lr(i as usize, lr); g.zero(); let (a, c) = s.m.forward_backward(&x, &y, l.keep + 1, l.w, &mut s.ws, Some(g)); opt.step(&mut s.m, g, lr);
+    (a / c.max(1) as f64) as f32
 }
 /// How far each of n equal blocks of the weight matrices moved (RMS of the LoRA update).
 #[no_mangle] pub extern "C" fn moved(n: i32) -> *const f32 {
@@ -148,7 +179,7 @@ fn remove_lora(m: &mut Model) {
 #[no_mangle] pub extern "C" fn gen_next(slot: i32, temp: f32, top_p: f32, cont: i32) -> i32 {
     let s = st(); let g = s.gen[slot as usize & 1].as_mut().unwrap();
     let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: 1.15 };
-    let recent: Vec<u32> = g.ids.iter().rev().take(48).cloned().collect();
+    let recent = penalized(&g.ids, &s.stops);
     let t = sm.pick(&mut g.logits, &recent, &mut g.rng);
     let end = Some(t) == s.eos || s.stops.contains(&t);
     if end && (cont == 0 || s.tpl.is_some()) { s.out.clear(); return -1; }

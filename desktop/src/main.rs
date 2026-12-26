@@ -539,15 +539,6 @@ mod tests {
         let (d, held) = build_data(&tok, Some(&tpl), None, &[src("notes.txt", "One line about the market.\n\n".repeat(30)), src("Chat: a", row(1))]).unwrap();
         assert!(held && !d.val.is_empty()); assert!(tok.decode(&d.train, false).contains("answer 1"));
     }
-    #[test]
-    fn a_chat_teaches_once_and_each_answer_is_one_lesson() {
-        let row = |id: &str, a: &str| json!({"chat": id, "messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": a}, {"role": "user", "content": "r"}, {"role": "assistant", "content": "skip", "weight": 0}, {"role": "user", "content": "s"}, {"role": "assistant", "content": "two", "weight": 1}]}).to_string();
-        let now = [src("Chat: x", row("1", "new")), src("Chat: x", row("2", "other")), src("notes.txt", "text".into())];
-        let rows = talk::lesson_rows(&[row("1", "old"), row("3", "kept")].join("\n"), &now);
-        assert_eq!(rows.iter().map(|r| r["messages"][1]["content"].as_str().unwrap()).collect::<Vec<_>>(), ["kept", "new", "other"]);
-        let items: Vec<serde_json::Value> = talk::one_by_one(&rows).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-        assert_eq!(items.iter().map(|i| i["messages"].as_array().unwrap().len()).collect::<Vec<_>>(), [2, 6, 2, 6, 2, 6]);
-    }
 }
 
 fn main() {

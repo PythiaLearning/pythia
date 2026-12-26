@@ -18,6 +18,8 @@ pub mod io;
 pub mod xarchive;
 #[cfg(feature = "chat")]
 pub mod chat;
+#[cfg(feature = "chat")]
+pub mod lesson;
 
 pub use config::Cfg;
 pub use model::{Grads, Model, Ws};

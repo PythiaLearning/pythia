@@ -3,7 +3,7 @@
 //! Nothing in this file touches the network.
 
 use super::*;
-use pythia_core::{generate::{generate_in, Session}, train::Rehearsal};
+use pythia_core::{generate::{generate_in, Session}, lesson::{self, Lessons, KEEP}, train::Rehearsal};
 use pythia_gpu::GSession;
 use serde_json::Value;
 
@@ -120,32 +120,12 @@ pub async fn add_lessons(app: AppHandle, id: String, name: String, messages: Vec
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let mut e = st.lock();
         if e.cur.as_ref().map_or(false, |l| l.tpl.is_none()) { return Err("This model only continues text: it has no chat format to learn from. Open an Instruct model.".into()) }
-        if !messages.iter().any(learned) { return Err("Correct an answer, or keep a good one, first.".into()) }
+        if !lesson::teaches(&messages) { return Err("Correct an answer, or keep a good one, first.".into()) }
         e.data.retain(|s| !s.name.starts_with(LESSON) || serde_json::from_str::<Value>(&s.text).map_or(true, |v| v["chat"] != id.as_str()));
         e.data.push(Source { name: format!("{LESSON}{name}"), text: json!({"chat": id, "messages": messages}).to_string(), jsonl: true });
         Ok(data_info(&e))
     }).await
 }
-fn learned(m: &Value) -> bool { m["role"] == "assistant" && m["weight"].as_f64() != Some(0.0) }
-
-/// The conversations to learn from: those this version already learned, then the ones given now.
-/// A chat that taught something before counts once, as it is today.
-pub fn lesson_rows(before: &str, now: &[Source]) -> Vec<Value> {
-    let mut rows: Vec<Value> = vec![];
-    for t in std::iter::once(before).chain(now.iter().filter(|s| s.jsonl && chat::is_chat_jsonl(&s.text)).map(|s| s.text.as_str())) {
-        for v in t.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) { rows.retain(|r| *r != v && (v["chat"].is_null() || r["chat"] != v["chat"])); rows.push(v) }
-    }
-    rows
-}
-/// One text per answer to learn, ending with it.
-pub fn one_by_one(rows: &[Value]) -> String {
-    rows.iter().flat_map(|r| { let m = r["messages"].as_array().cloned().unwrap_or_default(); (0..m.len()).filter(|&i| learned(&m[i])).map(|i| json!({"messages": m[..=i]}).to_string()).collect::<Vec<_>>() }).collect::<Vec<_>>().join("\n")
-}
-
-/// Loss at which an answer counts as learned, and how many everyday conversations go with each one.
-const LEARNED: f32 = 0.05;
-const KEEP: usize = 3;
-
 /// Learn a handful of answers, and nothing else: every step pairs one of them with everyday conversations
 /// on which the model must go on answering as it did. It ends as soon as every answer is known.
 pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<Value> {
@@ -153,58 +133,39 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
     let tpl = l.tpl.as_ref().ok_or("This model has no chat template. Pick an Instruct model.")?;
     let resume = opts.resume && l.trained && l.m.lora_r > 0;
     let before = l.run.as_ref().filter(|_| resume).and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default();
-    let rows = lesson_rows(&before, &e.data); let d = Data::from_chat_jsonl(&l.tok, tpl, &one_by_one(&rows), 0.0)?;
-    if d.starts.is_empty() { return Err("Correct an answer, or keep a good one, first.".into()) }
-    let longest = |d: &Data| d.starts.iter().zip(d.starts.iter().skip(1).chain([&d.train.len()])).map(|(a, b)| b - a).max().unwrap_or(0);
-    let (n, t) = (d.starts.len(), longest(&d).clamp(16, opts.seq.clamp(64, l.m.cfg.max_pos)));
-    let day = Data::from_chat_jsonl(&l.tok, tpl, chat::EVERYDAY, 0.0)?; let mut re = Rehearsal::new(&day, longest(&day).clamp(16, 96));
+    let rows = lesson::rows(&before, e.data.iter().filter(|s| s.jsonl).map(|s| s.text.as_str())); let mut ls = Lessons::new(&l.tok, tpl, &rows, opts.seq.clamp(64, l.m.cfg.max_pos), false)?;
     let title = next_title(if resume { l.title.as_deref() } else { None }, &l.name, &e.data);
 
     if !resume { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
     l.off_gpu(); l.trained = false; l.run = None; l.title = None;
     let dev = resolve(&e.compute, l.m.n_params()); if dev == Dev::Cpu { l.m.materialize()? }
     let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
-    let steps = 60 + 20 * n.min(20); let mut ws = Ws::new();
-    app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": steps, "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": d.train.len(), "held": false})).ok();
-    let mut was = vec![];
-    for r in (0..re.rows).step_by(4) {
+    let steps = ls.steps(); let mut ws = Ws::new();
+    app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": steps, "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": ls.tokens, "held": false})).ok();
+    let mut was = vec![]; let (day, dt) = (ls.everyday.ids().to_vec(), ls.everyday.t);
+    for ids in day.chunks(4 * dt) {
         if st.stop.load(Ordering::SeqCst) { break }
-        let b = 4.min(re.rows - r); let ids = &re.ids()[r * re.t..(r + b) * re.t];
-        was.extend(match gm.as_mut() { Some(g) => g.likely(ids, b, re.t, Rehearsal::CHOICES), None => l.m.likely(ids, b, re.t, Rehearsal::CHOICES, &mut ws) });
+        let b = ids.len() / dt; was.extend(match gm.as_mut() { Some(g) => g.likely(ids, b, dt, Rehearsal::CHOICES), None => l.m.likely(ids, b, dt, Rehearsal::CHOICES, &mut ws) });
     }
-    let read = was.len() == re.ids().len(); if read { re.remember(was) }
-
-    // the end of each text, with its answer, padded to the width of the everyday ones
-    let w = t.max(re.t); let (mut lx, mut ly) = (vec![], vec![]);
-    for (k, &s) in d.starts.iter().enumerate() {
-        let end = d.starts.get(k + 1).cloned().unwrap_or(d.train.len()); let from = if end > s + w { end - w } else { s };
-        for p in from..from + w { lx.push(if p < end { d.train[p] } else { 0 }); ly.push(if p + 1 < end && d.train_mask[p + 1] { d.train[p + 1] as i32 } else { -1 }) }
-    }
-    let measure = |m: &Model, gm: &mut Option<GpuModel>, ws: &mut Ws| -> Vec<f32> { (0..n).map(|k| {
-        let (x, y) = (&lx[k * w..(k + 1) * w], &ly[k * w..(k + 1) * w]);
-        let (s, c) = match gm.as_mut() { Some(g) => g.forward_backward(x, y, 1, w, false), None => m.forward_backward(x, y, 1, w, ws, None) }; (s / c.max(1) as f64) as f32
-    }).collect() };
-    let worst = |v: &[f32]| v.iter().cloned().fold(0.0, f32::max);
-    let mut now = measure(&l.m, &mut gm, &mut ws); let v0 = worst(&now); let mut step = 0; let mut stopped = !read;
+    let read = was.len() == day.len(); if read { ls.everyday.remember(was) }
+    let measure = |ls: &mut Lessons, m: &Model, gm: &mut Option<GpuModel>, ws: &mut Ws| ls.measure(|x, y, w| match gm.as_mut() { Some(g) => g.forward_backward(x, y, 1, w, false), None => m.forward_backward(x, y, 1, w, ws, None) });
+    let v0 = measure(&mut ls, &l.m, &mut gm, &mut ws); let mut step = 0; let mut stopped = !read;
     app.emit("train", json!({"phase": "eval", "step": 0, "val": v0})).ok();
-    let mut g = Grads::new(&l.m); let mut opt = AdamW::new(&l.m, 0.0); let mut rng = Rng::new(1); let mut ema = f32::NAN;
-    while step < steps && !stopped && worst(&now) >= LEARNED {
+    let mut g = Grads::new(&l.m); let mut opt = AdamW::new(&l.m, 0.0); let mut ema = f32::NAN;
+    while step < steps && !stopped && !ls.known() {
         if st.stop.load(Ordering::SeqCst) { stopped = true; break }
-        // mostly the answers it does not know yet, and now and then one it does
-        let open: Vec<usize> = (0..n).filter(|&k| now[k] >= LEARNED).collect(); let k = if rng.uniform() < 0.8 { open[rng.below(open.len())] } else { rng.below(n) };
-        let (mut x, mut y) = (lx[k * w..(k + 1) * w].to_vec(), ly[k * w..(k + 1) * w].to_vec()); re.add(KEEP, w, &mut rng, &mut x, &mut y);
-        let lr = opts.lr * ((step + 1) as f32 / 10.0).min(1.0);
+        let (x, y) = ls.batch(); let (lr, w) = (ls.lr(step, opts.lr), ls.w);
         let loss = match gm.as_mut() {
             Some(gg) => gg.step(&x, &y, KEEP + 1, w, lr).0,
             None => { g.zero(); let (s, c) = l.m.forward_backward(&x, &y, KEEP + 1, w, &mut ws, Some(&mut g)); opt.step(&mut l.m, &g, lr); (s / c.max(1) as f64) as f32 }
         };
         step += 1; ema = if ema.is_nan() { loss } else { 0.9 * ema + 0.1 * loss }; let secs = t0.elapsed().as_secs_f64();
         app.emit("train", json!({"phase": "step", "step": step, "steps": steps, "loss": loss, "ema": ema, "lr": lr, "secs": secs, "tok_s": (step * (KEEP + 1) * w) as f64 / secs})).ok();
-        if step >= 6 && step % 2 == 0 || step == steps { now = measure(&l.m, &mut gm, &mut ws); app.emit("train", json!({"phase": "eval", "step": step, "val": worst(&now)})).ok(); }
+        if step >= 6 && step % 2 == 0 || step == steps { let v = measure(&mut ls, &l.m, &mut gm, &mut ws); app.emit("train", json!({"phase": "eval", "step": step, "val": v})).ok(); }
     }
     if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut l.m) }
     let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
-    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); let v1 = worst(&now); let secs = t0.elapsed().as_secs_f64();
+    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); let v1 = ls.worst(); let n = ls.n; let secs = t0.elapsed().as_secs_f64();
     io::save_adapter_dir(&l.m, &l.name, &out)?;
     fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok();
     write_json(&out.join("train_log.json"), &json!({"title": title, "base": l.dir, "device": dev_label(dev), "lessons": n, "base_val": v0, "best_val": v1, "steps": step, "secs": secs})).ok();

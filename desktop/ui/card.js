@@ -1,6 +1,6 @@
 // The share card: one prompt, the base model's answer and yours, drawn on a canvas. Nothing is sent anywhere.
 const PYTH = ['        ######','      ##########','     ############','    ##############','    ###oo####oo###','    ###oo####oo###','     ############','      ##########','       ########','        ######','         ####','       ## oo','      ## o  o','      ##','      ##','       ##','        ##','       #########','      ###########','  #  ##         ##','   ## ###########','     ###########'];
-function shareCard({ prompt, base, yours, model, secs, times, chat }) {
+function shareCard({ prompt, base, yours, model, secs, times, chat, after }) {
   const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d');
   const font = (w, s) => { x.font = `${w} ${s}px Geist, system-ui, sans-serif`; }, flat = s => s.replace(/\s+/g, ' ').trim();
   const lines = (s, w, max) => {
@@ -24,7 +24,7 @@ function shareCard({ prompt, base, yours, model, secs, times, chat }) {
     for (s of [56, 48, 41, 34]) { font(450, s); ls = lines(t, 626, 99); if (ls.length * s * 1.3 <= 366) break; }
     ls = lines(t, 626, Math.floor(366 / (s * 1.3))); ls.forEach((l, i) => x.fillText(l, bx + 40, 356 + s * .8 + i * s * 1.3));
   };
-  box(80, 'Before', base, false); box(814, 'After, trained on my text', yours, true);
+  box(80, 'Before', base, false); box(814, after || 'After, trained on my text', yours, true);
   x.fillStyle = '#f1f0ec'; font(600, 34); x.fillText('pythialearning.fun', 80, 826);
   x.fillStyle = '#a9abb0'; font(450, 28); x.textAlign = 'right';
   x.fillText([model, secs ? `trained on my own computer in ${secs < 90 ? Math.round(secs) + ' s' : Math.round(secs / 60) + ' min'}` : '', times > 1.05 ? `predicts my words ${times.toFixed(1)}× better` : ''].filter(Boolean).join('  ·  '), 1520, 826);
