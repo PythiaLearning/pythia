@@ -8,3 +8,9 @@ license.workspace = true
 [dependencies]
 pythia-core = { path = "../core", features = ["chat"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha3 = { version = "0.10", default-features = false }
+ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+
+[features]
+# read the chain over the network (the command line and the app); without it the crate only computes
+net = ["dep:ureq"]

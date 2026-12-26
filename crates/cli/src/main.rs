@@ -17,6 +17,7 @@ USAGE
   pythia serve <model> [--adapter DIR] [--port 8080] [--api-key SECRET] [--gpu]   a chat page and an OpenAI-style API on this computer
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
+  pythia check <token> [--rule wallet=3,top=25] [--json]   read a token on Robinhood Chain and check it against your rules
   pythia tools | pythia tool <name> <args.json>   list the agent's tools, or run one
   pythia remember <text> [--rule | --verdict] [--memory FILE]                      add to the agent's memory
   pythia export <model> [--adapter DIR] (--merged DIR | --gguf FILE [--weights f16|q8|q4]) [--f32]
@@ -201,6 +202,7 @@ fn main() {
             let kind = if a.has("rule") { pythia_agent::memory::Kind::Rule } else if a.has("verdict") { pythia_agent::memory::Kind::Verdict } else { pythia_agent::memory::Kind::Note };
             ok(mem.add(kind, a.p(1, "text to remember"))); eprintln!("remembered ({} entries)", mem.entries.len());
         }
+        "check" => check(&a),
         "agent" => agent(&a),
         "dbg-chat" => {
             // render a conversation with a template file, for comparing with Transformers
@@ -382,6 +384,14 @@ fn train(a: &Args) {
     if best == v0 { if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut m) } save(&m, &out) }
     fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&serde_json::json!({"base_val":v0,"best_val":best,"log":log})).unwrap()).ok();
     eprintln!("done · held-out loss {v0:.4} → {best:.4} (perplexity {:.1} → {:.1}) · saved to {}", v0.exp(), best.exp(), out.display());
+}
+
+/// A token, read on the chain and checked: `pythia check 0x…`.
+fn check(a: &Args) {
+    use pythia_agent::chain; let mut rules = brain::rules();
+    for r in a.s("rule").into_iter().flat_map(|r| r.split(',')) { let (k, v) = r.split_once('=').unwrap_or_else(|| die("--rule looks like wallet=3,top=25")); ok(rules.set(k.trim(), v.trim().parse().unwrap_or_else(|_| die("a rule needs a number")))) }
+    let r = ok(chain::check(&chain::Http::default(), a.p(1, "token"), &rules, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
+    if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { print!("\n{}\n{}\n", r.text(), r.verdict()) }
 }
 
 fn agent(a: &Args) {

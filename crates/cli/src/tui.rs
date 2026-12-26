@@ -3,6 +3,7 @@
 //! the box, the hints) are redrawn. The model runs on its own thread, see `brain`.
 use crate::brain::{self, Ask, Card, Choice, Compute, Kind, Tell};
 use crossterm::{cursor, event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, queue, terminal};
+use pythia_agent::{chain::{self, Report}, judge};
 use serde_json::{json, Value};
 use std::{io::{stdout, IsTerminal, Write}, path::PathBuf, sync::{atomic::{AtomicBool, Ordering}, mpsc::{channel, Receiver, Sender}, Arc}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -123,15 +124,17 @@ fn clip(l: &Line, w: usize) -> std::borrow::Cow<'_, str> {
 }
 
 // ---------- the app ----------
-const CMDS: [(&str, &str); 14] = [("/fix", "write the answer it should have given"), ("/teach", "train your corrections into the model"), ("/again", "ask the last question in an empty chat"), ("/good", "keep this answer as an example to learn from"), ("/new", "start an empty chat"), ("/chats", "go back to a chat you had here or in the app"), ("/base", "hear the model from before the training, or yours again"), ("/model", "change model"), ("/system", "tell it who it is: /system You are a pirate"), ("/temp", "how free it is, from 0 to 1.5: /temp 0.7"), ("/name", "name this version: /name Pyth"), ("/export", "one GGUF file for Ollama and LM Studio"), ("/help", "every command"), ("/quit", "leave; your chat is kept")];
-#[derive(PartialEq, Clone, Copy)] enum Mode { Pick, Wait, Idle, Say, Fix, Learn }
+const CMDS: [(&str, &str); 19] = [("/check", "check a token on Robinhood Chain: paste its contract"), ("/keep", "you would keep this token: /keep and why, if you like"), ("/pass", "you would pass on it: /pass insiders sold. It learns how you judge"), ("/rules", "what you accept in a token"), ("/rule", "change one: /rule wallet 3"), ("/fix", "write the answer it should have given"), ("/teach", "train your corrections into the model"), ("/again", "ask the last question in an empty chat"), ("/good", "keep this answer as an example to learn from"), ("/new", "start an empty chat"), ("/chats", "go back to a chat you had here or in the app"), ("/base", "hear the model from before the training, or yours again"), ("/model", "change model"), ("/system", "tell it who it is: /system You are a pirate"), ("/temp", "how free it is, from 0 to 1.5: /temp 0.7"), ("/name", "name this version: /name Pyth"), ("/export", "one GGUF file for Ollama and LM Studio"), ("/help", "every command"), ("/quit", "leave; your chat is kept")];
+#[derive(PartialEq, Clone, Copy)] enum Mode { Pick, Wait, Idle, Say, Fix, Learn, Check }
 /// An answer keeps every version it had, in the app's own form: what the model said, then what it should have said.
 struct Msg { user: bool, text: String, alts: Vec<Value>, at: usize, done: bool }
 impl Msg { fn lesson(&self) -> bool { self.alts.get(self.at).map_or(false, |a| a["lesson"].is_string()) } }
 struct App {
     sc: Screen, ask: Sender<Ask>, tell: Receiver<Tell>, stop: Arc<AtomicBool>, mode: Mode, card: Card, picks: Vec<Choice>, sel: usize, input: Vec<char>, cur: usize, hist: Vec<String>, back: usize, menu: usize,
-    msgs: Vec<Msg>, id: String, chat: Value, resume: Option<PathBuf>, max: usize, system: String, temp: f32, base: bool, text: String, printed: usize, tokens: usize, rate: f64, used: usize, wait: String, bar: f32, step: usize, read: bool, secs: f64, moved: Vec<f32>, t0: Instant, taught: bool, last_q: String, quit: bool, keep: Vec<Line>, warned: bool, opened: bool, queued: bool, old: bool,
+    msgs: Vec<Msg>, id: String, chat: Value, resume: Option<PathBuf>, max: usize, system: String, temp: f32, base: bool, text: String, printed: usize, tokens: usize, rate: f64, used: usize, wait: String, bar: f32, step: usize, read: bool, secs: f64, moved: Vec<f32>, t0: Instant, taught: bool, last_q: String, quit: bool, keep: Vec<Line>, warned: bool, opened: bool, queued: bool, old: bool, tells: Sender<Tell>, paste: String, report: Option<Report>, last: Option<serde_json::Value>, halt: Arc<AtomicBool>,
 }
+/// How a message is shown: a token's report is long, and was just printed.
+fn shown(t: &str) -> String { match t.strip_prefix("Token ").and_then(|x| x.split_once(" on Robinhood Chain")) { Some((n, _)) => format!("What do you make of {n}?"), None => t.into() } }
 fn stamp() -> u128 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0) }
 fn group(n: usize) -> String { let s = n.to_string(); let mut o = String::new(); for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { o.push(',') } o.push(c) } o }
 fn human(n: usize) -> String { if n >= 1_000_000_000 { format!("{:.2} billion", n as f64 / 1e9) } else { format!("{:.1} million", n as f64 / 1e6) } }
@@ -148,7 +151,7 @@ impl App {
             let on = |y: usize, x: usize| { let h = ((x * 7919 + y * 104729) % 97) as f32 / 97.0; k >= 1.0 || h * 0.55 + (21 - y.min(21)) as f32 / 21.0 * 0.45 < k };
             let a = pixels(&p, &PYTH, on, blink); if !side { return a }
             let n = pixels(&p, &NAME, |y, x| k >= 1.0 || (x as f32 / 38.0) * 0.8 + (y as f32) * 0.02 < k, false); let mut r: Vec<Line> = vec![Line::default(); 2]; r.extend(n); r.push(Line::default());
-            if k >= 0.9 { r.push(p.line(&[("Talk to a model on this computer.", None, true)])); r.push(p.line(&[("Correct it, and it learns. Nothing is sent.", Some(DIM), false)])); r.push(Line::default()); r.push(p.line(&[(&format!("version {ver} · open source · /help"), Some(FAINT), false)])) }
+            if k >= 0.9 { r.push(p.line(&[("Talk to a model on this computer.", None, true)])); r.push(p.line(&[("Correct it, and it learns, right here.", Some(DIM), false)])); r.push(Line::default()); r.push(p.line(&[(&format!("version {ver} · open source · /help"), Some(FAINT), false)])) }
             a.into_iter().enumerate().map(|(i, mut l)| { let pad = 21usize.saturating_sub(l.w) + 3; p.put(&mut l, &" ".repeat(pad), None, false); if let Some(x) = r.get(i) { l.s.push_str(&x.s); l.w += x.w } let mut o = Line::default(); p.put(&mut o, " ", None, false); o.s.push_str(&l.s); o.w += l.w; o }).collect()
         };
         if anim && p.d != Depth::None { for i in 0..=16 { self.sc.show(&[], &frame(i as f32 / 16.0, false), None); std::thread::sleep(Duration::from_millis(34)) } for b in [true, false] { std::thread::sleep(Duration::from_millis(if b { 260 } else { 90 })); self.sc.show(&[], &frame(1.0, b), None) } }
@@ -166,7 +169,7 @@ impl App {
     fn fixes(&self) -> usize { self.msgs.iter().filter(|m| m.lesson() && !m.done).count() }
     fn send(&mut self, q: String) {
         let w = self.width() - 4; let p = Pen { d: self.sc.p.d };
-        for (i, x) in wrap(&q, w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(HOT), false), (&x, None, true)]); self.say(l) } self.say(Line::default());
+        for (i, x) in wrap(&shown(&q), w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(HOT), false), (&x, None, true)]); self.say(l) } self.say(Line::default()); self.report = None;
         self.last_q = q.clone(); self.msgs.push(Msg { user: true, text: q, alts: vec![], at: 0, done: false }); self.taught = false; self.text.clear(); self.printed = 0; self.tokens = 0; self.mode = Mode::Say; self.t0 = Instant::now();
         let msgs = self.msgs.iter().map(|m| json!({"role": if m.user { "user" } else { "assistant" }, "content": m.text})).collect(); self.stop.store(false, Ordering::SeqCst);
         self.ask.send(Ask::Chat { msgs, system: self.system.clone(), max: self.max, temp: self.temp, base: self.base, seed: stamp() as u64 }).ok();
@@ -181,7 +184,7 @@ impl App {
     fn store(&mut self) {
         if self.msgs.is_empty() { return } let d = brain::home().join("chats"); std::fs::create_dir_all(&d).ok(); let t = stamp() as u64;
         let m: Vec<Value> = self.msgs.iter().map(|m| if m.user { json!({"role": "user", "content": m.text}) } else { json!({"role": "assistant", "alts": m.alts, "at": m.at}) }).collect();
-        if !self.chat.is_object() { let title: String = self.msgs[0].text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect(); self.chat = json!({"title": title, "created": t}) }
+        if !self.chat.is_object() { let title: String = shown(&self.msgs[0].text).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect(); self.chat = json!({"title": title, "created": t}) }
         let c = &mut self.chat; c["updated"] = json!(t); c["model"] = json!(self.card.name); c["dir"] = json!(self.card.dir); c["opt"] = json!({"system": self.system, "temp": (self.temp as f64 * 100.0).round() / 100.0, "max": self.max}); c["messages"] = json!(m);
         let f = d.join(format!("{}.json", self.id)); let tmp = f.with_extension("tmp"); if std::fs::write(&tmp, serde_json::to_string_pretty(c).unwrap()).is_ok() { std::fs::rename(&tmp, &f).ok(); }
     }
@@ -192,13 +195,47 @@ impl App {
         self.id = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(); self.system = c["opt"]["system"].as_str().unwrap_or("").into(); self.used = 0; self.base = false; self.taught = false; let l = self.rule(c["title"].as_str().unwrap_or("chat")); self.say(l); self.say(Line::default()); self.chat = c;
         let (p, w) = (Pen { d: self.sc.p.d }, self.width() - 4); let mut o = vec![];
         for m in &self.msgs {
-            if m.user { self.last_q = m.text.clone(); for (i, x) in wrap(&m.text, w).into_iter().enumerate() { o.push(p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(HOT), false), (&x, None, true)])) } }
+            if m.user { self.last_q = m.text.clone(); for (i, x) in wrap(&shown(&m.text), w).into_iter().enumerate() { o.push(p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(HOT), false), (&x, None, true)])) } }
             else { for x in layout(&p, &m.text, w) { let mut l = p.line(&[(if m.lesson() { "  ▌ " } else { "    " }, Some(HOT), false)]); l.s.push_str(&x.s); l.w += x.w; o.push(l) } } o.push(Line::default());
         }
         self.keep.extend(o)
     }
     fn fresh(&mut self) { self.store(); self.msgs.clear(); self.chat = Value::Null; self.id = format!("t{:x}", stamp()); self.used = 0; self.taught = false; let l = self.rule("empty chat"); self.say(l); self.say(Line::default()) }
     fn rule(&self, t: &str) -> Line { let w = self.width(); let p = &self.sc.p; let n = w.saturating_sub(t.width() + 6); p.line(&[("  ── ", Some(FAINT), false), (t, Some(DIM), false), (" ", None, false), (&"─".repeat(n), Some(FAINT), false)]) }
+
+    // ---------- a token ----------
+    fn check(&mut self, a: &str) {
+        let Some(a) = chain::find_address(a) else { return self.note("Paste the token's contract after it: /check 0x…", HOT) };
+        self.halt = Arc::new(AtomicBool::new(false)); self.wait = "the token".into(); self.t0 = Instant::now(); self.mode = Mode::Check; brain::check(a, self.tells.clone(), self.halt.clone());
+    }
+    /// The supply as a hundred squares, then every check, then how many rules are broken.
+    fn show_report(&mut self, r: &Report) {
+        let p = Pen { d: self.sc.p.d }; let w = self.width() - 6; let price = match (r.facts["market_cap_usd"].as_f64(), r.facts["liquidity_usd"].as_f64()) { (Some(m), Some(l)) => format!("  {} cap · {} liquidity", chain::usd(m), chain::usd(l)), (Some(m), None) => format!("  {} cap", chain::usd(m)), _ => String::new() };
+        self.say(p.line(&[("  ■ ■  ", Some(HOT), false), (&r.name, None, true), (&format!("  {}", r.symbol), Some(DIM), false), (&price, Some(DIM), false)])); self.say(p.line(&[(&format!("       {}", r.address), Some(FAINT), false)])); self.say(Line::default());
+        const KINDS: [(&str, &str, C); 7] = [("deployer", "the deployer", HOT), ("linked", "linked to the deployer", WARM), ("wallet", "wallets above 0.5%", (236, 236, 232)), ("contract", "other contracts", (170, 160, 210)), ("pool", "the pool", (92, 120, 160)), ("locked", "locked", GREEN), ("burn", "burned", (52, 54, 60))];
+        let map: Vec<(&str, f64)> = r.facts["map"].as_array().into_iter().flatten().map(|h| (h["kind"].as_str().unwrap_or(""), h["pct"].as_f64().unwrap_or(0.0))).collect(); let sum = |k: &str| map.iter().filter(|h| h.0 == k && (k != "wallet" || h.1 >= 0.5)).map(|h| h.1).sum::<f64>();
+        let mut parts: Vec<(&str, f64, C)> = KINDS.iter().map(|k| (k.1, sum(k.0), k.2)).filter(|x| x.1 >= 0.05).collect(); let rest = (100.0 - parts.iter().map(|x| x.1).sum::<f64>()).max(0.0); parts.push(("everyone else", rest, (112, 115, 124)));
+        let mut cells: Vec<C> = vec![]; let mut acc = 0.0; for x in &parts { acc += x.1; while (cells.len() as f64) < acc.round() && cells.len() < 100 { cells.push(x.2) } } while cells.len() < 100 { cells.push(parts.last().unwrap().2) }
+        if p.d != Depth::None {
+            let side = w >= 78; let rows = 4.max(if side { parts.len() } else { 0 }); let legend = |x: &(&str, f64, C)| p.line(&[("■ ", Some(x.2), false), (&format!("{:>5}  ", if x.1 >= 10.0 { format!("{:.0}%", x.1) } else { format!("{:.1}%", x.1) }), None, false), (x.0, Some(DIM), false)]);
+            for i in 0..rows { let mut l = p.line(&[("    ", None, false)]); for c in 0..25 { match cells.get(i * 25 + c) { Some(k) if i < 4 => p.put(&mut l, "■ ", Some(*k), false), _ => p.put(&mut l, "  ", None, false) } } if side { if let Some(x) = parts.get(i) { p.put(&mut l, "  ", None, false); let g = legend(x); l.s.push_str(&g.s); l.w += g.w } } self.say(l) }
+            if !side { self.say(Line::default()); for x in &parts { let g = legend(x); let mut l = p.line(&[("    ", None, false)]); l.s.push_str(&g.s); l.w += g.w; self.say(l) } }
+            self.say(p.line(&[("    One square is 1% of the supply", Some(FAINT), false)])); self.say(Line::default());
+        }
+        for c in &r.checks {
+            let (mark, col) = match c.state() { "ok" => ("■", GREEN), "flag" => ("■", HOT), "note" => ("·", DIM), _ => ("?", FAINT) }; let head = format!("{:<17}", c.title);
+            for (i, x) in wrap(&c.text, w.saturating_sub(19).max(20)).into_iter().enumerate() { let l = p.line(&[(&if i == 0 { format!("  {mark} ") } else { "    ".into() }, Some(col), false), (&if i == 0 { head.clone() } else { " ".repeat(17) }, None, i == 0), (&x, Some(if c.state() == "flag" { (236, 236, 232) } else { DIM }), false)]); self.say(l) }
+        }
+        self.say(Line::default()); let n = r.flags(); let desk = brain::desk(); self.last = Some(desk.file(r)); let mine = match desk.called(&r.address) { Some(c) => Some(format!("You {} it{}.", if c.keep { "kept" } else { "passed on" }, if c.why.is_empty() { String::new() } else { format!(": {}", c.why) })), None => desk.guess(&r.facts).map(|g| g.text()) };
+        for (i, x) in wrap(&r.verdict(), w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(if n == 0 { GREEN } else { HOT }), false), (&x, None, true)]); self.say(l) }
+        if let Some(t) = &mine { for (i, x) in wrap(t, w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(WARM), false), (&x, None, false)]); self.say(l) } }
+        let l = p.line(&[(if mine.is_some() { "    /keep or /pass to tell it what you think" } else { "    What would you do? /keep or /pass, and why. It learns how you judge." }, Some(FAINT), false)]); self.say(l); self.say(Line::default());
+    }
+    /// The user's own call on the token shown last.
+    fn judge(&mut self, keep: bool, why: &str) {
+        let Some(r) = self.last.clone() else { return self.note("Check a token first: paste its contract.", HOT) }; let mut d = brain::desk(); let name = r["name"].as_str().unwrap_or("it").to_string();
+        match d.call(&r, Some(keep), why) { Ok(()) => { let n = d.calls.len(); let on: Vec<&str> = judge::about(why); self.note(&format!("Noted: you {} {name}{}. {}", if keep { "keep" } else { "pass on" }, if on.is_empty() { String::new() } else { format!(", because of the {}", on.join(" and the ")) }, if n == 1 { "The next token is read with that in mind.".to_string() } else { format!("{n} calls learned.") }), GREEN) } Err(e) => self.note(&e, HOT) }
+    }
 
     fn command(&mut self, s: &str) {
         let (c, rest) = s.split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((s, ""));
@@ -207,6 +244,10 @@ impl App {
             "/teach" => self.teach(),
             "/again" => { if self.last_q.is_empty() { return self.note("Nothing was asked yet.", HOT) } let q = self.last_q.clone(); self.fresh(); self.send(q) }
             "/good" => match self.msgs.last_mut().filter(|m| !m.user) { Some(m) => { m.alts[m.at]["lesson"] = json!("good"); m.done = false; self.taught = false; self.store(); self.note("Kept as an example. Enter teaches it.", DIM) } None => self.note("Ask it something first.", HOT) },
+            "/check" => self.check(rest),
+            "/keep" | "/pass" => self.judge(c == "/keep", rest),
+            "/rules" => { let p = Pen { d: self.sc.p.d }; for (n, what, v) in brain::rules().list() { let l = p.line(&[(&format!("  {n:<10}"), Some(HOT), false), (&format!("{v:>5}  "), None, true), (what, Some(DIM), false)]); self.say(l) } let l = p.line(&[("  /rule wallet 3 changes one. They stay on this computer.", Some(FAINT), false)]); self.say(l); self.say(Line::default()) }
+            "/rule" => { let mut x = rest.split_whitespace(); let mut r = brain::rules(); let t = match (x.next(), x.next().and_then(|v| v.trim_end_matches('%').parse::<f64>().ok())) { (Some(n), Some(v)) => r.set(n, v).and_then(|_| brain::save_rules(&r)).map(|_| format!("{n} is now {v}. The next token is checked with it.")), _ => Err("Write a name and a number: /rule wallet 3. /rules lists them.".into()) }; match t { Ok(t) => self.note(&t, GREEN), Err(e) => self.note(&e, HOT) } }
             "/new" => self.fresh(),
             "/chats" => { let v = brain::chats(); if v.is_empty() { return self.note("No chat kept yet.", HOT) } self.store(); self.picks = v; self.sel = 0; self.mode = Mode::Pick }
             "/base" => { if !self.card.trained { return self.note("This is the model as it was downloaded. Teach it something and /base will compare.", HOT) } self.base = !self.base; let t = if self.base { "Now answering: the model from before your training." } else { "Now answering: your version." }; self.note(t, DIM) }
@@ -227,21 +268,24 @@ impl App {
     }
     fn enter(&mut self) {
         let menu = self.menu(); let mut s: String = self.input.iter().collect::<String>().trim().to_string();
-        if let Some(m) = menu.get(self.menu) { if s != *m && !s.contains(' ') { s = m.to_string(); if ["/system", "/temp", "/name"].contains(&s.as_str()) { self.input = format!("{s} ").chars().collect(); self.cur = self.input.len(); return } } }
+        if let Some(m) = menu.get(self.menu) { if s != *m && !s.contains(' ') { s = m.to_string(); if ["/system", "/temp", "/name", "/check", "/rule", "/keep", "/pass"].contains(&s.as_str()) { self.input = format!("{s} ").chars().collect(); self.cur = self.input.len(); return } } }
         self.input.clear(); self.cur = 0; self.menu = 0; self.warned = false;
-        if s.is_empty() { if self.mode == Mode::Idle { if self.taught { self.command("/again") } else if self.fixes() > 0 { self.teach() } } return }
+        if s.is_empty() { if self.mode == Mode::Idle { if let Some(r) = self.report.take() { if self.card.chat && self.card.params > 400_000_000 { return self.send(format!("{}\nWhat do you make of this token? Two sentences.", r.text())) } } if self.taught { self.command("/again") } else if self.fixes() > 0 { self.teach() } } return }
         self.hist.push(s.clone()); self.back = 0;
         if self.mode == Mode::Fix { return self.fixed(s) }
-        if s.starts_with('/') { self.command(&s) } else { self.send(s) }
+        if s.starts_with('/') { self.command(&s) } else if s.split_whitespace().count() == 1 && chain::find_address(&s).is_some() { self.check(&s) } else { self.send(s) }
     }
     fn menu(&self) -> Vec<&'static str> { let s: String = self.input.iter().collect(); if self.mode != Mode::Idle || !s.starts_with('/') || s.contains(' ') { return vec![] } CMDS.iter().map(|c| c.0).filter(|c| c.starts_with(s.as_str())).collect() }
 
     fn key(&mut self, k: event::KeyEvent) {
-        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL); let busy = matches!(self.mode, Mode::Say | Mode::Learn | Mode::Wait);
-        if ctrl && matches!(k.code, KeyCode::Char('c')) { if busy { self.stop.store(true, Ordering::SeqCst); if self.mode == Mode::Wait && self.warned { self.quit = true } self.warned = true } else if !self.input.is_empty() { self.input.clear(); self.cur = 0 } else if self.warned || self.mode == Mode::Pick { self.quit = true } else { self.warned = true } return }
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL); let busy = matches!(self.mode, Mode::Say | Mode::Learn | Mode::Wait | Mode::Check);
+        if ctrl && matches!(k.code, KeyCode::Char('c')) { if busy { self.stop.store(true, Ordering::SeqCst); if self.mode == Mode::Check { self.halt.store(true, Ordering::SeqCst); self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; return } if self.mode == Mode::Wait && self.warned { self.quit = true } self.warned = true } else if !self.input.is_empty() { self.input.clear(); self.cur = 0 } else if self.warned || self.mode == Mode::Pick { self.quit = true } else { self.warned = true } return }
         if ctrl && matches!(k.code, KeyCode::Char('d')) && self.input.is_empty() { self.quit = true; return }
-        if k.code == KeyCode::Esc { if busy { self.stop.store(true, Ordering::SeqCst) } else if self.mode == Mode::Fix { self.mode = Mode::Idle; self.input.clear(); self.cur = 0 } else if self.mode == Mode::Pick && self.opened { self.mode = Mode::Idle } return }
+        if k.code == KeyCode::Esc { if self.mode == Mode::Check { self.halt.store(true, Ordering::SeqCst); self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; return } if busy { self.stop.store(true, Ordering::SeqCst) } else if self.mode == Mode::Fix { self.mode = Mode::Idle; self.input.clear(); self.cur = 0 } else if self.mode == Mode::Pick && self.opened { self.mode = Mode::Idle } return }
         if self.mode == Mode::Pick {
+            // a contract pasted here is a token to check; some terminals paste it key by key
+            if let KeyCode::Char(c) = k.code { if !self.paste.is_empty() || c == '0' || c == '/' { self.paste.push(c); if let Some(a) = chain::find_address(&self.paste).filter(|_| !self.paste.starts_with('/')) { self.paste.clear(); self.check(&a) } else if self.paste.len() > 80 { self.paste.clear() } return } }
+            if k.code == KeyCode::Backspace { self.paste.pop(); return } if k.code == KeyCode::Enter && !self.paste.is_empty() { let t = std::mem::take(&mut self.paste); if ["/keep", "/pass", "/rules", "/rule", "/check"].contains(&t.split(' ').next().unwrap_or("")) { return self.command(t.trim()) } if t.starts_with('/') { return self.note("Open a model first. Here you can /check, /keep, /pass, /rules and /rule.", HOT) } return self.note("That is not a contract: it takes 0x and 40 characters.", HOT) }
             let n = self.picks.len(); match k.code { KeyCode::Up | KeyCode::Char('k') if n > 0 => self.sel = (self.sel + n - 1) % n, KeyCode::Down | KeyCode::Char('j') if n > 0 => self.sel = (self.sel + 1) % n, KeyCode::Enter if n > 0 => { let c = self.picks[self.sel].clone(); if let Some(f) = c.chat.clone() { if self.opened && self.card.dir == c.dir { self.mode = Mode::Idle; self.msgs.clear(); return self.load(f) } self.resume = Some(f) } self.msgs.clear(); self.chat = Value::Null; self.open(c) }
                 KeyCode::Char('c') => { let v = brain::chats(); if !v.is_empty() { self.picks = v; self.sel = 0 } } KeyCode::Char('q') => self.quit = true, _ => {} } return
         }
@@ -266,6 +310,9 @@ impl App {
             Tell::Opening => { self.bar = 0.0; self.wait = "Opening the model".into() }
             Tell::Ready(c) => { self.card = c; self.base = false; self.opened = true; self.mode = Mode::Idle; self.about(); if let Some(f) = self.resume.take() { self.load(f) } }
             Tell::Fail(e) => { self.queued = false; let w = self.mode; self.resume = None; self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; if w == Mode::Say { self.msgs.pop(); } if !self.opened { self.picks = brain::choices() } self.note(&e, HOT) }
+            Tell::Reading(s) => if self.mode == Mode::Check { self.wait = s },
+            Tell::Checked(r) => { self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; self.show_report(&r); self.report = Some(*r) }
+            Tell::CheckFailed(e) => { self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; self.note(&e, HOT) }
             Tell::Token { text, tokens, rate } => { self.text = text; self.tokens = tokens; self.rate = rate; self.flow(false) }
             Tell::Said { text, rate, used, dropped, cut, stopped } => {
                 self.text = text; self.rate = rate; self.flow(true); self.used = used; let by = if self.base { self.card.base.clone() } else { self.card.name.clone() };
@@ -303,7 +350,7 @@ impl App {
     fn type_box(&self, v: &mut Vec<Line>) -> (usize, usize) {
         let (p, w, top) = (&self.sc.p, self.width(), v.len()); let fix = self.mode == Mode::Fix; let edge = if fix { HOT } else { (92, 95, 103) }; let inner = w - 6; let title = if fix { " the right answer " } else { "" };
         v.push(p.line(&[("  ╭", Some(edge), false), (title, Some(HOT), false), (&"─".repeat(w - 4 - title.width()), Some(edge), false), ("╮", Some(edge), false)]));
-        let text: String = self.input.iter().collect(); let hint = if self.mode == Mode::Say { "" } else if fix { "What should it have said?" } else if self.taught { "Enter to ask it again, in an empty chat" } else if self.fixes() > 0 { "Enter to teach it, or keep talking" } else if self.msgs.is_empty() { "Ask it something" } else { "Keep talking, or /fix the answer" };
+        let text: String = self.input.iter().collect(); let hint = if self.mode == Mode::Say { "" } else if fix { "What should it have said?" } else if self.report.is_some() && self.card.chat && self.card.params > 400_000_000 { "Enter to hear what your model makes of it" } else if self.taught { "Enter to ask it again, in an empty chat" } else if self.fixes() > 0 { "Enter to teach it, or keep talking" } else if self.msgs.is_empty() { "Ask it something" } else { "Keep talking, or /fix the answer" };
         let (lines, (cy, cx)) = if text.is_empty() { (vec![String::new()], (0, 0)) } else { caret(&self.input, self.cur, inner - 2) }; let from = lines.len().saturating_sub(8).min(cy);
         for (i, x) in lines.iter().enumerate().skip(from).take(8) {
             let mut l = p.line(&[("  │", Some(edge), false), (if i == 0 { " ■ " } else { "   " }, Some(HOT), false)]); if text.is_empty() { p.put(&mut l, &hint.chars().take(inner - 2).collect::<String>(), Some(FAINT), false) } else { p.put(&mut l, x, if text.starts_with('/') && !fix { Some(HOT) } else { None }, false) }
@@ -322,9 +369,10 @@ impl App {
                     rows.push((p.line(&[(if on { "  ► " } else { "    " }, Some(HOT), false), (&nm, if on { Some(HOT) } else { None }, on), (&" ".repeat(pad), None, false), (&c.note, Some(if on { DIM } else { FAINT }), false)]), Some(i)));
                 }
                 let sel = rows.iter().position(|r| r.1 == Some(self.sel)).unwrap_or(0); let from = if rows.len() <= room { 0 } else { sel.saturating_sub(room / 2).min(rows.len() - room) }; v.extend(rows.into_iter().skip(from).take(room).map(|r| r.0));
-                v.push(Line::default()); v.push(p.line(&[("  ↑ ↓ to move · enter to open", Some(FAINT), false), (if self.opened { " · esc to go back" } else if self.old && self.picks.first().map_or(false, |c| c.chat.is_none()) { " · c for your chats · q to leave" } else { " · q to leave" }, Some(FAINT), false)]));
+                v.push(Line::default()); v.push(p.line(&[(&if self.paste.is_empty() { if self.width() < 84 { "  ↑ ↓ · enter to open · or paste a token".to_string() } else { "  ↑ ↓ to move · enter to open · paste a token's contract to check it".to_string() } } else { format!("  {}", self.paste) }, Some(if self.paste.is_empty() { FAINT } else { HOT }), false), (if self.opened { " · esc to go back" } else if self.old && self.picks.first().map_or(false, |c| c.chat.is_none()) { " · c for your chats · q to leave" } else { " · q to leave" }, Some(FAINT), false)]));
             }
             Mode::Wait => { v.push(p.line(&[("  ", None, false), (self.eyes(), Some(HOT), false), ("  ", None, false), (&self.wait, None, false), (&if self.bar == 0.0 && secs > 2 { format!("  {secs} s") } else { String::new() }, Some(FAINT), false)])); if self.bar > 0.0 { v.push(self.meter(self.bar, w.saturating_sub(8).min(56), HOT)) } v.push(p.line(&[("    esc to stop", Some(FAINT), false)])) }
+            Mode::Check => { v.push(p.line(&[("  ", None, false), (self.eyes(), Some(HOT), false), ("  Reading ", None, false), (&self.wait, None, false), (&if secs > 1 { format!("  {secs} s") } else { String::new() }, Some(FAINT), false)])); v.push(p.line(&[("    from Robinhood Chain · esc to stop", Some(FAINT), false)])) }
             Mode::Say => {
                 let l = layout(&p, &self.text, w - 4); if self.tokens == 0 { v.push(p.line(&[("    ", None, false), (self.eyes(), Some(HOT), false)])) } else if let Some(x) = l.get(self.printed) { let mut o = Line::default(); p.put(&mut o, "    ", None, false); o.s.push_str(&x.s); o.w += x.w; p.put(&mut o, "▌", Some(HOT), false); v.push(o) }
                 v.push(Line::default()); at = Some(self.type_box(&mut v)); let t = if self.queued { "sent when this answer is done".into() } else if self.tokens > 1 { format!("{} tokens · {:.0} a second · esc to stop", self.tokens, self.rate) } else { "reading · esc to stop".into() }; v.push(p.line(&[("    ", None, false), (&t, Some(FAINT), false)]))
@@ -366,14 +414,14 @@ struct Raw; impl Raw { fn on() -> Raw { terminal::enable_raw_mode().ok(); execut
 pub struct Start<'a> { pub model: Option<&'a str>, pub adapter: Option<&'a str>, pub system: Option<&'a str>, pub temp: f32, pub max: usize, pub anim: bool }
 pub fn run(st: Start, comp: Compute) {
     let old = std::panic::take_hook(); let ui = std::thread::current().id(); std::panic::set_hook(Box::new(move |i| if std::thread::current().id() == ui { terminal::disable_raw_mode().ok(); execute!(stdout(), cursor::Show).ok(); old(i) })); // the model's own errors are shown in the chat
-    let raw = Raw::on(); let (ask, asks) = channel(); let (tells, tell) = channel(); let stop = Arc::new(AtomicBool::new(false)); { let s = stop.clone(); std::thread::spawn(move || brain::think(asks, tells, s, comp)); }
-    let mut a = App { sc: Screen::new(), ask, tell, stop, mode: Mode::Pick, card: Card::default(), picks: vec![], sel: 0, input: vec![], cur: 0, hist: vec![], back: 0, menu: 0, msgs: vec![], id: format!("t{:x}", stamp()), chat: Value::Null, resume: None, max: st.max, system: st.system.unwrap_or("").into(), temp: st.temp, base: false, text: String::new(), printed: 0, tokens: 0, rate: 0.0, used: 0, wait: String::new(), bar: 0.0, step: 0, read: false, secs: 0.0, moved: vec![], t0: Instant::now(), taught: false, last_q: String::new(), quit: false, keep: vec![], warned: false, opened: false, queued: false, old: false };
+    let raw = Raw::on(); let (ask, asks) = channel(); let (tells, tell) = channel(); let tells2: Sender<Tell> = tells.clone(); let stop = Arc::new(AtomicBool::new(false)); { let s = stop.clone(); std::thread::spawn(move || brain::think(asks, tells, s, comp)); }
+    let mut a = App { sc: Screen::new(), ask, tell, stop, mode: Mode::Pick, card: Card::default(), picks: vec![], sel: 0, input: vec![], cur: 0, hist: vec![], back: 0, menu: 0, msgs: vec![], id: format!("t{:x}", stamp()), chat: Value::Null, resume: None, max: st.max, system: st.system.unwrap_or("").into(), temp: st.temp, base: false, text: String::new(), printed: 0, tokens: 0, rate: 0.0, used: 0, wait: String::new(), bar: 0.0, step: 0, read: false, secs: 0.0, moved: vec![], t0: Instant::now(), taught: false, last_q: String::new(), quit: false, keep: vec![], warned: false, opened: false, queued: false, old: false, tells: tells2, paste: String::new(), report: None, last: None, halt: Arc::new(AtomicBool::new(false)) };
     a.hello(st.anim); match st.adapter.or(st.model) { Some(m) => { let mut c = brain::from_arg(m); if st.adapter.is_some() { c.kind = Kind::Trained; c.on = st.model.map(|b| brain::from_arg(b).dir) } a.open(c) } None => a.pick() } a.draw();
     while !a.quit {
-        let mut dirty = matches!(a.mode, Mode::Wait | Mode::Say | Mode::Learn);
+        let mut dirty = matches!(a.mode, Mode::Wait | Mode::Say | Mode::Learn | Mode::Check);
         if event::poll(Duration::from_millis(if dirty { 45 } else { 120 })).unwrap_or(false) {
             loop {
-                match event::read() { Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => { a.key(k); dirty = true } Ok(Event::Paste(s)) if matches!(a.mode, Mode::Idle | Mode::Fix | Mode::Say) => { for c in s.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| *c == '\n' || !c.is_control()) { a.input.insert(a.cur, c); a.cur += 1 } dirty = true } Ok(Event::Resize(w, h)) => { a.sc.resize(w as usize, h as usize); dirty = true } Ok(_) => {} Err(_) => { a.quit = true } }
+                match event::read() { Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => { a.key(k); dirty = true } Ok(Event::Paste(s)) if matches!(a.mode, Mode::Idle | Mode::Fix | Mode::Say) => { for c in s.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| *c == '\n' || !c.is_control()) { a.input.insert(a.cur, c); a.cur += 1 } dirty = true } Ok(Event::Paste(s)) if a.mode == Mode::Pick => { match chain::find_address(&s) { Some(t) => a.check(&t), None => a.note("That is not a contract: it takes 0x and 40 characters.", HOT) } dirty = true } Ok(Event::Resize(w, h)) => { a.sc.resize(w as usize, h as usize); dirty = true } Ok(_) => {} Err(_) => { a.quit = true } }
                 if a.quit || !event::poll(Duration::ZERO).unwrap_or(false) { break }
             }
         }

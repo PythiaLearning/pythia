@@ -17,7 +17,7 @@ const fail = e => { toast(String(e), true); return null; };
 function go(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (v === 'talk' ? 'chat' : v)));
-  document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat();
+  document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
 }
 document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v));
 function marks() {
@@ -266,6 +266,7 @@ window.__selftest = async () => {
     await log('base: ' + JSON.stringify(a.slice(0, 80))); await log('yours: ' + JSON.stringify(b.slice(0, 80)));
     await invoke('selftest_shot', { name: '3-talk' }); await saveCard(await invoke('selftest_dir') + '/card.png'); await log('share card saved');
     await chatSelftest(log, name => invoke('selftest_shot', { name }));
+    const tok = await invoke('selftest_env', { name: 'TOKEN' }); if (tok) await tokenSelftest(tok, log, name => invoke('selftest_shot', { name }));
     go('export');
     const dir = await invoke('selftest_dir');
     for (const [k, d] of [['adapter', dir + '/adapter'], ['merged', dir + '/merged'], ['gguf', dir + '/model.gguf'], ['q4', dir + '/model-q4.gguf']]) { if (k === 'q4') $('xfmt').querySelector('[data-q=q4]').click(); await log(`export ${k}: ${await exportTo(k === 'q4' ? 'gguf' : k, d)}`); }
@@ -294,4 +295,12 @@ async function chatSelftest(log, shot) {
   }
   await listChats(); const n = C.list.length; must(n > 0, 'chat not kept'); const id = C.list[0].id; newChat(); await openChat(id); must(C.chat.messages.length > 1, 'chat not reopened');
   await invoke('chat_delete', { id }); newChat(); await listChats(); must(C.list.length === n - 1, 'chat not deleted'); await log(`chats kept: ${n}, one deleted`);
+}
+/** A token, through the page's own buttons: check, judge, change a rule, take the call back, save the image. */
+async function tokenSelftest(adr, log, shot) {
+  const must = (ok, what) => { if (!ok) throw new Error('tokens: ' + what); }; go('tokens'); await shot('7-token-empty'); must(await checkToken('nonsense') === null && $('tkMsg').classList.contains('err'), 'took nonsense');
+  const r = await checkToken(adr); must(r && r.checks.length > 7 && !$('tkRep').hidden, 'no report: ' + $('tkMsg').textContent); await log('token: ' + r.name + ', ' + r.verdict); await shot('7-token');
+  $('tkWhy').value = 'insiders sold'; $('tkRep').querySelector('[data-keep="0"]').click(); await new Promise(r => setTimeout(r, 400)); must(K.rep.call && K.rep.call.keep === false, 'the call was not kept');
+  const n = K.rep.flags, i = $('tkRules').querySelector('[data-r=wallet]'); i.value = 50; await i.onchange(); must(K.rep.flags === n - 1, 'the rule did not change the verdict'); await invoke('token_rule', { name: 'wallet', value: 5 }); await openToken(r.address); must(K.rep.flags === n, 'the rule did not come back');
+  await saveTokenCard(await invoke('selftest_dir') + '/token-card.png'); await shot('7-token-called'); $('tkUndo').click(); await new Promise(r => setTimeout(r, 400)); must(!K.rep.call, 'the call was not taken back');
 }

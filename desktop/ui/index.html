@@ -15,6 +15,7 @@
       <button class="step" data-v="teach" aria-current="false"><span class="n">02</span><span>Teach</span><span class="d"></span></button>
       <button class="step" data-v="chat" aria-current="false"><span class="n">03</span><span>Chat</span><span class="d"></span></button>
       <button class="step" data-v="export" aria-current="false"><span class="n">04</span><span>Export</span><span class="d"></span></button>
+      <button class="step solo" data-v="tokens" aria-current="false"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M1 1h5v5H1zM8 1h5v5H8zM1 8h5v5H1z" fill="currentColor"/><path d="M8 8h5v5H8z" fill="#ff4f00"/></svg><span>Check a token</span><span class="d"></span></button>
     </nav>
     <div class="compute">
       <label>Compute</label>
@@ -153,11 +154,26 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
       </div>
       <p class="msg" id="xmsg"></p>
     </section>
+
+    <!-- CHECK A TOKEN -->
+    <section class="view" id="v-tokens">
+      <div class="head"><div><h1>Check a token</h1><p>Paste a contract from Robinhood Chain. Every number is read from the chain itself, then held against your rules.</p></div></div>
+      <form class="row" id="tkForm"><input class="field mono" id="tkAdr" placeholder="0x…" spellcheck="false" autocomplete="off" aria-label="The token's contract"><button class="btn hot" id="tkGo">Check it</button></form>
+      <p class="msg" id="tkMsg" role="status"></p>
+      <div class="cols tk">
+        <div class="card"><p class="empty" id="tkEmpty">Who holds it, who launched it, where the liquidity is.<br>The answer takes about ten seconds.</p><div id="tkRep" hidden></div></div>
+        <div>
+          <div class="card"><h2>Your rules</h2><div class="rules" id="tkRules"></div><p class="msg" id="tkCalls"></p></div>
+          <div class="card" id="tkSeenCard" hidden><h2>Checked</h2><div class="mlist" id="tkSeen" style="margin:0"></div></div>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
 <div id="toast" role="status"></div>
 <script src="card.js"></script>
 <script src="app.js"></script>
 <script src="chat.js"></script>
+<script src="tokens.js"></script>
 </body>
 </html>

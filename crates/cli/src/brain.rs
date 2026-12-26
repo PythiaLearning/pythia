@@ -1,6 +1,7 @@
 //! The model on its own thread, for the terminal app: opening, answering, learning, exporting. It shares
 //! its folders with the desktop app, so models, trained versions and chats are the same in both.
 use pythia_core::{chat::ChatTemplate, generate::{generate_in, Sampler, Session}, gguf, io, lesson::{self, Lessons}, model::*, tokenizer::Tokenizer, Res};
+use pythia_agent::{chain::{self, Report, Rules}, judge::Desk};
 use pythia_gpu::{teach::{self, Now}, GSession, GpuModel, WFmt};
 use serde_json::{json, Value};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, mpsc::{Receiver, Sender}, Arc}, time::{Instant, SystemTime, UNIX_EPOCH}};
@@ -8,7 +9,7 @@ use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{atomic::{AtomicBo
 pub enum Ask { Open(Choice), Chat { msgs: Vec<Value>, system: String, max: usize, temp: f32, base: bool, seed: u64 }, Teach(Vec<Value>), Export(PathBuf), Rename(String) }
 pub enum Tell {
     Download { file: String, done: u64, total: u64 }, Opening, Ready(Card), Fail(String), Token { text: String, tokens: usize, rate: f64 },
-    Said { text: String, rate: f64, used: usize, dropped: usize, cut: bool, stopped: bool }, Learning { step: usize, done: f32, read: bool, secs: f64, moved: Vec<f32> }, Taught { card: Card, steps: usize, secs: f64, stopped: bool, known: bool }, Exported { path: PathBuf, mb: f64 }, Renamed(Card),
+    Said { text: String, rate: f64, used: usize, dropped: usize, cut: bool, stopped: bool }, Learning { step: usize, done: f32, read: bool, secs: f64, moved: Vec<f32> }, Taught { card: Card, steps: usize, secs: f64, stopped: bool, known: bool }, Exported { path: PathBuf, mb: f64 }, Renamed(Card), Reading(String), Checked(Box<Report>), CheckFailed(String),
 }
 /// What the terminal shows about the open model.
 #[derive(Clone, Default)]
@@ -31,6 +32,11 @@ fn short(n: &str) -> String { n.rsplit('/').next().unwrap_or(n).to_string() }
 fn when(d: &Path) -> u64 { d.file_name().and_then(|n| n.to_string_lossy().rsplit_once('-').and_then(|x| u64::from_str_radix(x.1, 16).ok())).unwrap_or(0) }
 
 const GET: [(&str, &str); 6] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "270 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "720 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "990 MB, a good start"), ("Qwen/Qwen3-0.6B", "1.5 GB"), ("unsloth/gemma-3-1b-it", "2.0 GB")];
+
+/// The rules a token is checked against, kept beside the models.
+pub fn desk() -> Desk { Desk::open(&home()) }
+pub fn rules() -> Rules { desk().rules }
+pub fn save_rules(r: &Rules) -> Res<()> { let mut d = desk(); d.rules = r.clone(); d.save_rules() }
 
 /// Everything there is to talk to: versions trained here, models on this computer, a few to download.
 pub fn choices() -> Vec<Choice> {
@@ -176,6 +182,14 @@ fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tel
     fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok();
     fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": fs::canonicalize(&o.dir).unwrap_or(o.dir.clone()), "device": o.device, "lessons": ls.n, "base_val": r.first, "best_val": r.last, "steps": r.steps, "secs": r.secs})).unwrap()).ok();
     o.run = Some(out); o.title = Some(title); o.base = false; tell.send(Tell::Taught { card: o.card(), steps: r.steps, secs: r.secs, stopped: r.stopped, known: r.last < lesson::LEARNED }).ok(); Ok(())
+}
+
+/// Read a token on its own thread: no model is needed for it.
+pub fn check(token: String, tell: Sender<Tell>, stop: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+        let r = chain::check(&chain::Http::default(), &token, &rules(), &mut |s| { tell.send(Tell::Reading(s.into())).ok(); }); if stop.load(Ordering::SeqCst) { return }
+        tell.send(match r { Ok(r) => Tell::Checked(Box::new(r)), Err(e) => Tell::CheckFailed(e) }).ok();
+    });
 }
 
 /// Runs until the terminal hangs up.

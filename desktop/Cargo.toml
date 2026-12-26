@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 pythia-core = { path = "../crates/core", features = ["parallel", "chat", "archive"] }
 pythia-gpu = { path = "../crates/gpu" }
+pythia-agent = { path = "../crates/agent", features = ["net"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
