@@ -30,6 +30,17 @@ web page with nothing installed and no data leaving the device.
 </p>
 <p align="center"><sub>The desktop app training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 25 seconds, on two CPU cores.</sub></p>
 
+**In a terminal, type `pythia`.** Pick a model with the arrows, talk to it, write the answer it should have
+given, and it learns it on the spot.
+
+<p align="center">
+  <img src="docs/terminal.webp" alt="Pythia in a terminal: the cobra Pyth in coloured blocks and the list of models to talk to" width="49%">
+  <img src="docs/terminal-learned.webp" alt="The same terminal after a lesson: one tile per matrix of the model, brighter where the answer moved it, then the question asked again and answered right" width="49%">
+</p>
+<p align="center"><sub>SmolLM2-135M-Instruct on two CPU cores. One corrected answer, learned in 39 seconds.</sub></p>
+
+Or one command at a time:
+
 ```sh
 # downloads the model the first time (set HF_TOKEN for gated models)
 pythia train Qwen/Qwen2.5-0.5B tweets.txt --per-line
@@ -60,7 +71,7 @@ for macOS (Apple silicon or Intel), `.AppImage` or `.deb` for Linux. It trains o
 Metal or Vulkan, and on the processor when there is none.
 
 **Command line.** Each release also has the `pythia` program for every system. Unpack it, put it on your
-`PATH`, and run `pythia` for help. Or build it from source with a Rust toolchain from [rustup.rs](https://rustup.rs):
+`PATH`, and run `pythia` (`pythia help` lists the commands). Or build it from source with a Rust toolchain from [rustup.rs](https://rustup.rs):
 
 ```sh
 cargo install --git https://github.com/PythiaLearning/pythia pythia-cli
@@ -192,6 +203,25 @@ RUSTFLAGS="-C target-feature=+simd128" cargo build --release -p pythia-wasm --ta
 
 The browser build loads a model (`config.json`, `tokenizer.json`, safetensors) and runs the engine from a Web
 Worker: tokenize, train, generate. `crates/wasm/src/lib.rs` is the whole browser API.
+
+### In the terminal
+
+`pythia` alone, or `pythia chat <model>`, opens the interface of `crates/cli/src/tui.rs`. It shares its folders with
+the desktop app: the models it downloads, the versions you train and your chats are the same in both.
+
+| Type | To |
+|---|---|
+| `/fix` | write the answer it should have given |
+| `/teach`, or Enter on an empty line | train your corrections into the model, by the same lessons as the app |
+| `/again` | ask the last question in an empty chat |
+| `/base` | hear the model from before your training |
+| `/chats`, `/new`, `/model`, `/name`, `/system`, `/temp` | go back to a chat, start one, change model, name your version, give it a role, set the temperature |
+| `/export` | write one GGUF file for Ollama and LM Studio |
+
+The picture of the training is the model itself: a column per layer, a row per matrix, and the brighter a tile, the
+further your answer moved that matrix. It runs on the GPU when there is one and the model has 50 million weights or
+more; `--gpu`, `--cpu` and `--weights q4` decide otherwise. `NO_COLOR` is honoured. Piped input, or `--plain`, keeps
+bare lines for scripts. `PYTHIA_HOME` moves the folder.
 
 ### Desktop app
 

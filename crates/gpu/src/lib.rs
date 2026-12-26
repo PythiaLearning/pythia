@@ -3,6 +3,7 @@
 //! weights in f32, f16, Q8 or Q4. Checked against the CPU engine, itself checked against PyTorch.
 mod kernels;
 
+pub mod teach;
 use pythia_core::{config::Cfg, model::*, util::{f16_to_f32, f32_to_f16}, Res};
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;

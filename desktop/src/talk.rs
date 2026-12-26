@@ -3,8 +3,8 @@
 //! Nothing in this file touches the network.
 
 use super::*;
-use pythia_core::{generate::{generate_in, Session}, lesson::{self, Lessons, KEEP}, train::Rehearsal};
-use pythia_gpu::GSession;
+use pythia_core::{generate::{generate_in, Session}, lesson::{self, Lessons}};
+use pythia_gpu::{teach::{self, Now}, GSession};
 use serde_json::Value;
 
 /// The conversation the model has in mind, and whether the adapter was on when it read it.
@@ -140,32 +140,22 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
     l.off_gpu(); l.trained = false; l.run = None; l.title = None;
     let dev = resolve(&e.compute, l.m.n_params()); if dev == Dev::Cpu { l.m.materialize()? }
     let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
-    let steps = ls.steps(); let mut ws = Ws::new();
-    app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": steps, "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": ls.tokens, "held": false})).ok();
-    let mut was = vec![]; let (day, dt) = (ls.everyday.ids().to_vec(), ls.everyday.t);
-    for ids in day.chunks(4 * dt) {
-        if st.stop.load(Ordering::SeqCst) { break }
-        let b = ids.len() / dt; was.extend(match gm.as_mut() { Some(g) => g.likely(ids, b, dt, Rehearsal::CHOICES), None => l.m.likely(ids, b, dt, Rehearsal::CHOICES, &mut ws) });
-    }
-    let read = was.len() == day.len(); if read { ls.everyday.remember(was) }
-    let measure = |ls: &mut Lessons, m: &Model, gm: &mut Option<GpuModel>, ws: &mut Ws| ls.measure(|x, y, w| match gm.as_mut() { Some(g) => g.forward_backward(x, y, 1, w, false), None => m.forward_backward(x, y, 1, w, ws, None) });
-    let v0 = measure(&mut ls, &l.m, &mut gm, &mut ws); let mut step = 0; let mut stopped = !read;
-    app.emit("train", json!({"phase": "eval", "step": 0, "val": v0})).ok();
-    let mut g = Grads::new(&l.m); let mut opt = AdamW::new(&l.m, 0.0); let mut ema = f32::NAN;
-    while step < steps && !stopped && !ls.known() {
-        if st.stop.load(Ordering::SeqCst) { stopped = true; break }
-        let (x, y) = ls.batch(); let (lr, w) = (ls.lr(step, opts.lr), ls.w);
-        let loss = match gm.as_mut() {
-            Some(gg) => gg.step(&x, &y, KEEP + 1, w, lr).0,
-            None => { g.zero(); let (s, c) = l.m.forward_backward(&x, &y, KEEP + 1, w, &mut ws, Some(&mut g)); opt.step(&mut l.m, &g, lr); (s / c.max(1) as f64) as f32 }
-        };
-        step += 1; ema = if ema.is_nan() { loss } else { 0.9 * ema + 0.1 * loss }; let secs = t0.elapsed().as_secs_f64();
-        app.emit("train", json!({"phase": "step", "step": step, "steps": steps, "loss": loss, "ema": ema, "lr": lr, "secs": secs, "tok_s": (step * (KEEP + 1) * w) as f64 / secs})).ok();
-        if step >= 6 && step % 2 == 0 || step == steps { let v = measure(&mut ls, &l.m, &mut gm, &mut ws); app.emit("train", json!({"phase": "eval", "step": step, "val": v})).ok(); }
-    }
-    if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut l.m) }
+    app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": ls.steps(), "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": ls.tokens, "held": false})).ok();
+    let (steps, per) = (ls.steps(), (ls.keep + 1) * ls.w); let mut ema = f32::NAN;
+    let r = teach::teach(&mut l.m, &mut gm, &mut ls, opts.lr, false, |now, _| {
+        match now {
+            Now::Worst { step, loss } => { app.emit("train", json!({"phase": "eval", "step": step, "val": loss})).ok(); }
+            Now::Step { step, loss, lr } => {
+                ema = if ema.is_nan() { loss } else { 0.9 * ema + 0.1 * loss }; let secs = t0.elapsed().as_secs_f64();
+                app.emit("train", json!({"phase": "step", "step": step, "steps": steps, "loss": loss, "ema": ema, "lr": lr, "secs": secs, "tok_s": (step * per) as f64 / secs})).ok();
+            }
+            Now::Read(_) => {}
+        }
+        !st.stop.load(Ordering::SeqCst)
+    });
+    let (step, v0, v1, stopped) = (r.steps, r.first, r.last, r.stopped);
     let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
-    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); let v1 = ls.worst(); let n = ls.n; let secs = t0.elapsed().as_secs_f64();
+    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); let n = ls.n; let secs = t0.elapsed().as_secs_f64();
     io::save_adapter_dir(&l.m, &l.name, &out)?;
     fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok();
     write_json(&out.join("train_log.json"), &json!({"title": title, "base": l.dir, "device": dev_label(dev), "lessons": n, "base_val": v0, "best_val": v1, "steps": step, "secs": secs})).ok();

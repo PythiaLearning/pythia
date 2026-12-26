@@ -1,15 +1,19 @@
 use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate::{generate, generate_in, Sampler, Session}, gguf, model::*, safetensors::{self as st, Dt, StFile}, tokenizer::Tokenizer, train::*, util::Rng, xarchive};
 mod serve;
+mod tui;
+mod brain;
 mod pay;
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
 
 const HELP: &str = "pythia — fine-tune and run open language models on your own machine
 
+Just type pythia: pick a model with the arrows, talk to it, correct it, and it learns. All in this terminal.
+
 USAGE
   pythia train <model> <data.txt|data.jsonl|x-archive.zip> [options]
   pythia generate <model> [--adapter DIR] --prompt TEXT [--chat [--system TEXT]] [--max 200] [--temp 0.8] [--top-k 50] [--top-p 0.95] [--seed 0]
-  pythia chat <model> [--adapter DIR] [--system TEXT] [--gpu]   talk in the terminal, with the model's chat template
+  pythia chat <model> [--adapter DIR] [--system TEXT] [--gpu|--cpu]   the same with this model already open; --plain for bare lines
   pythia serve <model> [--adapter DIR] [--port 8080] [--api-key SECRET] [--gpu]   a chat page and an OpenAI-style API on this computer
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
@@ -105,7 +109,12 @@ fn eos(m: &Model, tok: &Tokenizer) -> Option<u32> { m.cfg.eos.first().cloned().o
 
 fn main() {
     let a = Args::parse();
-    let cmd = a.pos.first().map(|s| s.as_str()).unwrap_or("help");
+    // on its own, or for a chat, in a terminal: the full interface. Piped, or with --plain, the simple one.
+    let cmd = a.pos.first().map(|s| s.as_str()).unwrap_or(if a.kv.keys().all(|k| ["gpu", "cpu", "weights", "no-anim"].contains(&k.as_str())) && tui::wanted() { "" } else { "help" });
+    if (cmd.is_empty() || cmd == "chat") && tui::wanted() && !a.has("plain") {
+        let gpu = if a.has("cpu") { Some(false) } else if gpu_fmt(&a).is_some() { Some(true) } else { None };
+        return tui::run(tui::Start { model: a.pos.get(1).map(|s| s.as_str()), adapter: a.s("adapter"), system: a.s("system"), temp: a.f("temp", 0.7) as f32, max: a.u("max", 1024), anim: !a.has("no-anim") }, brain::Compute { gpu, fmt: a.s("weights").and_then(WFmt::parse) });
+    }
     match cmd {
         "info" => {
             let (m, tok) = load(&resolve(a.p(1, "model")), false, 0); let c = &m.cfg;

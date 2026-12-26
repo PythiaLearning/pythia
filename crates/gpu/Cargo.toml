@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-pythia-core = { path = "../core", features = ["parallel"] }
+pythia-core = { path = "../core", features = ["parallel", "chat"] }
 wgpu = "31"
 pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }

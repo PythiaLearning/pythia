@@ -24,6 +24,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
       - run: cargo test --release --locked
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyte pexpect "pywinpty; sys_platform == 'win32'"
+      - run: python tests/terminal_check.py   # the terminal interface, in a real pseudo-terminal
+        env:
+          PYTHONIOENCODING: utf-8
 
   wasm:
     runs-on: ubuntu-latest
