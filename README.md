@@ -28,7 +28,7 @@ web page with nothing installed and no data leaving the device.
 <p align="center">
   <img src="docs/app-teach.webp" alt="The Pythia desktop app training on a folder of news articles, with the held-out loss falling from 4.97 to 3.59" width="100%">
 </p>
-<p align="center"><sub>The desktop app training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 22 seconds, on two CPU cores.</sub></p>
+<p align="center"><sub>The desktop app training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 25 seconds, on two CPU cores.</sub></p>
 
 ```sh
 # downloads the model the first time (set HF_TOKEN for gated models)
