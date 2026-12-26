@@ -92,9 +92,9 @@ jobs:
           releaseCommitish: ${{ github.sha }}
           releaseName: Pythia ${{ env.TAG }}
           releaseBody: |
-            Desktop app: the .exe (Windows), .dmg (macOS) or .AppImage / .deb (Linux) below.
+            Desktop app: the .exe (Windows) or the .AppImage / .deb (Linux) below.
             Command line: the pythia archive for your system. Put the program on your PATH, then run `pythia` for help.
-            Builds are not code-signed yet: Windows SmartScreen may ask you to confirm, and on macOS right-click the app and choose Open the first time.
+            Builds are not code-signed yet: Windows SmartScreen may ask you to confirm the first time.
           releaseDraft: ${{ steps.rel.outputs.draft == 'true' }}
           prerelease: false
 

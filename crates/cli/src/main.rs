@@ -170,9 +170,10 @@ fn main() {
             let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
                 pay: a.s("price").map(|p| {
                     let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
-                    std::cell::RefCell::new(ok(pay::Pay::open(Box::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json")))))
+                    std::sync::Arc::new(std::sync::Mutex::new(ok(pay::Pay::open(std::sync::Arc::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json"))))))
                 }) };
-            let price = sv.pay.as_ref().map(|p| p.borrow().price_text());
+            let price = sv.pay.as_ref().map(|p| pay::lock(p).price_text());
+            if let Some(p) = sv.pay.clone() { std::thread::spawn(move || pay::watch(&p)); }
             println!("{} is ready\n  chat in a browser   http://localhost:{port}\n  for other apps      http://localhost:{port}/v1", sv.name);
             if let Some(p) = &price { println!("  price               {p} per answer, paid to {}", a.s("pay-to").unwrap()) }
             if (a.has("host") || a.has("public")) && sv.key.is_none() && price.is_none() { eprintln!("anyone who can reach this server can use this model; add --api-key SECRET to protect it") }

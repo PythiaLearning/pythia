@@ -6,57 +6,96 @@ header{padding:14px 20px;border-bottom:1px solid var(--line);font-weight:600}hea
 form{display:flex;gap:10px;padding:14px 20px 20px;max-width:780px;width:100%;margin:0 auto}input{flex:1;min-width:0;padding:12px 18px;border-radius:99px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
 button{padding:0 22px;border:0;border-radius:99px;background:#ff4f00;color:#fff;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5}
 #pay{max-width:780px;width:100%;margin:0 auto;padding:18px 20px;border-top:1px solid var(--line)}#pay p{margin:0 0 12px}#pay .r{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}#pay button{min-height:44px}
-#pay .o{background:transparent;color:inherit;border:1px solid var(--line)}#pay dl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 14px;align-items:center;margin:0 0 12px}#pay dt{color:var(--mid)}#pay dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}#pay dl button{min-height:36px;padding:0 14px}
+#pay .o{background:transparent;color:inherit;border:1px solid var(--line)}#pay dl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 14px;align-items:center;margin:0 0 12px}#pay dt{color:var(--mid)}#pay dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}#pay dl button{min-height:36px;padding:0 14px}#pay .s{color:var(--mid);font-size:14px}#pay form{padding:0;margin:0}
 [hidden]{display:none!important}</style>
 <header>__MODEL__ <span id="where">on this computer</span></header><main id="log" aria-live="polite"></main>
 <section id="pay" hidden aria-live="polite"></section>
 <form id="f"><input id="q" aria-label="Message" placeholder="Ask your model" autocomplete="off" autofocus><button id="b">Send</button></form>
 <script>
-let key = '', terms = null, timer = 0; const store = 'pythia-key:' + location.host; try { key = localStorage.getItem(store) || ''; } catch (e) {}
+// Every key this browser was given, paid or not. A key leaves the list when its answers are used up, or
+// when its invoice is long expired and was never paid: starting a new invoice never costs an old one.
+let key = '', terms = null, timer = 0, had = 0, mem = []; const store = 'pythia-keys:' + location.host;
+const keys = () => { try { const v = localStorage.getItem(store); return v ? JSON.parse(v) : mem; } catch (e) { return mem; } };
+const keep = v => { mem = v; try { localStorage.setItem(store, JSON.stringify(v)); } catch (e) {} };
+const hold = k => { if (!keys().some(x => x.k === k)) keep([...keys(), { k, at: Date.now() }]); };
 const msgs = [], $ = i => document.getElementById(i), add = (c, t) => { const d = document.createElement('div'); d.className = c; d.textContent = t; $('log').append(d); d.scrollIntoView(); return d; };
 $('f').onsubmit = async e => {
   e.preventDefault(); const t = $('q').value.trim(); if (!t || $('b').disabled) return; $('q').value = ''; $('b').disabled = true; msgs.push({ role: 'user', content: t }); add('u', t); const d = add('a', '');
   try {
-    const r = await fetch('/v1/chat/completions', { method: 'POST', headers: head(), body: JSON.stringify({ messages: msgs, stream: true }) });
+    const ask = () => fetch('/v1/chat/completions', { method: 'POST', headers: head(key), body: JSON.stringify({ messages: msgs, stream: true }) });
+    let r = await ask(); if (r.status === 402 && (await refresh()).left) r = await ask(); // this key is used up, another one is not
     if (r.status === 402) { msgs.pop(); d.previousSibling.remove(); d.remove(); $('q').value = t; $('b').disabled = false; return offer(); }
     if (!r.ok) throw Error((await r.json()).error.message);
     const rd = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
     for (;;) { const { value, done } = await rd.read(); if (done) break; buf += value; const p = buf.split('\n\n'); buf = p.pop(); for (const x of p) { const s = x.slice(6); if (s !== '[DONE]') { d.textContent += JSON.parse(s).choices[0].delta.content || ''; $('log').scrollTop = 1e9; } } }
     msgs.push({ role: 'assistant', content: d.textContent });
   } catch (x) { msgs.pop(); d.className = 'e'; d.textContent = x.message; }
-  $('b').disabled = false; $('q').focus(); if (terms) left();
+  $('b').disabled = false; $('q').focus(); if (terms) tick();
 };
-const head = () => ({ 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) });
+const head = k => ({ 'Content-Type': 'application/json', ...(k ? { Authorization: 'Bearer ' + k } : {}) });
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const btn = (x, c, f) => { const b = el('button', c, x); b.type = 'button'; b.onclick = f; return b; };
 const copy = v => btn('Copy', 'o', async e => { try { await navigator.clipboard.writeText(v); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Select it'; } });
-const api = async (path, o) => { const r = await fetch(path, { ...o, headers: head() }), v = await r.json(); if (!r.ok) throw Error(v.error.message); return v; };
-async function left() {
-  try { const s = await api('/v1/pay/status'); $('where').textContent = `${s.answers_left} answer${s.answers_left === 1 ? '' : 's'} left`; return s; } catch (e) { $('where').textContent = `${terms.price} ${terms.symbol} per answer`; return null; }
+// asks the server about every key we hold: answers left over all of them, invoices still open
+async function refresh() {
+  let left = 0, use = '', open = 0; const paid = [], done = [];
+  for (const { k, at } of keys()) {
+    try {
+      const r = await fetch('/v1/pay/status', { headers: head(k) }), old = Date.now() - at > 25 * 36e5;
+      if (!r.ok) { if (r.status === 404 && old) done.push(k); else if (r.status !== 404) open++; continue; }
+      const v = await r.json();
+      if (v.answers_left) { left += v.answers_left; use = use || k; paid.push(k); } else if (v.paid || old) done.push(k); else open++;
+    } catch (e) { open++; }
+  }
+  if (done.length) keep(keys().filter(x => !done.includes(x.k))); key = use;
+  $('where').textContent = left ? `${left} answer${left === 1 ? '' : 's'} left` : `${terms.price} ${terms.symbol} per answer`;
+  return { left, open, paid };
+}
+// looks again while an invoice is open, so a payment sent before "Cancel", in another tab or yesterday still arrives
+async function tick() {
+  clearTimeout(timer); const s = await refresh(); if (s.left > had) { $('pay').hidden = true; $('q').focus(); } had = s.left; clearTimeout(timer);
+  if (s.open) timer = setTimeout(tick, keys().some(x => Date.now() - x.at < 9e5) ? 3000 : 15000); return s;
 }
 function offer(msg) {
-  clearTimeout(timer); const p = $('pay'); p.hidden = false; p.replaceChildren(el('p', '', msg || `Each answer costs ${terms.price} ${terms.symbol}, paid straight to the person who trained this model.`));
-  const r = el('div', 'r'); for (const n of [1, 10, 50]) r.append(btn(`${n} answer${n > 1 ? 's' : ''}`, 'o', () => invoice(n))); p.append(r);
+  const p = $('pay'); p.hidden = false; p.replaceChildren(el('p', '', msg || `Each answer costs ${terms.price} ${terms.symbol}, paid straight to the person who trained this model.`));
+  const r = el('div', 'r'); for (const n of [1, 10, 50]) r.append(btn(`${n} answer${n > 1 ? 's' : ''}`, 'o', () => invoice(n))); r.append(btn('I have a key', 'o', have)); p.append(r);
+  if (keys().length) p.append(el('p', 's', 'Already sent a payment? Keep this page open, it shows up here by itself.'));
+}
+function have() {
+  const p = $('pay'), f = el('form'), i = el('input'), st = el('p', 's', 'Paste the key you were given with your invoice.'); i.setAttribute('aria-label', 'Your key'); i.placeholder = 'pyk_…'; i.autocomplete = 'off';
+  const b = el('button', '', 'Use it'); f.append(i, b, btn('Back', 'o', () => offer()));
+  f.onsubmit = async e => { e.preventDefault(); const k = i.value.trim(); if (!/^pyk_[0-9a-f]{48}$/.test(k)) return st.textContent = 'A key starts with pyk_ and is 52 characters long.';
+    const r = await fetch('/v1/pay/status', { headers: head(k) }).catch(() => null); if (!r) return st.textContent = 'The server does not answer. Try again in a moment.'; if (r.status === 404) return st.textContent = 'This server does not know that key.';
+    hold(k); const s = await tick(); if (!s.paid.includes(k)) st.textContent = s.open ? 'This key is not paid yet. It starts working as soon as the payment arrives.' : 'This key has no answers left.'; else $('pay').hidden = true; };
+  p.replaceChildren(st, f); i.focus();
 }
 async function invoice(n) {
-  const p = $('pay'); let v; try { v = await api('/v1/pay', { method: 'POST', body: JSON.stringify({ answers: n }) }); } catch (e) { return offer(e.message); }
-  key = v.api_key; try { localStorage.setItem(store, key); } catch (e) {}
-  const d = el('dl'), row = (a, b) => d.append(el('dt', '', a), el('dd', '', b), copy(b));
-  row('Send exactly', v.amount); row('To', v.pay_to); row('Token', v.token);
+  const p = $('pay'); let v; try { const r = await fetch('/v1/pay', { method: 'POST', headers: head(), body: JSON.stringify({ answers: n }) }); v = await r.json(); if (!r.ok) throw Error(v.error.message); } catch (e) { return offer(e.message); }
+  hold(v.api_key);
+  const d = el('dl'), row = (a, b, show) => d.append(el('dt', '', a), el('dd', '', show || b), copy(b));
+  row('Send exactly', v.amount); row('To', v.pay_to); row('Token', v.token); row('Your key', v.api_key, v.api_key.slice(0, 10) + '…' + v.api_key.slice(-4));
   const st = el('p', '', 'Waiting for your payment. The exact amount is how we know it is yours.'), r = el('div', 'r');
-  if (window.ethereum) r.append(btn('Pay with my wallet', '', () => wallet(v, st)));
-  r.append(btn('Cancel', 'o', () => offer())); p.replaceChildren(el('p', '', `${n} answer${n > 1 ? 's' : ''}, in ${v.symbol}${v.chain_id === 4663 ? ' on Robinhood Chain' : ` on chain ${v.chain_id}`}.`), d, r, st);
-  const wait = async () => { const s = await left(); if (s && s.paid) { p.hidden = true; $('q').focus(); } else timer = setTimeout(wait, 3000); }; timer = setTimeout(wait, 3000);
+  if (window.ethereum) { const w = btn('Pay with my wallet', '', () => wallet(v, st, w)); r.append(w); }
+  r.append(btn('Cancel', 'o', () => offer())); p.replaceChildren(el('p', '', `${n} answer${n > 1 ? 's' : ''}, in ${v.symbol}${v.chain_id === 4663 ? ' on Robinhood Chain' : ` on chain ${v.chain_id}`}.`), d, r, st,
+    el('p', 's', `Send it within ${Math.round(v.valid_for_seconds / 3600)} hours. Your key holds the answers you pay for: this browser keeps it, copy it to use them in another app.`));
+  tick();
 }
-// the wallet shows the transfer and the buyer approves it there; this page never sees a key
-async function wallet(v, st) {
-  const w = window.ethereum, id = '0x' + v.chain_id.toString(16);
+// Robinhood Chain, for a wallet that has never seen it
+const RH = { chainId: '0x1237', chainName: 'Robinhood Chain', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: ['https://rpc.mainnet.chain.robinhood.com'], blockExplorerUrls: ['https://robinhoodchain.blockscout.com'] };
+// the wallet shows the transfer and the buyer approves it there; this page never sees a wallet key
+async function wallet(v, st, b) {
+  const w = window.ethereum, id = '0x' + v.chain_id.toString(16), on = async () => Number(await w.request({ method: 'eth_chainId' })) === v.chain_id, go = () => w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] });
+  b.disabled = true; st.textContent = 'Waiting for your wallet.';
   try {
     const [from] = await w.request({ method: 'eth_requestAccounts' });
-    if (await w.request({ method: 'eth_chainId' }) !== id) await w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] });
+    if (!await on()) try { await go(); } catch (e) {
+      if (e.code === 4001) throw e; if (id !== RH.chainId) throw Error(`Add chain ${v.chain_id} to your wallet, then try again.`);
+      await w.request({ method: 'wallet_addEthereumChain', params: [RH] }); if (!await on()) await go();
+    }
+    if (!await on()) throw Error('Your wallet is still on another network. Nothing was sent.');
     const data = '0xa9059cbb' + v.pay_to.slice(2).toLowerCase().padStart(64, '0') + BigInt(v.amount_units).toString(16).padStart(64, '0');
-    await w.request({ method: 'eth_sendTransaction', params: [{ from, to: v.token, data }] }); st.textContent = 'Sent. Waiting for the chain to confirm it.';
-  } catch (e) { st.textContent = e.message || 'The wallet refused.'; }
+    await w.request({ method: 'eth_sendTransaction', params: [{ from, to: v.token, data }] }); st.textContent = 'Sent. Waiting for the chain to confirm it.'; // and the button stays off: one invoice, one payment
+  } catch (e) { b.disabled = false; st.textContent = e.code === 4001 ? 'You said no in your wallet. Nothing was sent.' : e.message || 'The wallet refused.'; }
 }
-(async () => { try { const r = await fetch('/v1/pay'); if (!r.ok) return; terms = await r.json(); const s = await left(); if (!s || !s.answers_left) offer(); } catch (e) {} })();
+(async () => { try { const r = await fetch('/v1/pay'); if (!r.ok) return; terms = await r.json(); const s = await tick(); if (!s.left) offer(); } catch (e) {} })();
 </script></html>

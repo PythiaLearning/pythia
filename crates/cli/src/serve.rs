@@ -4,25 +4,25 @@
 //! under another host name, so a web page cannot reach it through a rebound domain.
 use pythia_core::{chat::ChatTemplate, generate::Sampler, tokenizer::Tokenizer};
 use serde_json::{json, Value as J};
-use crate::pay::Pay;
-use std::{cell::RefCell, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, time::{Duration, SystemTime, UNIX_EPOCH}};
+use crate::pay::{lock, No, Pay};
+use std::{io::{BufRead, BufReader, Read, Write}, net::{IpAddr, TcpListener, TcpStream}, sync::{Arc, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
-pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, pub key: Option<String>, pub cors: bool, pub local: bool, pub pay: Option<RefCell<Pay>> }
+pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, pub key: Option<String>, pub cors: bool, pub local: bool, pub pay: Option<Arc<Mutex<Pay>>> }
 /// prompt tokens, most new tokens, sampler, seed, stop tokens, called for each token
 pub type Gen<'g> = dyn FnMut(&[u32], usize, &Sampler, u64, &[u32], &mut dyn FnMut(u32) -> bool) -> Vec<u32> + 'g;
 
-struct Req { method: String, path: String, host: String, auth: String, json: bool, body: Vec<u8> }
+struct Req { method: String, path: String, host: String, auth: String, via: String, json: bool, body: Vec<u8> }
 
 const MAX_BODY: usize = 8 << 20;
 
 fn read_req(s: &TcpStream) -> Option<Req> {
     let mut r = BufReader::new(s.take(MAX_BODY as u64 + 65536)); let mut l = String::new(); r.read_line(&mut l).ok()?;
     let mut p = l.split_whitespace(); let (method, path) = (p.next()?.to_string(), p.next()?.split('?').next()?.to_string());
-    let mut q = Req { method, path, host: String::new(), auth: String::new(), json: false, body: vec![] }; let mut n = 0usize;
+    let mut q = Req { method, path, host: String::new(), auth: String::new(), via: String::new(), json: false, body: vec![] }; let mut n = 0usize;
     loop {
         let mut h = String::new(); if r.read_line(&mut h).ok()? == 0 { return None } let h = h.trim_end(); if h.is_empty() { break }
         let Some((k, v)) = h.split_once(':') else { continue }; let v = v.trim();
-        match k.to_ascii_lowercase().as_str() { "content-length" => n = v.parse().ok()?, "host" => q.host = v.to_string(), "authorization" => q.auth = v.to_string(),
+        match k.to_ascii_lowercase().as_str() { "content-length" => n = v.parse().ok()?, "host" => q.host = v.to_string(), "authorization" => q.auth = v.to_string(), "x-forwarded-for" => q.via = v.to_string(),
             "content-type" => q.json = v.to_ascii_lowercase().starts_with("application/json"), _ => {} }
     }
     if n > MAX_BODY { return None } q.body = vec![0; n]; r.read_exact(&mut q.body).ok()?; Some(q)
@@ -31,6 +31,13 @@ fn read_req(s: &TcpStream) -> Option<Req> {
 fn is_local(host: &str) -> bool {
     let h = if let Some(e) = host.find(']') { &host[..=e] } else { host.rsplit_once(':').map_or(host, |x| x.0) };
     ["localhost", "127.0.0.1", "[::1]"].contains(&h.to_ascii_lowercase().as_str())
+}
+/// Who is asking, to count invoices. Behind a tunnel or a proxy on this machine every request comes
+/// from here, so the address it adds last is used; anything before it is only what the visitor claims.
+/// Empty when there is no telling. An IPv6 visitor owns a whole /64, which counts as one.
+fn client(peer: Option<IpAddr>, via: &str) -> String {
+    let ip = match peer { Some(i) if !i.to_canonical().is_loopback() => Some(i), _ => via.rsplit(',').next().and_then(|x| x.trim().parse().ok()) };
+    match ip.map(|i| i.to_canonical()) { Some(IpAddr::V6(i)) => i.segments()[..4].iter().map(|x| format!("{x:x}:")).collect(), Some(i) => i.to_string(), None => String::new() }
 }
 fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) }
 
@@ -68,23 +75,23 @@ impl Server<'_> {
         // paid answers: the author's own --api-key is free, everyone else needs a key with answers on it
         let mut buyer = None;
         if let Some(p) = self.pay.as_ref().filter(|_| self.key.as_deref() != Some(bearer)) {
-            let mut p = p.borrow_mut();
             match (q.method.as_str(), q.path.as_str()) {
-                ("GET", "/v1/pay") => return self.send(s, "200 OK", &p.terms()),
+                ("GET", "/v1/pay") => { let t = lock(p).terms(); return self.send(s, "200 OK", &t) }
                 ("POST", "/v1/pay") => {
                     if !q.json { return self.fail(s, "415 Unsupported Media Type", "send Content-Type: application/json") }
                     let n = serde_json::from_slice::<J>(&q.body).ok().and_then(|v| v["answers"].as_u64()).unwrap_or(0);
-                    return match p.invoice(n) { Ok(v) => self.send(s, "200 OK", &v), Err(e) => self.fail(s, "400 Bad Request", &e) }
+                    let who = client(s.peer_addr().ok().map(|a| a.ip()), &q.via); let r = lock(p).invoice(n, &who);
+                    return match r { Ok(v) => self.send(s, "200 OK", &v), Err(No::Bad(e)) => self.fail(s, "400 Bad Request", &e), Err(No::Many(e)) => self.fail(s, "429 Too Many Requests", &e), Err(No::Down(e)) => self.fail(s, "503 Service Unavailable", &e) }
                 }
-                ("GET", "/v1/pay/status") => return match p.status(bearer) {
+                ("GET", "/v1/pay/status") => { let r = lock(p).status(bearer); return match r {
                     Ok(Some((paid, left))) => self.send(s, "200 OK", &json!({"paid": paid, "answers_left": left})), Ok(None) => self.fail(s, "404 Not Found", "unknown key"),
-                    Err(e) => { eprintln!("reading the chain: {e}"); self.fail(s, "503 Service Unavailable", "the chain cannot be read right now; your payment is safe, try again") } },
-                ("POST", "/v1/chat/completions") | ("POST", "/v1/completions") => match p.status(bearer) {
+                    Err(_) => self.fail(s, "503 Service Unavailable", "the chain cannot be read right now; your payment is safe, try again") } }
+                ("POST", "/v1/chat/completions") | ("POST", "/v1/completions") => { let (r, price, terms) = { let p = lock(p); (p.status(bearer), p.price_text(), p.terms()) }; match r {
                     Ok(Some((true, n))) if n > 0 => buyer = Some(bearer),
                     Err(_) => return self.fail(s, "503 Service Unavailable", "the chain cannot be read right now; try again"),
                     r => { let why = match r { Ok(Some((false, _))) => "this key is not paid yet", Ok(Some(_)) => "no answers left on this key", _ => "each answer is paid" };
-                        return self.send(s, "402 Payment Required", &json!({"error": {"message": format!("{why}: POST /v1/pay with {{\"answers\": 10}} for a key and the amount to send ({} each)", p.price_text()), "type": "payment_required"}, "pay": p.terms()})) }
-                },
+                        return self.send(s, "402 Payment Required", &json!({"error": {"message": format!("{why}: POST /v1/pay with {{\"answers\": 10}} for a key and the amount to send ({price} each)"), "type": "payment_required"}, "pay": terms})) }
+                } }
                 _ => {}
             }
         } else if let Some(k) = self.key.as_ref().filter(|_| self.pay.is_none()) { if q.auth.strip_prefix("Bearer ") != Some(k.as_str()) { return self.fail(s, "401 Unauthorized", "wrong or missing API key") } }
@@ -118,7 +125,7 @@ impl Server<'_> {
         let part = |delta: J, fin: J| if chat { json!({"id": id, "object": "chat.completion.chunk", "created": t0, "model": self.name, "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}) }
             else { json!({"id": id, "object": "text_completion", "created": t0, "model": self.name, "choices": [{"index": 0, "text": delta["content"].as_str().unwrap_or(""), "finish_reason": fin}]}) };
         // charged once the request is known to be good, before the model starts
-        if let (Some(p), Some(k)) = (&self.pay, buyer) { p.borrow_mut().take(k)?; }
+        if let (Some(p), Some(k)) = (&self.pay, buyer) { lock(p).take(k)?; }
         let mut alive = true;
         if stream {
             let _ = write!(s, "{}\r\n", self.head("200 OK", "text/event-stream"));
@@ -152,6 +159,13 @@ mod tests {
     fn only_local_names() {
         for h in ["localhost:8080", "127.0.0.1:8080", "[::1]:8080", "localhost"] { assert!(is_local(h), "{h}") }
         for h in ["evil.com", "127.0.0.1.evil.com:8080", "localhost.evil.com", ""] { assert!(!is_local(h), "{h}") }
+    }
+    #[test]
+    fn counts_invoices_by_who_asks() {
+        let ip = |x: &str| Some(x.parse().unwrap());
+        assert_eq!(client(ip("203.0.113.7"), "198.51.100.1"), "203.0.113.7"); // a visitor cannot choose who they are
+        assert_eq!(client(ip("127.0.0.1"), "198.51.100.1, 203.0.113.9"), "203.0.113.9"); assert_eq!(client(ip("::ffff:127.0.0.1"), "203.0.113.9"), "203.0.113.9"); assert_eq!(client(ip("127.0.0.1"), ""), ""); assert_eq!(client(None, "nonsense"), "");
+        assert_eq!(client(ip("2001:db8:1:2::1"), ""), client(ip("2001:db8:1:2:ffff::9"), "")); assert_ne!(client(ip("2001:db8:1:2::1"), ""), client(ip("2001:db8:1:3::1"), ""));
     }
     #[test]
     fn holds_back_a_started_stop_string() {

@@ -6,9 +6,12 @@
 //! millionths that no other open invoice has, so the transfer that matches it belongs to that buyer.
 //! When the chain shows it, the key is worth the answers it paid for. The ledger is a file on the
 //! author's disk; keys are stored only as hashes.
+//!
+//! The chain is read by one background thread (`watch`). It never holds the ledger while it waits
+//! for the node, so a slow node delays payments and nothing else.
 use serde_json::{json, Value as J};
 use sha2::{Digest, Sha256};
-use std::{fs, path::PathBuf, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::HashMap, fs, path::PathBuf, sync::{Arc, Mutex, MutexGuard}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 /// Where `--token`, `--rpc` and `--chain-id` point when they are not given: $PYTHIA on Robinhood Chain.
 pub const TOKEN: &str = "0xa1d07be84428d97fe4ba1b1827f6916368f340de";
@@ -19,11 +22,18 @@ const TRANSFER: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 const DEPTH: u64 = 20;
 const MAX_OPEN: usize = 2000;
 const MAX_ANSWERS: u64 = 1000;
+/// Invoices one client can open in an hour, so that nobody can fill the list alone.
+const PER_HOUR: usize = 20;
+/// An invoice is good for two hours, always. Unless its place is needed, a payment is still taken for a day.
+const VALID: u64 = 2 * 3600;
+const KEPT: u64 = 24 * 3600;
+/// Most blocks to ask the node for at once.
+const SPAN: u64 = 10_000;
 
 type Res<T> = Result<T, String>;
-pub trait Chain { fn call(&self, method: &str, params: J) -> Res<J>; }
+pub trait Chain: Send + Sync { fn call(&self, method: &str, params: J) -> Res<J>; }
 pub struct Rpc { pub url: String, http: ureq::Agent }
-impl Rpc { pub fn new(url: &str) -> Rpc { Rpc { url: url.into(), http: ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build() } } }
+impl Rpc { pub fn new(url: &str) -> Rpc { Rpc { url: url.into(), http: ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build() } } }
 impl Chain for Rpc {
     fn call(&self, method: &str, params: J) -> Res<J> {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string();
@@ -50,11 +60,20 @@ pub fn parse(s: &str, dec: u32) -> Res<u128> {
 }
 pub fn show(x: u128, dec: u32) -> String { let n = 10u128.pow(dec); let f = format!("{:0w$}", x % n, w = dec as usize); let f = f.trim_end_matches('0'); if f.is_empty() { (x / n).to_string() } else { format!("{}.{f}", x / n) } }
 
-pub struct Pay { chain: Box<dyn Chain>, file: PathBuf, token: String, to: String, price: u128, dec: u32, symbol: String, chain_id: u64, next: u64, keys: J, seen: Vec<String>, earned: u128, last: Option<Instant> }
+/// Why there is no invoice: the request is wrong, too many are open, or it cannot be done right now.
+#[derive(Debug, PartialEq)]
+pub enum No { Bad(String), Many(String), Down(String) }
+
+pub struct Pay { chain: Arc<dyn Chain>, file: PathBuf, token: String, to: String, price: u128, dec: u32, symbol: String, chain_id: u64, next: u64, keys: J, seen: Vec<String>, earned: u128,
+    /// Last block known to be deep enough, and what went wrong with the last read of the chain.
+    head: u64, trouble: Option<String>, made: HashMap<String, Vec<u64>> }
+
+/// A panic elsewhere never makes the ledger unreadable: every change is on disk before it counts.
+pub fn lock(p: &Mutex<Pay>) -> MutexGuard<'_, Pay> { p.lock().unwrap_or_else(|e| e.into_inner()) }
 
 impl Pay {
     /// Checks the node, the chain and the token before anything is sold.
-    pub fn open(chain: Box<dyn Chain>, chain_id: u64, token: &str, to: &str, price: &str, file: PathBuf) -> Res<Pay> {
+    pub fn open(chain: Arc<dyn Chain>, chain_id: u64, token: &str, to: &str, price: &str, file: PathBuf) -> Res<Pay> {
         if !is_address(to) { return Err("--pay-to needs your wallet address, 0x followed by 40 characters".into()) }
         if !is_address(token) { return Err("--token is a contract address, 0x followed by 40 characters".into()) }
         let id = num(&chain.call("eth_chainId", json!([]))?)?; if id != chain_id { return Err(format!("this node is on chain {id}, expected {chain_id}")) }
@@ -62,7 +81,8 @@ impl Pay {
         let dec = num(&ask("0x313ce567")?).map_err(|_| "this token contract has no decimals()")? as u32; if !(6..=24).contains(&dec) { return Err(format!("tokens with {dec} decimals are not supported")) }
         let symbol = ask("0x95d89b41").ok().and_then(|v| { let h = v.as_str()?.trim_start_matches("0x").to_string(); let n = usize::from_str_radix(h.get(64..128)?, 16).ok().filter(|n| *n <= 32)?;
             let b: Option<Vec<u8>> = (0..n).map(|i| u8::from_str_radix(h.get(128 + 2 * i..130 + 2 * i)?, 16).ok()).collect(); String::from_utf8(b?).ok().filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric())) }).unwrap_or_else(|| "tokens".into());
-        let mut p = Pay { chain, file, token: token.to_ascii_lowercase(), to: to.to_ascii_lowercase(), price: parse(price, dec)?, dec, symbol, chain_id, next: 0, keys: json!({}), seen: vec![], earned: 0, last: None };
+        let head = num(&chain.call("eth_blockNumber", json!([]))?)?.saturating_sub(DEPTH);
+        let mut p = Pay { chain, file, token: token.to_ascii_lowercase(), to: to.to_ascii_lowercase(), price: parse(price, dec)?, dec, symbol, chain_id, next: 0, keys: json!({}), seen: vec![], earned: 0, head, trouble: None, made: HashMap::new() };
         if let Ok(t) = fs::read_to_string(&p.file) {
             let v: J = serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.file.display()))?;
             if v["token"] != p.token || v["pay_to"] != p.to || v["chain_id"] != chain_id { return Err(format!("{} belongs to another wallet or token; pass --ledger with a new file name", p.file.display())) }
@@ -79,39 +99,36 @@ impl Pay {
     pub fn terms(&self) -> J { json!({"price": show(self.price, self.dec), "symbol": self.symbol, "token": self.token, "chain_id": self.chain_id, "pay_to": self.to, "per": "answer", "max_answers": MAX_ANSWERS}) }
     fn is_open(k: &J) -> bool { k["paid"] == false }
 
-    /// A new key and the exact amount that activates it.
-    pub fn invoice(&mut self, answers: u64) -> Res<J> {
-        if !(1..=MAX_ANSWERS).contains(&answers) { return Err(format!("\"answers\" is a number from 1 to {MAX_ANSWERS}")) }
-        let ks = self.keys.as_object_mut().unwrap(); let t = now();
-        if !ks.values().any(Pay::is_open) { let head = num(&self.chain.call("eth_blockNumber", json!([]))?)?; self.next = self.next.max(head.saturating_sub(DEPTH)) }
-        ks.retain(|_, k| !Pay::is_open(k) || k["at"].as_u64().map_or(false, |a| a + 86400 > t));
+    fn waiting(&self) -> bool { self.keys.as_object().unwrap().values().any(Pay::is_open) }
+
+    fn fresh(&self) -> bool { let t = now(); self.keys.as_object().unwrap().values().any(|k| Pay::is_open(k) && k["at"].as_u64().map_or(false, |a| a + 900 > t)) }
+
+    /// A new key and the exact amount that activates it. `client` is who asks, for the hourly limit;
+    /// empty when it cannot be known.
+    pub fn invoice(&mut self, answers: u64, client: &str) -> Result<J, No> {
+        if !(1..=MAX_ANSWERS).contains(&answers) { return Err(No::Bad(format!("\"answers\" is a number from 1 to {MAX_ANSWERS}"))) }
+        if self.trouble.is_some() { return Err(No::Down("the chain cannot be read right now; try again in a minute".into())) }
+        let t = now(); self.made.retain(|_, v| { v.retain(|x| x + 3600 > t); !v.is_empty() });
+        if !client.is_empty() && self.made.get(client).map_or(0, Vec::len) >= PER_HOUR { return Err(No::Many("you have opened many invoices this hour; pay one of them, or try again later".into())) }
+        // nothing was owed before now, so there is nothing to look for in older blocks
+        if !self.waiting() { self.next = self.next.max(self.head) }
+        let read = self.next >= self.head; let ks = self.keys.as_object_mut().unwrap();
+        // an invoice is only dropped once the blocks that could hold its payment have been read
+        if read { ks.retain(|_, k| !Pay::is_open(k) || k["at"].as_u64().map_or(false, |a| a + KEPT > t)) }
         if ks.values().filter(|k| Pay::is_open(k)).count() >= MAX_OPEN {
             let old = ks.iter().filter(|(_, k)| Pay::is_open(k)).min_by_key(|(_, k)| k["at"].as_u64()).map(|(h, k)| (h.clone(), k["at"].as_u64().unwrap_or(t)));
-            match old { Some((h, a)) if a + 3600 < t => { ks.remove(&h); } _ => return Err("too many invoices are waiting; try again in a few minutes".into()) }
+            match old { Some((h, a)) if read && a + VALID + 600 < t => { ks.remove(&h); } _ => return Err(No::Many("too many invoices are waiting; try again in a few minutes".into())) }
         }
-        let base = self.price.checked_mul(answers as u128).ok_or("the amount is too large")?; let step = 10u128.pow(self.dec) / 1_000_000;
+        let base = self.price.checked_mul(answers as u128).ok_or_else(|| No::Bad("the amount is too large".into()))?; let step = 10u128.pow(self.dec) / 1_000_000;
         for _ in 0..200 {
-            let r = random::<4>()?; let amt = base + (u32::from_le_bytes(r) % 9999 + 1) as u128 * step; let units = amt.to_string();
+            let r = random::<4>().map_err(No::Down)?; let amt = base + (u32::from_le_bytes(r) % 9999 + 1) as u128 * step; let units = amt.to_string();
             if ks.values().any(|k| Pay::is_open(k) && k["units"] == units) { continue }
-            let key = format!("pyk_{}", random::<24>()?.iter().map(|b| format!("{b:02x}")).collect::<String>());
-            ks.insert(hash(&key), json!({"units": units, "answers": answers, "left": 0, "paid": false, "at": t})); self.save()?;
-            return Ok(json!({"api_key": key, "answers": answers, "amount": show(amt, self.dec), "amount_units": units, "symbol": self.symbol, "token": self.token, "chain_id": self.chain_id, "pay_to": self.to, "valid_for_seconds": 86400}));
+            let key = format!("pyk_{}", random::<24>().map_err(No::Down)?.iter().map(|b| format!("{b:02x}")).collect::<String>());
+            ks.insert(hash(&key), json!({"units": units, "answers": answers, "left": 0, "paid": false, "at": t})); self.save().map_err(No::Down)?;
+            self.made.entry(client.into()).or_default().push(t);
+            return Ok(json!({"api_key": key, "answers": answers, "amount": show(amt, self.dec), "amount_units": units, "symbol": self.symbol, "token": self.token, "chain_id": self.chain_id, "pay_to": self.to, "valid_for_seconds": VALID}));
         }
-        Err("too many invoices are waiting for this amount; ask for another number of answers".into())
-    }
-    /// Reads new transfers to the author's wallet and activates the keys they pay for.
-    pub fn poll(&mut self) -> Res<()> {
-        if !self.keys.as_object().unwrap().values().any(Pay::is_open) || self.last.map_or(false, |l| l.elapsed() < Duration::from_secs(2)) { return Ok(()) }
-        self.last = Some(Instant::now());
-        let head = num(&self.chain.call("eth_blockNumber", json!([]))?)?.saturating_sub(DEPTH); let mut span = 10_000u64;
-        for _ in 0..12 {
-            if self.next > head { break } let to = head.min(self.next + span - 1);
-            let q = json!([{"address": self.token, "fromBlock": format!("0x{:x}", self.next), "toBlock": format!("0x{to:x}"), "topics": [TRANSFER, null, format!("0x{:0>64}", &self.to[2..])]}]);
-            let logs = match self.chain.call("eth_getLogs", q) { Ok(l) => l, Err(_) if span > 100 => { span /= 10; continue } Err(e) => return Err(e) };
-            for l in logs.as_array().ok_or("the node sent no list of transfers")? { self.credit(l) }
-            self.next = to + 1; self.save()?;
-        }
-        Ok(())
+        Err(No::Many("too many invoices are waiting for this amount; ask for another number of answers".into()))
     }
     fn credit(&mut self, l: &J) {
         // checked again here: the node's filter is not taken on trust
@@ -126,9 +143,9 @@ impl Pay {
         }
     }
     /// (paid, answers left) for a key, or None for a key this ledger does not know.
-    pub fn status(&mut self, key: &str) -> Res<Option<(bool, u64)>> {
-        let h = hash(key); let get = |p: &Pay| p.keys.get(&h).map(|k| (k["paid"] == true, k["left"].as_u64().unwrap_or(0)));
-        match get(self) { Some((false, _)) => { self.poll()?; Ok(get(self)) } x => Ok(x) }
+    /// An error means this key may have been paid, but the chain could not be read to tell.
+    pub fn status(&self, key: &str) -> Res<Option<(bool, u64)>> {
+        match self.keys.get(hash(key)).map(|k| (k["paid"] == true, k["left"].as_u64().unwrap_or(0))) { Some((false, _)) if self.trouble.is_some() => Err(self.trouble.clone().unwrap()), x => Ok(x) }
     }
     /// Takes one answer from a key, on disk first.
     pub fn take(&mut self, key: &str) -> Res<u64> {
@@ -137,16 +154,43 @@ impl Pay {
     }
 }
 
+/// Reads the next stretch of the chain and activates the keys it pays for. The ledger is locked to
+/// plan the read and to write down what was found, never while the node is thinking.
+/// True when there are more blocks to read.
+fn step(p: &Mutex<Pay>, chain: &dyn Chain, span: &mut u64) -> Res<bool> {
+    let head = num(&chain.call("eth_blockNumber", json!([]))?)?.saturating_sub(DEPTH);
+    let (from, to, q) = {
+        let mut p = lock(p); p.head = p.head.max(head); if !p.waiting() || p.next > head { return Ok(false) }
+        let (from, to) = (p.next, head.min(p.next + *span - 1));
+        (from, to, json!([{"address": p.token, "fromBlock": format!("0x{from:x}"), "toBlock": format!("0x{to:x}"), "topics": [TRANSFER, null, format!("0x{:0>64}", &p.to[2..])]}]))
+    };
+    // many nodes refuse a wide range: ask for less, then widen again
+    let logs = match chain.call("eth_getLogs", q) { Ok(l) => l, Err(_) if *span > 100 => { *span /= 10; return Ok(true) } Err(e) => return Err(e) };
+    let logs = logs.as_array().ok_or("the node sent no list of transfers")?; *span = (*span * 2).min(SPAN);
+    let mut p = lock(p); if p.next != from { return Ok(true) }
+    for l in logs { p.credit(l) } p.next = to + 1; p.save()?; Ok(p.next <= head)
+}
+/// Follows the chain for as long as the server runs: closely while someone is paying, slowly otherwise.
+pub fn watch(p: &Mutex<Pay>) {
+    let chain = lock(p).chain.clone(); let mut span = SPAN;
+    loop {
+        let r = step(p, &*chain, &mut span); let mut l = lock(p);
+        if let Err(e) = &r { if l.trouble.is_none() { eprintln!("reading the chain: {e}") } }
+        l.trouble = r.as_ref().err().cloned(); let calm = if l.waiting() { 5 } else { 15 }; drop(l);
+        if r == Ok(true) { continue }
+        for _ in 0..calm { std::thread::sleep(Duration::from_secs(1)); if lock(p).fresh() { break } }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
-    const ME: &str = "0x00000000000000000000000000000000000000Aa";
-    #[derive(Default)] struct Net { head: u64, logs: Vec<(u64, J)>, max_span: u64 }
-    struct Fake(Rc<RefCell<Net>>);
+        const ME: &str = "0x00000000000000000000000000000000000000Aa";
+    #[derive(Default)] struct Net { head: u64, logs: Vec<(u64, J)>, max_span: u64, down: bool }
+    struct Fake(Arc<Mutex<Net>>);
     impl Chain for Fake {
         fn call(&self, m: &str, p: J) -> Res<J> {
-            let n = self.0.borrow(); Ok(match m {
+            let n = self.0.lock().unwrap(); if n.down { return Err("node down".into()) } Ok(match m {
                 "eth_chainId" => json!("0x1237"), "eth_blockNumber" => json!(format!("0x{:x}", n.head)),
                 "eth_call" => if p[0]["data"] == "0x313ce567" { json!(format!("0x{:064x}", 18)) } else { json!(format!("0x{:064x}{:064x}{:0<64}", 32, 6, "505954484941")) },
                 "eth_getLogs" => { let (a, b) = (num(&p[0]["fromBlock"])?, num(&p[0]["toBlock"])?); if b - a + 1 > n.max_span { return Err("range too wide".into()) } J::Array(n.logs.iter().filter(|l| l.0 >= a && l.0 <= b).map(|l| l.1.clone()).collect()) }
@@ -154,11 +198,12 @@ mod tests {
         }
     }
     fn log(token: &str, to: &str, amt: &str, i: u32) -> J { json!({"address": token, "topics": [TRANSFER, format!("0x{:064x}", 7), format!("0x{:0>64}", &to.to_ascii_lowercase()[2..])], "data": format!("0x{:064x}", amt.parse::<u128>().unwrap()), "transactionHash": format!("0x{i:x}"), "logIndex": "0x0"}) }
-    fn shop(name: &str) -> (Pay, Rc<RefCell<Net>>, PathBuf) {
-        let n = Rc::new(RefCell::new(Net { head: 50_000, max_span: 1000, ..Default::default() })); let f = std::env::temp_dir().join(format!("pythia-pay-{name}-{}.json", std::process::id())); fs::remove_file(&f).ok();
-        (Pay::open(Box::new(Fake(n.clone())), CHAIN, TOKEN, ME, "10", f.clone()).unwrap(), n, f)
+    fn shop(name: &str) -> (Mutex<Pay>, Arc<Mutex<Net>>, PathBuf) {
+        let n = Arc::new(Mutex::new(Net { head: 50_000, max_span: 1000, ..Default::default() })); let f = std::env::temp_dir().join(format!("pythia-pay-{name}-{}.json", std::process::id())); fs::remove_file(&f).ok();
+        (Mutex::new(Pay::open(Arc::new(Fake(n.clone())), CHAIN, TOKEN, ME, "10", f.clone()).unwrap()), n, f)
     }
-    fn look(p: &mut Pay, k: &str) -> Option<(bool, u64)> { p.last = None; p.status(k).unwrap() }
+    fn read(p: &Mutex<Pay>) { let c = lock(p).chain.clone(); let mut span = SPAN; while step(p, &*c, &mut span).unwrap() {} }
+    fn look(p: &Mutex<Pay>, k: &str) -> Option<(bool, u64)> { read(p); lock(p).status(k).unwrap() }
     #[test]
     fn money_is_exact() {
         assert_eq!(parse("10", 18).unwrap(), 10u128.pow(19)); assert_eq!(parse("0.5", 6).unwrap(), 500_000); assert_eq!(parse("0.000001", 18).unwrap(), 10u128.pow(12));
@@ -167,21 +212,42 @@ mod tests {
     }
     #[test]
     fn the_exact_transfer_activates_its_key_and_only_once() {
-        let (mut p, n, f) = shop("once"); assert_eq!(p.price_text(), "10 PYTHIA");
-        let a = p.invoice(2).unwrap(); let b = p.invoice(2).unwrap(); let (ka, kb) = (a["api_key"].as_str().unwrap(), b["api_key"].as_str().unwrap()); assert_ne!(a["amount_units"], b["amount_units"]);
+        let (p, n, f) = shop("once"); assert_eq!(lock(&p).price_text(), "10 PYTHIA");
+        let a = lock(&p).invoice(2, "a").unwrap(); let b = lock(&p).invoice(2, "a").unwrap(); let (ka, kb) = (a["api_key"].as_str().unwrap(), b["api_key"].as_str().unwrap()); assert_ne!(a["amount_units"], b["amount_units"]);
         let u = a["amount_units"].as_str().unwrap(); let less = (u.parse::<u128>().unwrap() - 1).to_string();
-        { let mut n = n.borrow_mut(); n.head = 60_000; n.logs = vec![(50_010, log(TOKEN, ME, &less, 1)), (50_011, log("0x00000000000000000000000000000000000000bb", ME, u, 2)), (50_012, log(TOKEN, "0x00000000000000000000000000000000000000cc", u, 3)), (59_995, log(TOKEN, ME, u, 4))]; }
-        assert_eq!(look(&mut p, ka), Some((false, 0))); // wrong amount, wrong token, wrong wallet, and one not deep enough yet
-        n.borrow_mut().head = 60_100; assert_eq!(look(&mut p, ka), Some((true, 2))); assert_eq!(look(&mut p, kb), Some((false, 0)));
-        assert_eq!(p.take(ka).unwrap(), 1); assert_eq!(p.take(ka).unwrap(), 0); assert!(p.take(ka).is_err()); assert!(p.take(kb).is_err()); assert!(p.take("pyk_guess").is_err()); assert_eq!(look(&mut p, "pyk_guess"), None);
+        { let mut n = n.lock().unwrap(); n.head = 60_000; n.logs = vec![(50_010, log(TOKEN, ME, &less, 1)), (50_011, log("0x00000000000000000000000000000000000000bb", ME, u, 2)), (50_012, log(TOKEN, "0x00000000000000000000000000000000000000cc", u, 3)), (59_995, log(TOKEN, ME, u, 4))]; }
+        assert_eq!(look(&p, ka), Some((false, 0))); // wrong amount, wrong token, wrong wallet, and one not deep enough yet
+        n.lock().unwrap().head = 60_100; assert_eq!(look(&p, ka), Some((true, 2))); assert_eq!(look(&p, kb), Some((false, 0)));
+        { let mut p = lock(&p); assert_eq!(p.take(ka).unwrap(), 1); assert_eq!(p.take(ka).unwrap(), 0); assert!(p.take(ka).is_err()); assert!(p.take(kb).is_err()); assert!(p.take("pyk_guess").is_err()); }
+        assert_eq!(look(&p, "pyk_guess"), None);
         // the same transfer seen again credits nothing, and a restart keeps the ledger
-        p.next = 50_000; look(&mut p, kb); assert_eq!(look(&mut p, ka), Some((true, 0)));
-        let earned = p.earned; drop(p); let mut p = Pay::open(Box::new(Fake(n)), CHAIN, TOKEN, ME, "10", f.clone()).unwrap(); assert_eq!(p.earned, earned); assert_eq!(look(&mut p, kb), Some((false, 0)));
+        lock(&p).next = 50_000; look(&p, kb); assert_eq!(look(&p, ka), Some((true, 0)));
+        let earned = lock(&p).earned; drop(p); let p = Mutex::new(Pay::open(Arc::new(Fake(n)), CHAIN, TOKEN, ME, "10", f.clone()).unwrap()); assert_eq!(lock(&p).earned, earned); assert_eq!(look(&p, kb), Some((false, 0)));
         let t = fs::read_to_string(&f).unwrap(); assert!(!t.contains(ka) && !t.contains(kb)); fs::remove_file(f).ok();
     }
     #[test]
+    fn one_client_cannot_block_the_others() {
+        let (p, n, f) = shop("limit"); let mut p = lock(&p);
+        for _ in 0..PER_HOUR { p.invoice(1, "spam").unwrap(); } assert!(matches!(p.invoice(1, "spam"), Err(No::Many(_)))); let mine = p.invoice(1, "buyer").unwrap(); assert!(matches!(p.invoice(0, "buyer"), Err(No::Bad(_))));
+        // full: an invoice still within its two hours is never dropped to make room
+        for i in 0..MAX_OPEN - PER_HOUR - 1 { p.invoice(1 + (i % 50) as u64, &format!("c{i}")).unwrap(); } assert!(matches!(p.invoice(1, "late"), Err(No::Many(_))));
+        let spam = p.keys.as_object().unwrap().keys().find(|h| **h != hash(mine["api_key"].as_str().unwrap())).unwrap().clone();
+        p.keys[&spam]["at"] = json!(now() - VALID - 601); p.invoice(1, "late").unwrap(); assert!(p.keys.get(&spam).is_none()); assert_eq!(p.status(mine["api_key"].as_str().unwrap()).unwrap(), Some((false, 0)));
+        drop(n); fs::remove_file(f).ok();
+    }
+    #[test]
+    fn a_payment_made_while_the_server_was_off_is_found_before_its_invoice_expires() {
+        let (p, n, f) = shop("off"); let v = lock(&p).invoice(3, "a").unwrap(); let k = v["api_key"].as_str().unwrap(); lock(&p).keys[&hash(k)]["at"] = json!(now() - KEPT - 60); lock(&p).save().unwrap(); drop(p);
+        { let mut n = n.lock().unwrap(); n.head = 2_000_000; n.logs = vec![(51_000, log(TOKEN, ME, v["amount_units"].as_str().unwrap(), 9))]; }
+        let p = Mutex::new(Pay::open(Arc::new(Fake(n.clone())), CHAIN, TOKEN, ME, "10", f.clone()).unwrap());
+        lock(&p).invoice(1, "b").unwrap(); assert_eq!(look(&p, k), Some((true, 3)));
+        // a node that goes down says so for unpaid keys and leaves paid ones alone
+        let u = lock(&p).invoice(1, "c").unwrap(); n.lock().unwrap().down = true; let c = lock(&p).chain.clone(); let e = step(&p, &*c, &mut 100).unwrap_err(); lock(&p).trouble = Some(e);
+        assert!(lock(&p).status(u["api_key"].as_str().unwrap()).is_err()); assert_eq!(lock(&p).status(k).unwrap(), Some((true, 3))); assert!(matches!(lock(&p).invoice(1, "d"), Err(No::Down(_)))); fs::remove_file(f).ok();
+    }
+    #[test]
     fn refuses_bad_set_ups() {
-        let (_p, n, f) = shop("bad"); let open = |id, to: &str, price: &str| Pay::open(Box::new(Fake(n.clone())), id, TOKEN, to, price, f.clone()).err().unwrap_or_default();
+        let (_p, n, f) = shop("bad"); let open = |id, to: &str, price: &str| Pay::open(Arc::new(Fake(n.clone())), id, TOKEN, to, price, f.clone()).err().unwrap_or_default();
         assert!(open(1, ME, "10").contains("chain 4663")); assert!(open(CHAIN, "0x12", "10").contains("--pay-to")); assert!(open(CHAIN, ME, "free").contains("not a price"));
         assert!(open(CHAIN, "0x00000000000000000000000000000000000000dd", "10").contains("--ledger")); fs::remove_file(f).ok();
     }
