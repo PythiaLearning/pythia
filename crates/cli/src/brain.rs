@@ -187,7 +187,7 @@ fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tel
 /// Read a token on its own thread: no model is needed for it.
 pub fn check(token: String, tell: Sender<Tell>, stop: Arc<AtomicBool>) {
     std::thread::spawn(move || {
-        let r = chain::check(&chain::Http::default(), &token, &rules(), &mut |s| { tell.send(Tell::Reading(s.into())).ok(); }); if stop.load(Ordering::SeqCst) { return }
+        let d = desk(); let r = chain::check(&chain::Http::new(&d.key()), &token, &d.rules, &mut |s| { tell.send(Tell::Reading(s.into())).ok(); }); if stop.load(Ordering::SeqCst) { return }
         tell.send(match r { Ok(r) => Tell::Checked(Box::new(r)), Err(e) => Tell::CheckFailed(e) }).ok();
     });
 }

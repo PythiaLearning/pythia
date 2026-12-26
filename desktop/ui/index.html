@@ -157,13 +157,13 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
 
     <!-- CHECK A TOKEN -->
     <section class="view" id="v-tokens">
-      <div class="head"><div><h1>Check a token</h1><p>Paste a contract from Robinhood Chain. Every number is read from the chain itself, then held against your rules.</p></div></div>
+      <div class="head"><div><h1>Check a token</h1><p>Paste a contract from Robinhood Chain. Pythia adds up its transfers from the chain itself, then holds the result against your rules.</p></div></div>
       <form class="row" id="tkForm"><input class="field mono" id="tkAdr" placeholder="0x…" spellcheck="false" autocomplete="off" aria-label="The token's contract"><button class="btn hot" id="tkGo">Check it</button></form>
       <p class="msg" id="tkMsg" role="status"></p>
       <div class="cols tk">
-        <div class="card"><p class="empty" id="tkEmpty">Who holds it, who launched it, where the liquidity is.<br>The answer takes about ten seconds.</p><div id="tkRep" hidden></div></div>
+        <div class="card"><p class="empty" id="tkEmpty">Who holds it, who launched it, where the liquidity is.<br>It takes ten to thirty seconds.</p><div id="tkRep" hidden></div></div>
         <div>
-          <div class="card"><h2>Your rules</h2><div class="rules" id="tkRules"></div><p class="msg" id="tkCalls"></p></div>
+          <div class="card"><h2>Your rules</h2><div class="rules" id="tkRules"></div><details><summary>Follow the money further</summary><p class="mid" style="font-size:13px;margin:8px 0">With your own free key from dev.blockscout.com, Pythia also reads which wallet first paid each holder. The key stays on this computer.</p><div class="row"><input class="field mono" id="tkKey" type="password" placeholder="proapi_…" autocomplete="off" aria-label="Blockscout key"><button type="button" class="btn ghost sm" id="tkKeySave">Save</button></div></details><p class="msg" id="tkCalls"></p></div>
           <div class="card" id="tkSeenCard" hidden><h2>Checked</h2><div class="mlist" id="tkSeen" style="margin:0"></div></div>
         </div>
       </div>

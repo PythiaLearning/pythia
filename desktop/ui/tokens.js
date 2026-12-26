@@ -45,11 +45,13 @@ async function loadTokens() {
   const d = await invoke('tokens').catch(fail); if (!d) return null; const cur = K.rep && K.rep.address;
   $('tkRules').innerHTML = d.rules.map(r => `<label><span>${esc(r.text.replace(/ %$/, ''))}</span><em>${/%$/.test(r.text) ? '%' : ''}</em><input type="number" min="0" step="any" value="${r.value}" data-r="${r.name}"></label>`).join('');
   $('tkRules').querySelectorAll('input').forEach(i => i.onchange = async () => { const v = parseFloat(i.value); if (!(v >= 0)) return loadTokens(); await invoke('token_rule', { name: i.dataset.r, value: v }).catch(fail); if (K.rep) await openToken(K.rep.address); });
-  $('tkSeenCard').hidden = !d.seen.length;
+  $('tkKey').placeholder = d.key ? 'a key is saved' : 'proapi_…'; $('tkSeenCard').hidden = !d.seen.length;
   $('tkSeen').innerHTML = d.seen.map(t => `<div class="mv${t.address === cur ? ' on' : ''}"><button type="button" class="mi" data-a="${esc(t.address)}"><span><b>${esc(t.name)}</b><small>${esc(t.symbol)} · ${t.flags ? t.flags + (t.flags > 1 ? ' rules broken' : ' rule broken') : 'within your rules'}</small></span><span class="tag">${t.keep === true ? 'kept' : t.keep === false ? 'passed' : ''}</span></button></div>`).join('');
   $('tkSeen').querySelectorAll('.mi').forEach(b => b.onclick = () => openToken(b.dataset.a));
   $('tkCalls').textContent = d.calls ? `Pythia learned from ${d.calls} call${d.calls > 1 ? 's' : ''} of yours.` : ''; return d;
 }
+
+$('tkKeySave').onclick = () => invoke('token_key', { key: $('tkKey').value }).then(() => { toast($('tkKey').value.trim() ? 'Key saved.' : 'No key: the public node alone.'); $('tkKey').value = ''; return loadTokens(); }, fail);
 
 // ---------- the image to share ----------
 /** One check in a few words. */

@@ -1,4 +1,4 @@
-//! A token of Robinhood Chain, read from the public node and the public explorer, and checked against the
+//! A token of Robinhood Chain, read from the public node of the chain, and checked against the
 //! user's rules. Every number comes from the chain and carries the address it was read from; nothing here
 //! guesses, and what could not be read is said to be unknown.
 //!
@@ -8,7 +8,16 @@ use crate::{tools, Res};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub trait Net { /** the explorer's JSON API, from the path after /api/v2 */ fn api(&self, path: &str) -> Res<J>; /** the node */ fn rpc(&self, method: &str, params: J) -> Res<J>; }
+/// What a report is read from. The node is enough; an explorer adds where the ether of a wallet came from.
+pub trait Net {
+    fn rpc(&self, method: &str, params: J) -> Res<J>;
+    fn many(&self, list: Vec<(&'static str, J)>) -> Vec<Res<J>> { list.into_iter().map(|(m, p)| self.rpc(m, p)).collect() }
+    /// Dollars for one ether, 0 when nobody knows.
+    fn ether(&self) -> Res<f64>;
+    /// Is there an explorer? Then `api` asks it, from the path after /api/v2.
+    fn more(&self) -> bool { false }
+    fn api(&self, _path: &str) -> Res<J> { Err("no explorer".into()) }
+}
 
 // events, by the hash of their signature
 const LAUNCHED: &str = "0x8d4aad4953d0ca700d468f3753aa14432d1b35b43ec6409f051fb6aa43a89607"; // TokenLaunched(token, curve, deployer, pair, config, threshold)
@@ -23,6 +32,17 @@ const SPAN: u64 = 10_000_000;
 const FIRST: u64 = 35;
 /// A wallet that has sent this many transactions is an exchange, a bridge or a relayer: sharing it links nobody.
 const SERVICE: f64 = 5000.0;
+const TRANSFER: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"; // Transfer(from, to, value)
+/// Pons on Robinhood Chain: only its own factory and locker count, anybody can copy an event.
+const FACTORY: &str = "0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e";
+const LOCKER: &str = "0x267444d099b10fb5ed7c3cc7b7c767adca574952";
+/// The first block with a launch in it, rounded down.
+const SINCE: u64 = 27_000_000;
+/// The Uniswap V4 pools, all in one contract.
+const POOLS: &str = "0x8366a39cc670b4001a1121b8f6a443a643e40951";
+/// Requests spent on the transfers of one token before giving up.
+const PAGES: usize = 70;
+const DEAD: &str = "00000000000000000000000000000000dead";
 const ZERO: &str = "0x0000000000000000000000000000000000000000";
 
 /// What the user accepts. Percentages, but for `max_launches`.
@@ -98,7 +118,6 @@ fn logs(net: &dyn Net, addr: &str, topics: J, from: u64, to: u64) -> Res<Vec<J>>
     let (mut v, mut a) = (vec![], from);
     while a <= to { let b = (a + SPAN - 1).min(to); let r = net.rpc("eth_getLogs", json!([{"address": addr, "topics": topics, "fromBlock": format!("0x{a:x}"), "toBlock": format!("0x{b:x}")}]))?; v.extend(r.as_array().cloned().unwrap_or_default()); a = b + 1 } Ok(v)
 }
-fn balance(net: &dyn Net, token: &str, w: &str) -> Res<f64> { Ok(hex(net.rpc("eth_call", json!([{"to": token, "data": format!("0x70a08231{}", &pad(w)[2..])}, "latest"]))?.as_str().unwrap_or("0x"))) }
 /// Uniswap V4 keeps every pool in one contract: the price and the depth are read from its storage.
 fn pool_state(net: &dyn Net, manager: &str, id: &str) -> Res<(f64, f64)> {
     let raw: Vec<u8> = (2..66).step_by(2).filter_map(|i| u8::from_str_radix(id.get(i..i + 2)?, 16).ok()).collect(); if raw.len() != 32 { return Err("bad pool id".into()) }
@@ -107,56 +126,95 @@ fn pool_state(net: &dyn Net, manager: &str, id: &str) -> Res<(f64, f64)> {
     let (a, l) = (load(&slot)?, load(&s3)?); Ok((a.get(26..66).map_or(0.0, hex) / 2f64.powi(96), l.get(34..66).map_or(0.0, hex)))
 }
 
-/// What a holder is, from what the explorer knows of its contract.
-fn kind(h: &J) -> &'static str {
-    let a = &h["address"]; let addr = low(&a["hash"]); if addr == ZERO || addr.ends_with("00000000000000000000000000000000dead") { return "burn" }
-    if a["is_contract"].as_bool() != Some(true) { return "wallet" } if a["proxy_type"].as_str() == Some("eip7702") { return "wallet" }
-    let mut n = low(&a["name"]); for i in a["implementations"].as_array().into_iter().flatten() { n.push(' '); n.push_str(&low(&i["name"])) } let has = |w: &[&str]| w.iter().any(|w| n.contains(w));
-    if has(&["poolmanager", "pool", "pair", "bondingcurve"]) { "pool" } else if has(&["lock", "vesting"]) { "locked" } else if has(&["account", "wallet", "safe", "erc1967proxy"]) { "wallet" } else { "contract" }
+/// What stands at an address, from its code alone: contracts of the chain that are known, a pool that says so, a wallet.
+fn kinds(net: &dyn Net, list: &[String], curve: &str) -> BTreeMap<String, &'static str> {
+    let mut out: BTreeMap<String, &'static str> = BTreeMap::new(); let known = |a: &str| if a == ZERO || a.ends_with(DEAD) { Some("burn") } else if a == POOLS || a == curve { Some("pool") } else if a == LOCKER { Some("locked") } else { None };
+    let ask: Vec<&String> = list.iter().filter(|a| match known(a) { Some(k) => { out.insert(a.to_string(), k); false } None => true }).collect(); let mut deep = vec![];
+    for (a, c) in ask.iter().zip(net.many(ask.iter().map(|a| ("eth_getCode", json!([a, "latest"]))).collect())) { let c = c.ok().and_then(|c| c.as_str().map(String::from)).unwrap_or_default(); if c.len() > 2 && !c.starts_with("0xef0100") { deep.push(a.to_string()); out.insert(a.to_string(), "contract"); } else { out.insert(a.to_string(), "wallet"); } }
+    // a pair of Uniswap V2 or V3 answers token0()
+    for (a, r) in deep.iter().zip(net.many(deep.iter().map(|a| ("eth_call", json!([{"to": a, "data": "0x0dfe1681"}, "latest"]))).collect())) { if r.ok().and_then(|r| r.as_str().map(|s| s.len() == 66 && s != format!("0x{}", "0".repeat(64)))).unwrap_or(false) { out.insert(a.clone(), "pool"); } } out
+}
+/// Every transfer of a token, added up: what each address holds, and who gave to whom.
+struct Moves { held: BTreeMap<String, i128>, given: BTreeMap<(String, String), i128>, n: usize }
+fn moves(net: &dyn Net, token: &str, from: u64, to: u64, on: &mut dyn FnMut(&str)) -> Res<Option<Moves>> {
+    let (mut m, mut a, mut step, mut pages) = (Moves { held: BTreeMap::new(), given: BTreeMap::new(), n: 0 }, from, SPAN, 0);
+    while a <= to {
+        let b = (a + step - 1).min(to); pages += 1; if pages > PAGES { return Ok(None) }
+        let r = match net.rpc("eth_getLogs", json!([{"address": token, "topics": [TRANSFER], "fromBlock": format!("0x{a:x}"), "toBlock": format!("0x{b:x}")}])) { Ok(r) => r, Err(e) if e.contains("limit") || e.contains("too ") || e.contains("timeout") => { if step < 2 { return Ok(None) } step /= 2; continue } Err(e) => return Err(e) };
+        let v = r.as_array().cloned().unwrap_or_default();
+        for l in &v { let (f, t) = (who(&topic(l, 1)), who(&topic(l, 2))); let d = l["data"].as_str().unwrap_or("0x"); let x = d.get(34..66).and_then(|h| u128::from_str_radix(h, 16).ok()).map_or(0, |x| x.min(i128::MAX as u128 / 4) as i128); if f.is_empty() || t.is_empty() { continue } *m.held.entry(f.clone()).or_default() -= x; *m.held.entry(t.clone()).or_default() += x; if f != ZERO { *m.given.entry((f, t)).or_default() += x } }
+        m.n += v.len(); a = b + 1; if v.len() < 4000 { step = (step * 2).min(SPAN) } if a <= to && m.n > 0 { on(&format!("its transfers, {} so far", m.n)) }
+    }
+    Ok(Some(m))
+}
+/// The words a contract gives for its name: control characters are dropped, a name must not write on the terminal.
+fn words(r: &Res<J>) -> String {
+    let s = r.as_ref().ok().and_then(|r| r.as_str()).unwrap_or("0x"); let b: Vec<u8> = (2..s.len()).step_by(2).filter_map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect();
+    let t = if b.len() >= 96 { let n = b[56..64].iter().fold(0usize, |a, x| (a << 8) | *x as usize); &b[64..(64 + n.min(200)).min(b.len())] } else { &b[..] }; let t: String = String::from_utf8_lossy(t).chars().filter(|c| !c.is_control() && *c != '\u{fffd}').take(48).collect(); if t.trim().is_empty() { "?".into() } else { t.trim().into() }
+}
+/// Wallets that belong together, and why.
+#[derive(Default)]
+struct Links { up: BTreeMap<String, String>, why: Vec<(String, &'static str)> }
+impl Links {
+    fn root(&self, a: &str) -> String { let mut a = a.to_string(); while let Some(b) = self.up.get(&a) { if *b == a { break } a = b.clone() } a }
+    fn join(&mut self, a: &str, b: &str, why: &'static str) { let (x, y) = (self.root(a), self.root(b)); self.up.entry(a.into()).or_insert_with(|| a.into()); self.up.entry(b.into()).or_insert_with(|| b.into()); if x != y { self.up.insert(y, x); } self.why.push((a.into(), why)) }
+    fn group(&self, a: &str) -> Vec<String> { if !self.up.contains_key(a) { return vec![] } let r = self.root(a); self.up.keys().filter(|k| self.root(k) == r).cloned().collect() }
+    fn reasons(&self, a: &str) -> String { let r = self.root(a); let mut v: Vec<&str> = vec![]; for (x, w) in &self.why { if self.root(x) == r && !v.contains(w) { v.push(w) } } v.join(", ") }
 }
 
 /// Read a token and check it. `on` hears what is being read.
 pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)) -> Res<Report> {
     let token = find_address(token).ok_or("Paste the token's contract: 0x and 40 characters")?; let mut checks: Vec<Check> = vec![]; let mut add = |id: &'static str, ok: Option<bool>, title: &str, text: String, who: Vec<String>| checks.push(Check { id, ok, title: title.into(), text, who });
-    on("the token"); let t = net.api(&format!("/tokens/{token}")).map_err(|e| if e.contains("404") { "There is no token at this address on Robinhood Chain".into() } else { e })?;
-    if t["type"].as_str() != Some("ERC-20") { return Err("This address is not a token (ERC-20) on Robinhood Chain".into()) }
-    let dec = 10f64.powf(f(&t["decimals"])); let supply = f(&t["total_supply"]) / dec; if supply <= 0.0 { return Err("This token has no supply".into()) } let share = |x: f64| 100.0 * x / supply;
-    let (name, symbol) = (t["name"].as_str().unwrap_or("?").to_string(), t["symbol"].as_str().unwrap_or("?").to_string()); let info = net.api(&format!("/addresses/{token}"))?; let burned = f(&t["burned_supply"]) / dec;
+    on("the token"); let head = block(&net.rpc("eth_blockNumber", json!([]))?); let ask = |to: &str, d: &str| ("eth_call", json!([{"to": to, "data": d}, "latest"]));
+    let m = net.many(vec![("eth_getCode", json!([token, "latest"])), ask(&token, "0x06fdde03"), ask(&token, "0x95d89b41"), ask(&token, "0x313ce567"), ask(&token, "0x18160ddd")]); let num = |r: &Res<J>| r.as_ref().ok().and_then(|r| r.as_str()).filter(|s| s.len() > 2).map(hex);
+    if m[0].as_ref().map_err(|e| e.clone())?.as_str().unwrap_or("0x").len() <= 2 { return Err("There is no token at this address on Robinhood Chain".into()) }
+    let (Some(places), Some(total)) = (num(&m[3]), num(&m[4])) else { return Err("This address is not a token (ERC-20) on Robinhood Chain".into()) }; let dec = 10f64.powf(places); let supply = total / dec; if supply <= 0.0 || places > 36.0 { return Err("This token has no supply".into()) }
+    let share = |x: f64| 100.0 * x / supply; let (name, symbol) = (words(&m[1]), words(&m[2]));
 
-    on("who holds it"); let hs = net.api(&format!("/tokens/{token}/holders"))?; let holders: Vec<(String, f64, &'static str, String)> = hs["items"].as_array().into_iter().flatten().map(|h| (low(&h["address"]["hash"]), f(&h["value"]) / dec, kind(h), h["address"]["name"].as_str().unwrap_or("").to_string())).collect();
-    let owners: Vec<&(String, f64, &'static str, String)> = holders.iter().filter(|h| matches!(h.2, "wallet" | "contract")).collect();
-
-    // the launch
-    on("how it was launched"); let head = block(&net.rpc("eth_blockNumber", json!([]))?); let ctx = info["creation_transaction_hash"].as_str().or(info["creation_tx_hash"].as_str()).unwrap_or("").to_string();
-    let rc = if ctx.is_empty() { J::Null } else { net.rpc("eth_getTransactionReceipt", json!([ctx]))? }; let start = block(&rc["blockNumber"]); let rl: Vec<J> = rc["logs"].as_array().cloned().unwrap_or_default();
+    // the launch: Pons tells who launched what, in its own events
+    on("how it was launched"); let mut launch: Option<J> = None; let mut b = head; while launch.is_none() && b >= SINCE { let a = b.saturating_sub(SPAN - 1).max(SINCE); launch = logs(net, FACTORY, json!([LAUNCHED, pad(&token)]), a, b)?.into_iter().next(); b = a - 1 } let pons = launch.is_some();
+    let ctx = launch.as_ref().and_then(|l| l["transactionHash"].as_str()).unwrap_or("").to_string(); let rc = if pons { net.rpc("eth_getTransactionReceipt", json!([ctx]))? } else { J::Null }; let rl: Vec<J> = rc["logs"].as_array().cloned().unwrap_or_default();
+    let mut start = launch.as_ref().map_or(0, |l| block(&l["blockNumber"])); let mut deployer = launch.as_ref().map(|l| who(&topic(l, 3))).unwrap_or_default();
+    let (curve, goal, pair) = launch.as_ref().map(|l| (who(&topic(l, 2)), word(l, 2), l["data"].as_str().and_then(|d| d.get(26..66)).map(|a| format!("0x{}", a.to_lowercase())).unwrap_or_default())).unwrap_or_default();
+    let exempt: BTreeSet<String> = rl.iter().filter(|l| topic(l, 0) == EXEMPTED && low(&l["address"]) == curve).map(|l| who(&topic(l, 1))).filter(|w| *w != deployer && !w.is_empty()).collect();
+    let mut early: BTreeMap<String, f64> = BTreeMap::new(); if pons { for l in logs(net, &curve, json!([CURVE_BUY]), start, (start + FIRST).min(head))? { *early.entry(who(&topic(&l, 2))).or_default() += word(&l, 1) / dec } }
+    if !pons && net.more() { let i = net.api(&format!("/addresses/{token}"))?; let t = i["creation_transaction_hash"].as_str().or(i["creation_tx_hash"].as_str()).unwrap_or("").to_string(); if !t.is_empty() { let r = net.rpc("eth_getTransactionReceipt", json!([t]))?; deployer = low(&r["from"]); start = block(&r["blockNumber"]) } }
     let born = if start > 0 { net.rpc("eth_getBlockByNumber", json!([format!("0x{start:x}"), false])).ok().map(|b| block(&b["timestamp"]) as i64) } else { None };
-    let launch = rl.iter().find(|l| topic(l, 0) == LAUNCHED && who(&topic(l, 1)) == token); let pons = launch.is_some(); let deployer = launch.map(|l| who(&topic(l, 3))).filter(|d| !d.is_empty()).unwrap_or_else(|| low(&rc["from"]));
-    let (factory, curve, goal) = launch.map(|l| (low(&l["address"]), who(&topic(l, 2)), word(l, 2))).unwrap_or_default(); let pair = launch.and_then(|l| l["data"].as_str().and_then(|d| d.get(26..66)).map(|a| format!("0x{}", a.to_lowercase()))).unwrap_or_default();
-    let exempt: BTreeSet<String> = rl.iter().filter(|l| topic(l, 0) == EXEMPTED && low(&l["address"]) == curve).map(|l| who(&topic(l, 1))).filter(|w| *w != deployer).collect();
-    let mut early: BTreeMap<String, f64> = BTreeMap::new();
-    if pons { for l in logs(net, &curve, json!([CURVE_BUY]), start, (start + FIRST).min(head))? { *early.entry(who(&topic(&l, 2))).or_default() += word(&l, 1) / dec } }
 
-    // wallets that belong together: exempted by the launch itself, funded by the same wallet, or funded at the same moment as the deployer
-    on("where the money of the holders came from"); let mut look: Vec<String> = vec![deployer.clone()]; for w in exempt.iter().chain(early.keys()).chain(owners.iter().filter(|o| share(o.1) >= 0.5 && o.2 == "wallet").take(15).map(|o| &o.0)) { if !look.contains(w) && !w.is_empty() { look.push(w.clone()) } } look.truncate(28);
-    let mut first: BTreeMap<String, (String, i64)> = BTreeMap::new(); let mut unread = 0;
-    for w in &look { match net.api(&format!("/addresses/{w}/transactions?sort=block_number&order=asc")) { Ok(r) => if let Some(x) = r["items"].as_array().and_then(|v| v.iter().find(|x| low(&x["to"]["hash"]) == *w && low(&x["from"]["hash"]) != *w && f(&x["value"]) > 0.0)) { if let Some(ts) = x["timestamp"].as_str().and_then(when) { first.insert(w.clone(), (low(&x["from"]["hash"]), ts)); } }, Err(e) => { if unread == 0 && w == &deployer { return Err(e) } unread += 1 } } }
-    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new(); for (w, (s, _)) in &first { by.entry(s.clone()).or_default().push(w.clone()) }
-    let mut clusters: Vec<(String, Vec<String>)> = vec![];
-    for (s, ws) in by { if ws.len() < 2 || holders.iter().any(|h| h.0 == s && h.2 != "wallet") { continue } let n = net.api(&format!("/addresses/{s}/counters")).map(|c| f(&c["transactions_count"])).unwrap_or(f64::MAX); if n < SERVICE { clusters.push((s, ws)) } }
-    let same: Vec<String> = first.get(&deployer).map(|(_, t0)| first.iter().filter(|(w, (_, t))| **w != deployer && (t - t0).abs() <= 3).map(|x| x.0.clone()).collect()).unwrap_or_default();
-    let held = |w: &str| holders.iter().find(|h| h.0 == w).map(|h| h.1);
-    let mut team: BTreeSet<String> = exempt.iter().cloned().chain(same.iter().cloned()).collect(); for (s, ws) in &clusters { if *s == deployer || ws.contains(&deployer) || team.contains(s) || ws.iter().any(|w| team.contains(w)) { team.extend(ws.iter().cloned()); if *s != deployer { team.insert(s.clone()); } } } team.remove(&deployer); team.retain(|w| !w.is_empty());
-    let mut now_team = 0.0; let mut now_dep = 0.0; let mut left: BTreeMap<String, f64> = BTreeMap::new();
-    for w in team.iter().chain(std::iter::once(&deployer)) { if w.is_empty() { continue } let b = match held(w) { Some(b) => b, None => balance(net, &token, w)? / dec }; left.insert(w.clone(), b); if *w == deployer { now_dep = b } else { now_team += b } }
+    // who holds it: every transfer since the launch, added up
+    on("its transfers"); let mv = moves(net, &token, start, head, on)?; let mut held: BTreeMap<String, f64> = BTreeMap::new(); let mut count = 0usize;
+    if let Some(m) = &mv { for (a, x) in &m.held { if *x > 0 && a != ZERO { count += 1; held.insert(a.clone(), *x as f64 / dec); } } } else if net.more() { let h = net.api(&format!("/tokens/{token}/holders"))?; for h in h["items"].as_array().into_iter().flatten() { held.insert(low(&h["address"]["hash"]), f(&h["value"]) / dec); } count = f(&net.api(&format!("/tokens/{token}"))?["holders_count"]) as usize }
+    let read = !held.is_empty(); on("who holds it"); let mut big: Vec<(String, f64)> = held.iter().map(|(a, x)| (a.clone(), *x)).collect(); big.sort_by(|a, b| b.1.total_cmp(&a.1)); big.truncate(50); let kd = kinds(net, &big.iter().map(|h| h.0.clone()).collect::<Vec<_>>(), &curve);
+    let holders: Vec<(String, f64, &'static str)> = big.iter().map(|h| (h.0.clone(), h.1, kd[&h.0])).collect(); let burned: f64 = held.iter().filter(|h| h.0.ends_with(DEAD)).map(|h| h.1).sum();
+    let owners: Vec<&(String, f64, &'static str)> = holders.iter().filter(|h| matches!(h.2, "wallet" | "contract")).collect();
+
+    // wallets that belong together
+    on("which wallets belong together"); let mut links = Links::default(); for w in &exempt { links.join(&deployer, w, "exempted by the launch itself") }
+    let mut look: Vec<String> = vec![]; for w in std::iter::once(&deployer).chain(&exempt).chain(early.keys()).chain(owners.iter().filter(|o| share(o.1) >= 0.5 && o.2 == "wallet").take(20).map(|o| &o.0)) { if !look.contains(w) && !w.is_empty() { look.push(w.clone()) } } look.truncate(32);
+    if let Some(m) = &mv {
+        // the token itself, handed from one to the other: a giver with many receivers is a service, not a friend
+        let least = supply * dec * 0.0005; let mut from: BTreeMap<&String, Vec<&String>> = BTreeMap::new(); let mut wide: BTreeMap<&String, usize> = BTreeMap::new(); for ((a, b), x) in &m.given { *wide.entry(a).or_default() += 1; if look.contains(b) && a != b && *x as f64 >= least { from.entry(a).or_default().push(b) } }
+        let givers: Vec<String> = from.iter().filter(|(a, v)| wide[*a] <= 100 && (look.contains(a) || v.len() > 1)).map(|x| x.0.to_string()).take(40).collect(); let gk = kinds(net, &givers, &curve); for g in &givers { if gk[g] == "wallet" { for b in &from[g] { links.join(g, b, "the token was sent from one to the other") } } }
+    }
+    let mut unread = 0; if net.more() {
+        // and the first ether they ever received, which only an explorer can find
+        on("where the money of the holders came from"); let mut first: BTreeMap<String, (String, i64)> = BTreeMap::new();
+        for w in &look { match net.api(&format!("/addresses/{w}/transactions?sort=block_number&order=asc")) { Ok(r) => if let Some(x) = r["items"].as_array().and_then(|v| v.iter().find(|x| low(&x["to"]["hash"]) == *w && low(&x["from"]["hash"]) != *w && f(&x["value"]) > 0.0)) { if let Some(ts) = x["timestamp"].as_str().and_then(when) { first.insert(w.clone(), (low(&x["from"]["hash"]), ts)); } }, Err(e) => { if unread == 0 && *w == look[0] { return Err(e) } unread += 1 } } }
+        let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new(); for (w, (s, _)) in &first { by.entry(s.clone()).or_default().push(w.clone()) }
+        for (s, ws) in by { if ws.len() < 2 && !look.contains(&s) { continue } let n = net.api(&format!("/addresses/{s}/counters")).map(|c| f(&c["transactions_count"])).unwrap_or(f64::MAX); if n < SERVICE { for w in ws { links.join(&s, &w, "their first money came from the same wallet") } } }
+        if let Some((_, t0)) = first.get(&deployer).cloned() { for (w, (_, t)) in &first { if *w != deployer && (t - t0).abs() <= 3 { links.join(&deployer, w, "first funded in the same seconds") } } }
+    }
+    let team: BTreeSet<String> = links.group(&deployer).into_iter().filter(|w| *w != deployer).collect(); let hold = |w: &str| held.get(w).cloned().unwrap_or(0.0); let (now_dep, now_team) = (hold(&deployer), team.iter().map(|w| hold(w)).sum::<f64>());
 
     // the liquidity
     on("the liquidity"); let (mut liq, mut mcap, mut price, mut locked, mut pool, mut progress) = (None, None, None, None, String::new(), None); let mut grad = None;
-    let quote = |p: &str| -> Res<(f64, f64)> { if p == ZERO { Ok((f(&net.api("/stats")?["coin_price"]), 1e18)) } else { let q = net.api(&format!("/tokens/{p}"))?; Ok((f(&q["exchange_rate"]), 10f64.powf(f(&q["decimals"])))) } };
+    // the other side of the pool: what one of it is worth, and its decimals
+    let quote = |p: &str| -> Res<(f64, f64)> { if p == ZERO { return Ok((net.ether()?, 1e18)) } let r = net.many(vec![ask(p, "0x95d89b41"), ask(p, "0x313ce567")]); let d = 10f64.powf(num(&r[1]).unwrap_or(18.0)); Ok((match words(&r[0]).to_uppercase().as_str() { "WETH" => net.ether()?, "USDG" | "USDC" | "USDT" | "USDE" => 1.0, _ => 0.0 }, d)) };
     if pons {
-        grad = logs(net, &factory, json!([GRADUATED, pad(&token)]), start, head)?.into_iter().next();
+        grad = logs(net, FACTORY, json!([GRADUATED, pad(&token)]), start, head)?.into_iter().next();
         if let Some(g) = &grad {
             let r = net.rpc("eth_getTransactionReceipt", json!([g["transactionHash"]]))?; let ls: Vec<J> = r["logs"].as_array().cloned().unwrap_or_default();
-            locked = Some(if ls.iter().any(|l| topic(l, 0) == LOCKED && who(&topic(l, 1)) == token) { 100.0 } else { 0.0 });
+            locked = Some(if ls.iter().any(|l| topic(l, 0) == LOCKED && low(&l["address"]) == LOCKER && who(&topic(l, 1)) == token) { 100.0 } else { 0.0 });
             if let Some(p) = ls.iter().find(|l| topic(l, 0) == POOL && (who(&topic(l, 2)) == token || who(&topic(l, 3)) == token)) {
                 pool = topic(p, 1); let (s, l) = pool_state(net, &low(&p["address"]), &pool)?; let first_is_token = who(&topic(p, 2)) == token; let (rate, qd) = quote(&pair)?;
                 // the position covers every price, so the reserves follow from the depth and the price
@@ -164,31 +222,31 @@ pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)
             }
         } else if pair == ZERO && goal > 0.0 { let b = hex(net.rpc("eth_getBalance", json!([curve, "latest"]))?.as_str().unwrap_or("0x")); progress = Some((100.0 * b / goal).min(100.0)) }
     }
-    if mcap.is_none() { let r = f(&t["exchange_rate"]); if r > 0.0 { price = Some(r); mcap = Some(r * (supply - burned)) } }
 
     // what the same wallet launched before
-    on("what the deployer launched before"); let mut past: Vec<(String, u64)> = vec![]; let mut grown = 0;
-    if pons { for l in logs(net, &factory, json!([LAUNCHED, J::Null, J::Null, pad(&deployer)]), 0, head)? { let a = who(&topic(&l, 1)); if a != token { past.push((a, block(&l["blockNumber"]))) } }
-        let list = json!(past.iter().rev().take(200).map(|p| pad(&p.0)).collect::<Vec<_>>()); if !past.is_empty() { grown = logs(net, &factory, json!([GRADUATED, list]), past.iter().map(|p| p.1).min().unwrap_or(0), head)?.len() } }
+    let mut past: Vec<(String, u64)> = vec![]; let mut grown = 0;
+    if pons { on("what the deployer launched before"); for l in logs(net, FACTORY, json!([LAUNCHED, J::Null, J::Null, pad(&deployer)]), SINCE, head)? { let a = who(&topic(&l, 1)); if a != token { past.push((a, block(&l["blockNumber"]))) } }
+        let list = json!(past.iter().rev().take(200).map(|p| pad(&p.0)).collect::<Vec<_>>()); if !past.is_empty() { grown = logs(net, FACTORY, json!([GRADUATED, list]), past.iter().map(|p| p.1).min().unwrap_or(0), head)?.len() } }
 
     // ---------- the checks ----------
     let mut vals = serde_json::Map::new(); macro_rules! val { ($k:expr, $v:expr) => { { vals.insert($k.to_string(), json!($v)); } } }
-    let label = |k: &str| match k { "pool" => "pool", "burn" => "burn", "locked" => "exchange", _ => "" };
-    let cluster_of = |w: &str| clusters.iter().find(|c| c.1.iter().any(|x| x == w)).map(|c| c.0.clone()).or_else(|| team.contains(w).then(|| deployer.clone()));
-    let hargs = json!({"supply": supply, "top": 10, "holders": holders.iter().map(|h| { let mut o = json!({"address": h.0, "balance": h.1}); if !label(h.2).is_empty() { o["label"] = json!(label(h.2)) } if let Some(c) = cluster_of(&h.0) { o["funded_by"] = json!(c) } o }).collect::<Vec<_>>(), "rules": {"max_wallet": rules.max_wallet, "max_cluster": rules.max_linked, "max_top": rules.max_top}});
-    let hm = tools::holder_map(&hargs)?; let big = f(&hm["largest"]["pct"]); let bw = low(&hm["largest"]["address"]); val!("wallet", big);
-    add("wallet", Some(big <= rules.max_wallet), "Largest wallet", if bw.is_empty() { "no wallet holds it".into() } else { format!("{} holds {}{}", short(&bw), pct(big), if bw == deployer { ", and it is the deployer" } else if team.contains(&bw) { ", and it is linked to the deployer" } else { "" }) }, vec![bw]);
-    let top = f(&hm["top_pct"]); val!("top", top); add("top", Some(top <= rules.max_top), "Top 10 wallets", format!("{} together, out of {} holders", pct(top), t["holders_count"].as_str().unwrap_or("?")), vec![]);
-    let groups: Vec<J> = hm["clusters"].as_array().cloned().unwrap_or_default(); let lp = groups.first().map_or(0.0, |c| f(&c["pct"])); if unread <= look.len() / 3 { val!("linked", lp) }
-    add("linked", if unread > look.len() / 3 { None } else { Some(lp <= rules.max_linked) }, "Linked wallets", if lp > 0.0 { let c = &groups[0]; format!("{} hold {} and share the same origin, {}", many(f(&c["wallets"]) as usize, "wallet"), pct(lp), short(c["funded_by"].as_str().unwrap_or("?"))) } else { format!("none among the {} largest", many(look.len(), "wallet")) }, groups.first().and_then(|c| c["addresses"].as_array()).into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect());
+    let label = |k: &str| match k { "pool" => "pool", "burn" => "burn", "locked" => "exchange", _ => "" }; let far = "it moved too many times to be added up from the public node";
+    let hargs = json!({"supply": supply, "top": 10, "holders": holders.iter().map(|h| { let mut o = json!({"address": h.0, "balance": h.1}); if !label(h.2).is_empty() { o["label"] = json!(label(h.2)) } if links.group(&h.0).len() > 1 { o["funded_by"] = json!(links.root(&h.0)) } o }).collect::<Vec<_>>(), "rules": {"max_wallet": rules.max_wallet, "max_cluster": rules.max_linked, "max_top": rules.max_top}});
+    if read {
+        let hm = tools::holder_map(&hargs)?; let most = f(&hm["largest"]["pct"]); let bw = low(&hm["largest"]["address"]); val!("wallet", most);
+        add("wallet", Some(most <= rules.max_wallet), "Largest wallet", if bw.is_empty() { "no wallet holds it".into() } else { format!("{} holds {}{}", short(&bw), pct(most), if bw == deployer { ", and it is the deployer" } else if team.contains(&bw) { ", and it is linked to the deployer" } else if kd.get(&bw) == Some(&"contract") { ", and it is a contract" } else { "" }) }, vec![bw]);
+        let top = f(&hm["top_pct"]); val!("top", top); add("top", Some(top <= rules.max_top), "Top 10 wallets", format!("{} together, out of {}", pct(top), many(count, "holder")), vec![]);
+        let groups: Vec<J> = hm["clusters"].as_array().cloned().unwrap_or_default(); let lp = groups.first().map_or(0.0, |c| f(&c["pct"])); let seen = unread <= look.len() / 3; if seen { val!("linked", lp) }
+        add("linked", if seen { Some(lp <= rules.max_linked) } else { None }, "Linked wallets", if lp > 0.0 { let c = &groups[0]; let a = c["funded_by"].as_str().unwrap_or(""); format!("{} hold {}: {}", many(f(&c["wallets"]) as usize, "wallet"), pct(lp), links.reasons(a)) } else { format!("none seen among the {} looked at{}", many(look.len(), "wallet"), if net.more() { "" } else { ", from the launch and the transfers alone" }) }, groups.first().and_then(|c| c["addresses"].as_array()).into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect());
+    } else { for (id, t) in [("wallet", "Largest wallet"), ("top", "Top 10 wallets"), ("linked", "Linked wallets")] { add(id, None, t, far.into(), vec![]) } }
     if pons {
         let dep_buy = early.get(&deployer).cloned().unwrap_or(0.0); let team_buy: f64 = team.iter().filter_map(|w| early.get(w)).sum(); let all = share(dep_buy + team_buy); val!("launch", all); let mut s = vec![if dep_buy > 0.0 { format!("the deployer bought {}", pct(share(dep_buy))) } else { "the deployer did not buy".into() }];
         if !exempt.is_empty() { s.push(format!("its launch transaction exempts {} from the snipe tax", many(exempt.len(), "other wallet"))) }
-        if team_buy > 0.0 { let n = team.iter().filter(|w| early.contains_key(*w)).count(); let gone = team.iter().filter(|w| early.contains_key(*w)).map(|w| (early[w] - left.get(w).cloned().unwrap_or(0.0)).max(0.0)).sum::<f64>(); s.push(format!("{} linked to it bought {} in the first seconds{}", many(n, "wallet"), pct(share(team_buy)), if gone > 0.99 * team_buy { format!(", and {} none of it left", if n == 1 { "has" } else { "have" }) } else if gone > 0.05 * team_buy { format!(", and {} of that is gone", pct(100.0 * gone / team_buy)) } else { format!(", and still {} it", if n == 1 { "holds" } else { "hold" }) })) }
-        if !same.is_empty() { s.push(format!("{} got {} first money in the same seconds as the deployer", many(same.len(), "wallet"), if same.len() == 1 { "its" } else { "their" })) }
+        if team_buy > 0.0 { let n = team.iter().filter(|w| early.contains_key(*w)).count(); let gone = team.iter().filter(|w| early.contains_key(*w)).map(|w| (early[w] - hold(w)).max(0.0)).sum::<f64>(); s.push(format!("{} linked to it bought {} in the first seconds{}", many(n, "wallet"), pct(share(team_buy)), if !read { String::new() } else if gone > 0.99 * team_buy { format!(", and {} none of it left", if n == 1 { "has" } else { "have" }) } else if gone > 0.05 * team_buy { format!(", and {} of that is gone", pct(100.0 * gone / team_buy)) } else { String::new() })) }
+        if !team.is_empty() && links.why.iter().any(|w| w.1.starts_with("first funded")) { s.push("some of them got their first money in the same seconds as the deployer".into()) }
         add("launch", Some(all <= rules.max_launch), "The launch", s.join("; "), std::iter::once(deployer.clone()).chain(team.iter().cloned()).collect());
     } else { add("launch", None, "The launch", "this token was not launched on Pons, so the first buys were not read".into(), vec![deployer.clone()]) }
-    add("deployer", None, "The deployer now", format!("{} holds {}{}", short(&deployer), pct(share(now_dep)), if team.is_empty() { String::new() } else { format!(", the wallets linked to it {}", pct(share(now_team))) }), vec![deployer.clone()]);
+    if !deployer.is_empty() && read { add("deployer", None, "The deployer now", format!("{} holds {}{}", short(&deployer), pct(share(now_dep)), if team.is_empty() { String::new() } else { format!(", the wallets linked to it {}", pct(share(now_team))) }), vec![deployer.clone()]) }
     let mut largs = J::Null;
     match (liq, mcap) {
         (Some(l), Some(m)) => { largs = json!({"market_cap_usd": m, "pools": [{"dex": "Uniswap V4", "liquidity_usd": l, "locked_pct": locked.unwrap_or(0.0)}], "rules": {"min_ratio": rules.min_ratio, "min_locked": rules.min_locked}}); let r = 100.0 * l / m; val!("liquidity", r); add("liquidity", Some(r >= rules.min_ratio), "Liquidity", format!("{}, {} of a {} market cap", usd(l), pct(r), usd(m)), vec![]) }
@@ -197,97 +255,130 @@ pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)
     if let Some(l) = locked { val!("locked", l) } if pons { val!("launches", past.len()) }
     match locked { Some(l) => add("locked", Some(l >= rules.min_locked), "Liquidity lock", if l > 0.0 { "locked for good in Pons' locker: nobody can pull it".into() } else { "not locked: whoever holds the position can pull it".into() }, vec![]), None => add("locked", None, "Liquidity lock", if pons { "Pons locks it for good when the token leaves the curve".into() } else { "not read".into() }, vec![]) }
     if pons { add("launches", Some(past.len() as f64 <= rules.max_launches), "Earlier tokens", if past.is_empty() { "the first token this wallet launched on Pons".into() } else { format!("this wallet launched {} on Pons, {grown} of them left the curve", many(past.len(), "other token")) }, past.iter().rev().take(10).map(|p| p.0.clone()).collect()) } else { add("launches", None, "Earlier tokens", "not read for a token launched elsewhere".into(), vec![]) }
-    add("contract", Some(info["is_verified"].as_bool() == Some(true)), "Contract", if info["is_verified"].as_bool() == Some(true) { format!("source verified{}", if pons { ", the standard Pons token" } else { "" }) } else { "the source is not verified: nobody can read what it does".into() }, vec![]);
+    let open = if pons { Some(true) } else if net.more() { net.api(&format!("/addresses/{token}")).ok().map(|i| i["is_verified"].as_bool() == Some(true)) } else { None };
+    add("contract", open, "Contract", match open { Some(true) if pons => "the standard token of Pons, made by its factory".into(), Some(true) => "its source is verified".into(), Some(false) => "the source is not verified: nobody can read what it does".into(), None => "not made by Pons, and its source was not looked up".into() }, vec![]);
 
     let mut data = serde_json::Map::new(); data.insert("holder_map".into(), hargs); if !largs.is_null() { data.insert("liquidity_check".into(), largs); } data.insert("deployer_trace".into(), json!({"deployer": deployer, "launches": past.iter().map(|p| json!({"token": p.0})).collect::<Vec<_>>(), "rules": {"max_launches": rules.max_launches}}));
-    let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": f(&t["holders_count"]), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "deployer": deployer, "launched_at": born, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
-        "map": holders.iter().take(30).map(|h| json!({"address": h.0, "pct": share(h.1), "kind": if h.0 == deployer { "deployer" } else if team.contains(&h.0) { "linked" } else { h.2 }, "name": h.3})).collect::<Vec<_>>()});
+    let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": if read { json!(count) } else { J::Null }, "transfers": mv.as_ref().map(|m| m.n), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "deployer": deployer, "launched_at": born, "block": head, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
+        "map": holders.iter().take(40).map(|h| json!({"address": h.0, "pct": share(h.1), "kind": if h.0 == deployer { "deployer" } else if team.contains(&h.0) { "linked" } else { h.2 }})).collect::<Vec<_>>()});
     Ok(Report { address: token, name, symbol, facts, checks, data })
 }
 
-/// The public node and the public explorer, politely: a pause between calls, and a wait when asked to.
+/// The public node of the chain, politely: it waits when asked to. An explorer is only used when the user gives one:
+/// Blockscout's API with their own free key (PYTHIA_EXPLORER_KEY, or `key`), or an instance of their own (PYTHIA_EXPLORER).
 #[cfg(feature = "net")]
-pub struct Http { pub explorer: String, pub node: String, http: ureq::Agent, /** PYTHIA_RECORD=file keeps every answer, one per line, so that a wrong report can be looked into */ record: Option<std::path::PathBuf> }
+pub struct Http { pub node: String, explorer: Option<(String, String)>, http: ureq::Agent, /** PYTHIA_RECORD=file keeps every answer, one per line, so that a wrong report can be looked into */ record: Option<std::path::PathBuf> }
 #[cfg(feature = "net")]
 impl Http {
-    fn keep(&self, q: String, a: &J) { use std::io::Write; if let Some(p) = &self.record { if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { writeln!(f, "{}", json!({"q": q, "a": a})).ok(); } } }
+    pub fn new(key: &str) -> Http {
+        let v = |k: &str| std::env::var(k).ok().filter(|s| !s.trim().is_empty()); let key = v("PYTHIA_EXPLORER_KEY").unwrap_or_else(|| key.trim().into());
+        Http { node: v("PYTHIA_RPC").unwrap_or_else(|| "https://rpc.mainnet.chain.robinhood.com".into()), explorer: v("PYTHIA_EXPLORER").map(|e| (format!("{e}/api/v2"), key.clone())).or_else(|| (!key.is_empty()).then(|| ("https://api.blockscout.com/4663/api/v2".into(), key.clone()))),
+            http: ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).user_agent(concat!("Pythia/", env!("CARGO_PKG_VERSION"), " (+https://pythialearning.fun)")).build(), record: v("PYTHIA_RECORD").map(Into::into) }
+    }
+    fn keep(&self, q: String, a: &J) { use std::io::Write; if let Some(p) = &self.record { let s = a.to_string(); let a = if s.len() > 300_000 { json!({"entries": a.as_array().map(|v| v.len()), "bytes": s.len()}) } else { a.clone() }; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { writeln!(f, "{}", json!({"q": q, "a": a})).ok(); } } }
+    fn wait(n: u32) { std::thread::sleep(std::time::Duration::from_millis(700u64 << n)) }
+    /// One request to the node, tried again when it is busy. No address of the caller, no key, nothing about the user.
+    fn node(&self, body: &J) -> Res<J> {
+        let b = body.to_string();
+        for n in 0..6 {
+            match self.http.post(&self.node).set("Content-Type", "application/json").send_string(&b) {
+                Ok(r) | Err(ureq::Error::Status(400, r)) => { use std::io::Read; let mut s = String::new(); if r.into_reader().take(80_000_000).read_to_string(&mut s).is_err() && n < 5 { Self::wait(n); continue } return serde_json::from_str(&s).map_err(|_| "The node sent something that is not JSON".into()) }
+                Err(ureq::Error::Status(c, _)) if n == 5 || (c < 500 && c != 429) => return Err(format!("The node of Robinhood Chain answered {c}")), Err(_) if n == 5 => return Err("The node of Robinhood Chain could not be reached. Check your connection".into()), Err(_) => Self::wait(n),
+            }
+        }
+        Err("The node of Robinhood Chain does not answer".into())
+    }
 }
 #[cfg(feature = "net")]
-impl Default for Http { fn default() -> Http { let v = |k: &str, d: &str| std::env::var(k).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| d.into()); Http { explorer: v("PYTHIA_EXPLORER", "https://robinhoodchain.blockscout.com"), node: v("PYTHIA_RPC", "https://rpc.mainnet.chain.robinhood.com"), http: ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(20)).build(), record: std::env::var_os("PYTHIA_RECORD").filter(|s| !s.is_empty()).map(Into::into) } } }
+fn answer(v: &J, m: &str) -> Res<J> { if v["error"].is_null() { Ok(v["result"].clone()) } else { Err(format!("{m}: {}", v["error"]["message"].as_str().unwrap_or("refused"))) } }
 #[cfg(feature = "net")]
 impl Net for Http {
+    fn more(&self) -> bool { self.explorer.is_some() }
     fn api(&self, path: &str) -> Res<J> {
-        for n in 0..4 {
-            match self.http.get(&format!("{}/api/v2{path}", self.explorer)).call() {
-                Ok(r) => { let j: J = r.into_string().map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|_| "the explorer sent something that is not JSON".into()))?; self.keep(format!("api {path}"), &j); return Ok(j) }
-                Err(ureq::Error::Status(429, r)) => { let ms = r.header("x-ratelimit-reset").and_then(|x| x.parse::<u64>().ok()).unwrap_or(2000 << n); if ms > 150_000 || n == 3 { return Err(format!("The explorer asks to wait {} minutes. Try again then", ms / 60_000 + 1)) } std::thread::sleep(std::time::Duration::from_millis(ms.max(500))) }
-                Err(ureq::Error::Status(c, _)) if c >= 500 && n < 3 => std::thread::sleep(std::time::Duration::from_millis(800 << n)), Err(ureq::Error::Status(c, _)) => return Err(format!("the explorer answered {c}")),
-                Err(e) if n == 3 => return Err(format!("The explorer could not be reached: {e}")), Err(_) => std::thread::sleep(std::time::Duration::from_millis(800 << n)),
+        let Some((base, key)) = &self.explorer else { return Err("no explorer".into()) }; let url = if key.is_empty() { format!("{base}{path}") } else { format!("{base}{path}{}apikey={key}", if path.contains('?') { "&" } else { "?" }) };
+        for n in 0..5 {
+            // the address holds the key: it is never part of a message
+            match self.http.get(&url).call() {
+                Ok(r) => { let j: J = r.into_string().ok().and_then(|s| serde_json::from_str(&s).ok()).ok_or("The explorer sent something that is not JSON")?; self.keep(format!("api {path}"), &j); return Ok(j) }
+                Err(ureq::Error::Status(401 | 403, _)) => return Err("The explorer refused the key. Check it, or take it out to go without".into()), Err(ureq::Error::Status(c, _)) if n == 4 || (c < 500 && c != 429) => return Err(format!("The explorer answered {c}")), Err(_) if n == 4 => return Err("The explorer could not be reached".into()), Err(_) => Self::wait(n),
             }
         }
         Err("The explorer does not answer".into())
     }
-    fn rpc(&self, method: &str, params: J) -> Res<J> {
-        let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": &params}).to_string();
-        for n in 0..4 {
-            match self.http.post(&self.node).set("Content-Type", "application/json").send_string(&body) {
-                Ok(r) | Err(ureq::Error::Status(400, r)) => { let v: J = r.into_string().ok().and_then(|s| serde_json::from_str(&s).ok()).ok_or("the node sent something that is not JSON")?; if !v["error"].is_null() { return Err(format!("{method}: {}", v["error"]["message"].as_str().unwrap_or("refused"))) } self.keep(format!("rpc {method} {params}"), &v["result"]); return Ok(v["result"].clone()) }
-                Err(e) if n == 3 => return Err(format!("The node could not be reached: {e}")), Err(_) => std::thread::sleep(std::time::Duration::from_millis(600 << n)),
-            }
-        }
-        Err("The node does not answer".into())
+    fn rpc(&self, method: &str, params: J) -> Res<J> { let v = self.node(&json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": &params}))?; let r = answer(&v, method); self.keep(format!("rpc {method} {params}"), r.as_ref().unwrap_or(&v["error"])); r }
+    fn many(&self, list: Vec<(&'static str, J)>) -> Vec<Res<J>> {
+        if list.is_empty() { return vec![] } let body = J::Array(list.iter().enumerate().map(|(i, (m, p))| json!({"jsonrpc": "2.0", "id": i, "method": m, "params": p})).collect());
+        match self.node(&body) { Err(e) => list.iter().map(|_| Err(e.clone())).collect(), Ok(v) => list.iter().enumerate().map(|(i, (m, p))| { let x = v.as_array().and_then(|v| v.iter().find(|x| x["id"] == json!(i))).cloned().unwrap_or(json!({"error": {"message": "no answer"}})); let r = answer(&x, m); self.keep(format!("rpc {m} {p}"), r.as_ref().unwrap_or(&x["error"])); r }).collect() }
+    }
+    /// Dollars for one ether, from the public price of an exchange.
+    fn ether(&self) -> Res<f64> {
+        if let Ok(p) = std::env::var("PYTHIA_ETH_USD") { if let Ok(p) = p.parse() { return Ok(p) } } let get = |u: &str| -> Option<J> { serde_json::from_str(&self.http.get(u).call().ok()?.into_string().ok()?).ok() };
+        let p = get("https://api.coinbase.com/v2/prices/ETH-USD/spot").map(|j| f(&j["data"]["amount"])).filter(|p| *p > 0.0).or_else(|| get("https://api.kraken.com/0/public/Ticker?pair=ETHUSD").and_then(|j| j["result"].as_object().and_then(|o| o.values().next().map(|v| f(&v["c"][0]))))).unwrap_or(0.0); self.keep("ether".into(), &json!(p)); Ok(p)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    const T: &str = "0x7070707070707070707070707070707070707070"; const D: &str = "0xdddddddddddddddddddddddddddddddddddddddd"; const A: &str = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; const B: &str = "0x1111111111111111111111111111111111111111"; const C: &str = "0x2222222222222222222222222222222222222222";
-    const FAC: &str = "0xfafafafafafafafafafafafafafafafafafafafa"; const CUR: &str = "0xcccccccccccccccccccccccccccccccccccccccc"; const PM: &str = "0xbebebebebebebebebebebebebebebebebebebebe"; const SMALL: &str = "0x3333333333333333333333333333333333333333"; const BUSY: &str = "0x4444444444444444444444444444444444444444";
-    /// A chain of a few answers, in the shape the real ones have.
-    struct Fake { graduated: bool }
-    fn w(x: f64) -> String { format!("{:064x}", x as u128) } fn e(x: f64) -> String { format!("{}", (x * 1e18) as u128) }
+    const T: &str = "0x7070707070707070707070707070707070707070"; const D: &str = "0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"; const A: &str = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; const B: &str = "0x1111111111111111111111111111111111111111"; const C: &str = "0x2222222222222222222222222222222222222222"; const E: &str = "0x5555555555555555555555555555555555555555";
+    const CUR: &str = "0xcccccccccccccccccccccccccccccccccccccccc"; const SMALL: &str = "0x3333333333333333333333333333333333333333"; const BUSY: &str = "0x4444444444444444444444444444444444444444"; const BURN: &str = "0x000000000000000000000000000000000000dead";
+    /// A chain of a few answers, in the shape the real ones have: a supply of a billion, of which E gave a part to C.
+    struct Fake { graduated: bool, more: bool, most: usize }
+    fn w(x: f64) -> String { format!("{:064x}", x as u128) }
+    fn text(s: &str) -> String { format!("0x{}{}{:0<64}", w(32.0), w(s.len() as f64), tohex(s.as_bytes())) }
     impl Net for Fake {
+        fn ether(&self) -> Res<f64> { Ok(2000.0) }
+        fn more(&self) -> bool { self.more }
         fn api(&self, p: &str) -> Res<J> {
-            let h = |a: &str, v: f64, name: &str| json!({"address": {"hash": a, "is_contract": !name.is_empty(), "name": name, "implementations": []}, "value": e(v)});
-            Ok(if p == format!("/tokens/{T}") { json!({"type": "ERC-20", "decimals": "18", "total_supply": e(1e9), "name": "Test", "symbol": "TST", "holders_count": "5", "burned_supply": e(1e7)}) }
-            else if p == format!("/addresses/{T}") { json!({"creation_transaction_hash": "0xlaunch", "is_verified": true}) }
-            else if p.ends_with("/holders") { json!({"items": [h(PM, 2e8, "PoolManager"), h(B, 7e7, ""), h(C, 5e7, ""), h("0x000000000000000000000000000000000000dEaD", 1e7, "")]}) }
-            else if p == "/stats" { json!({"coin_price": "2000"}) }
-            else if p.ends_with("/counters") { json!({"transactions_count": if p.contains(BUSY) { "900000" } else { "12" }}) }
-            else if p.contains("/transactions?") { let a = &p[11..53]; let (from, t) = match a { D => (BUSY, "2026-01-02T03:04:05.000000Z"), A => (BUSY, "2026-01-02T03:04:05.000000Z"), _ => (SMALL, "2026-01-01T10:00:00.000000Z") }; json!({"items": [{"from": {"hash": from}, "to": {"hash": a}, "value": "60000000000000000", "timestamp": t}]}) }
+            assert!(self.more); Ok(if p.ends_with("/counters") { json!({"transactions_count": if p.contains(BUSY) { "900000" } else { "12" }}) }
+            else if p.contains("/transactions?") { let a = &p[11..53]; let (from, t) = match a { D | A => (BUSY, "2026-01-02T03:04:05.000000Z"), _ => (SMALL, "2026-01-01T10:00:00.000000Z") }; json!({"items": [{"from": {"hash": from}, "to": {"hash": a}, "value": "60000000000000000", "timestamp": t}]}) }
             else { return Err(format!("no {p}")) })
         }
         fn rpc(&self, m: &str, p: J) -> Res<J> {
-            let l = |a: &str, t: Vec<String>, d: String| json!({"address": a, "topics": t, "data": format!("0x{d}"), "blockNumber": "0x64", "transactionHash": "0xgrad"});
+            let n = |i: u64| json!(format!("0x{i:x}")); let at = SINCE + 100; let l = |a: &str, t: Vec<String>, d: String| json!({"address": a, "topics": t, "data": format!("0x{d}"), "blockNumber": n(at), "transactionHash": if t[0] == GRADUATED { "0xgrad" } else { "0xlaunch" }});
             Ok(match m {
-                "eth_blockNumber" => json!("0x3e8"), "eth_getBlockByNumber" => json!({"timestamp": "0x6b000000"}), "eth_getBalance" => json!(format!("0x{:x}", 2_100_000_000_000_000_000u128)),
-                "eth_getTransactionReceipt" if p[0] == "0xlaunch" => json!({"from": D, "blockNumber": "0x64", "logs": [l(FAC, vec![LAUNCHED.into(), pad(T), pad(CUR), pad(D)], w(0.0) + &w(0.0) + &w(4.2e18)), l(CUR, vec![EXEMPTED.into(), pad(D)], String::new()), l(CUR, vec![EXEMPTED.into(), pad(A)], String::new())]}),
-                "eth_getTransactionReceipt" => json!({"logs": [l(PM, vec![POOL.into(), format!("0x{:064x}", 7), pad(ZERO), pad(T)], String::new()), l(B, vec![LOCKED.into(), pad(T), pad("0x1")], String::new())]}),
+                "eth_blockNumber" => n(SINCE + 1000), "eth_getBlockByNumber" => json!({"timestamp": "0x6b000000"}), "eth_getBalance" => json!(format!("0x{:x}", 2_100_000_000_000_000_000u128)),
+                "eth_getCode" => { let a = low(&p[0]); json!(if [T, CUR, POOLS, LOCKER].contains(&a.as_str()) { "0x6080604052" } else if a == B { "0xef01001234" } else { "0x" }) }
+                "eth_getTransactionReceipt" if p[0] == "0xlaunch" => json!({"from": D, "blockNumber": n(at), "logs": [l(CUR, vec![EXEMPTED.into(), pad(D)], String::new()), l(CUR, vec![EXEMPTED.into(), pad(A)], String::new()), l(T, vec![EXEMPTED.into(), pad(B)], String::new())]}),
+                "eth_getTransactionReceipt" => json!({"logs": [l(POOLS, vec![POOL.into(), format!("0x{:064x}", 7), pad(ZERO), pad(T)], String::new()), l(LOCKER, vec![LOCKED.into(), pad(T), pad("0x1")], String::new())]}),
                 "eth_getLogs" => match (p[0]["topics"][0].as_str().unwrap(), low(&p[0]["address"]).as_str()) {
+                    (LAUNCHED, FACTORY) => json!([l(FACTORY, vec![LAUNCHED.into(), pad(T), pad(CUR), pad(D)], w(0.0) + &w(0.0) + &w(4.2e18))]),
                     (CURVE_BUY, CUR) => json!([l(CUR, vec![CURVE_BUY.into(), pad(B), pad(D)], w(1e16) + &w(1e25)), l(CUR, vec![CURVE_BUY.into(), pad(B), pad(A)], w(1e16) + &w(6e25))]),
-                    (GRADUATED, FAC) if self.graduated && !p[0]["topics"][1].is_array() => json!([l(FAC, vec![GRADUATED.into(), pad(T)], String::new())]),
-                    (LAUNCHED, FAC) => json!([l(FAC, vec![LAUNCHED.into(), pad(T), pad(CUR), pad(D)], String::new())]), _ => json!([]) },
-                "eth_call" => { let d = p[0]["data"].as_str().unwrap(); if d.starts_with("0x70a08231") { json!("0x0") } else if d.ends_with('0') && d.len() < 10 { json!("0x") } else if d.starts_with("0x1e2eaeaf") { // the slot, then the depth three further
-                    let mut k = vec![0u8; 31]; k.push(7); k.extend([0u8; 31]); k.push(6); if d.ends_with(&tohex(&keccak(&k))) { json!(format!("0x{:064x}", (10_000f64 * 2f64.powi(96)) as u128)) } else { json!(format!("0x{:064x}", 4e22 as u128)) } } else { json!("0x0") } }
+                    (GRADUATED, FACTORY) if self.graduated && !p[0]["topics"][1].is_array() => json!([l(FACTORY, vec![GRADUATED.into(), pad(T)], String::new())]),
+                    (TRANSFER, T) => { // ten transfers, one block each; the node refuses to send more than `most` at once
+                        let mv = |f: &str, t: &str, x: f64| l(T, vec![TRANSFER.into(), pad(f), pad(t)], format!("{:064x}", x as u128 * 10u128.pow(18))); let all = [mv(ZERO, CUR, 1e9), mv(CUR, D, 1e7), mv(CUR, A, 6e7), mv(A, CUR, 6e7), mv(CUR, B, 7e7), mv(CUR, E, 8e7), mv(E, C, 5e7), mv(CUR, POOLS, 2e8), mv(D, BURN, 1e7), mv(E, POOLS, 3e7)];
+                        let (a, b) = (block(&p[0]["fromBlock"]), block(&p[0]["toBlock"])); let v: Vec<J> = all.into_iter().enumerate().filter(|(i, _)| (a..=b).contains(&(at + *i as u64))).map(|x| x.1).collect(); if v.len() > self.most { return Err("eth_getLogs: logs matched by query exceeds limit of 10000".into()) } json!(v) }
+                    _ => json!([]) },
+                "eth_call" => match p[0]["data"].as_str().unwrap() { "0x06fdde03" => json!(text("Te\u{1b}[31mst")), "0x95d89b41" => json!(text("TST")), "0x313ce567" => json!(format!("0x{}", w(18.0))), "0x18160ddd" => json!(format!("0x{}", w(1e27))), "0x0dfe1681" => return Err("execution reverted".into()),
+                    d => { let mut k = vec![0u8; 31]; k.push(7); k.extend([0u8; 31]); k.push(6); json!(format!("0x{}", w(if d.ends_with(&tohex(&keccak(&k))) { 10_000f64 * 2f64.powi(96) } else { 4e22 }))) } }, // the slot, then the depth three further
                 _ => return Err(m.into()),
             })
         }
     }
     #[test]
-    fn insiders_are_found_and_busy_wallets_link_nobody() {
-        let r = check(&Fake { graduated: true }, &format!("look https://x.y/token/{T}?a=1"), &Rules::default(), &mut |_| {}).unwrap(); let c = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().clone(); println!("{}{}", r.text(), r.verdict());
-        assert_eq!(c("wallet").ok, Some(false)); assert!(c("wallet").text.contains("7.00%")); // the pool and the burnt tokens are not wallets
-        assert_eq!(c("linked").ok, Some(false)); assert!(c("linked").text.contains("2 wallets hold 12.0%"), "{}", c("linked").text); // B and C, funded by the same small wallet
-        assert_eq!(c("launch").ok, Some(false)); assert!(c("launch").text.contains("exempts 1 other wallet") && c("launch").text.contains("bought 6.00%") && c("launch").text.contains("none of it left") && c("launch").text.contains("same seconds"), "{}", c("launch").text);
-        assert_eq!(c("locked").ok, Some(true)); assert_eq!(c("launches").ok, Some(true)); assert_eq!(c("contract").ok, Some(true));
-        // depth 4e22 at 10,000 tokens to the square root: 4 ether on one side, 1e8 tokens to the ether
-        assert!((r.facts["liquidity_usd"].as_f64().unwrap() - 16000.0).abs() < 1.0 && (r.facts["market_cap_usd"].as_f64().unwrap() - 19800.0).abs() < 5.0, "{}", r.facts); assert_eq!(r.facts["linked"], json!([A]));
+    fn the_node_alone_is_enough() {
+        for most in [100, 3] { // whole, then in pieces
+            let r = check(&Fake { graduated: true, more: false, most }, &format!("look https://x.y/token/{T}?a=1"), &Rules::default(), &mut |_| {}).unwrap(); let c = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().clone(); println!("{}{}", r.text(), r.verdict());
+            assert_eq!((r.name.as_str(), r.symbol.as_str()), ("Te[31mst", "TST")); // a name cannot write on the terminal
+            assert_eq!(c("wallet").ok, Some(false)); assert!(c("wallet").text.contains("7.00%")); // the pool, the curve and the burnt tokens are not wallets
+            assert_eq!(c("linked").ok, Some(true)); assert!(c("linked").text.contains("none seen among") && c("linked").text.contains("transfers alone"), "{}", c("linked").text); // E gave to C, and holds nothing any more
+            assert_eq!(c("launch").ok, Some(false)); assert!(c("launch").text.contains("exempts 1 other wallet") && c("launch").text.contains("bought 6.00%") && c("launch").text.contains("none of it left"), "{}", c("launch").text);
+            assert_eq!(c("locked").ok, Some(true)); assert_eq!(c("launches").ok, Some(true)); assert_eq!(c("contract").ok, Some(true)); assert_eq!((r.facts["holders"].as_u64(), r.facts["transfers"].as_u64()), (Some(5), Some(10))); // C, B, the burn, the pool, what the curve kept
+            // depth 4e22 at 10,000 tokens to the square root: 4 ether on one side, 1e8 tokens to the ether
+            assert!((r.facts["liquidity_usd"].as_f64().unwrap() - 16000.0).abs() < 1.0 && (r.facts["market_cap_usd"].as_f64().unwrap() - 19800.0).abs() < 5.0, "{}", r.facts); assert_eq!(r.facts["linked"], json!([A]));
+        }
+    }
+    #[test]
+    fn an_explorer_adds_where_the_money_came_from_and_busy_wallets_link_nobody() {
+        let r = check(&Fake { graduated: true, more: true, most: 100 }, T, &Rules::default(), &mut |_| {}).unwrap(); let c = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().clone();
+        assert_eq!(c("linked").ok, Some(false)); assert!(c("linked").text.contains("2 wallets hold 12.0%") && c("linked").text.contains("the same wallet"), "{}", c("linked").text); // B and C, funded by the same small wallet
+        assert!(c("launch").text.contains("same seconds"), "{}", c("launch").text); assert_eq!(r.facts["linked"], json!([A])); // D and A share a busy wallet: that links nobody, the launch does
     }
     #[test]
     fn on_the_curve_nothing_is_guessed() {
-        let mut rules = Rules::default(); rules.set("wallet", 8.0).unwrap(); let r = check(&Fake { graduated: false }, T, &rules, &mut |_| {}).unwrap(); let c = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().clone();
+        let fake = |most| Fake { graduated: false, more: false, most }; let mut rules = Rules::default(); rules.set("wallet", 8.0).unwrap(); let r = check(&fake(100), T, &rules, &mut |_| {}).unwrap(); let c = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().clone();
         assert_eq!(c("wallet").ok, Some(true)); assert_eq!(c("liquidity").ok, None); assert!(c("liquidity").text.contains("50.0% of the way")); assert_eq!(c("locked").ok, None); assert!(r.verdict().contains("could not be checked")); assert_eq!(c("deployer").state(), "note");
-        assert_eq!(Rules::from_json(&rules.to_json()), rules); assert!(check(&Fake { graduated: false }, "hello", &rules, &mut |_| {}).is_err()); assert_eq!(when("2026-12-25T00:00:00.000000Z"), Some(1798156800));
+        assert_eq!(Rules::from_json(&rules.to_json()), rules); assert!(check(&fake(100), "hello", &rules, &mut |_| {}).is_err()); assert_eq!(when("2026-12-25T00:00:00.000000Z"), Some(1798156800));
+        let r = check(&fake(0), T, &rules, &mut |_| {}).unwrap(); let c = |id: &str| r.checks.iter().find(|c| c.id == id).unwrap().clone(); assert_eq!((c("wallet").ok, c("top").ok, c("linked").ok, c("launch").ok), (None, None, None, Some(false))); assert!(r.facts["holders"].is_null() && r.facts["values"]["wallet"].is_null()); // too many transfers: said, not guessed
     }
 }

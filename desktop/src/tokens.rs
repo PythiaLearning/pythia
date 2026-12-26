@@ -10,11 +10,11 @@ fn view(d: &Desk, a: &str) -> Res<Value> { d.view(a).ok_or_else(|| "This token w
 
 /// The rules, the tokens checked so far, how many calls it learned from.
 #[tauri::command]
-pub fn tokens(app: AppHandle) -> Res<Value> { let d = desk(&app)?; Ok(json!({"rules": d.rules.list().iter().map(|(n, t, v)| json!({"name": n, "text": t, "value": v})).collect::<Vec<_>>(), "seen": d.seen(), "calls": d.calls.len()})) }
+pub fn tokens(app: AppHandle) -> Res<Value> { let d = desk(&app)?; Ok(json!({"rules": d.rules.list().iter().map(|(n, t, v)| json!({"name": n, "text": t, "value": v})).collect::<Vec<_>>(), "seen": d.seen(), "calls": d.calls.len(), "key": !d.key().is_empty()})) }
 
 #[tauri::command]
 pub async fn token_check(app: AppHandle, address: String) -> Res<Value> {
-    blocking(move || { let d = desk(&app)?; let r = chain::check(&chain::Http::default(), &address, &d.rules, &mut |s| { app.emit("token", s).ok(); })?; d.file(&r); view(&d, &r.address) }).await
+    blocking(move || { let d = desk(&app)?; let r = chain::check(&chain::Http::new(&d.key()), &address, &d.rules, &mut |s| { app.emit("token", s).ok(); })?; d.file(&r); view(&d, &r.address) }).await
 }
 #[tauri::command]
 pub fn token_open(app: AppHandle, address: String) -> Res<Value> { view(&desk(&app)?, &address) }
@@ -22,6 +22,9 @@ pub fn token_open(app: AppHandle, address: String) -> Res<Value> { view(&desk(&a
 pub fn token_forget(app: AppHandle, address: String) -> Res<()> { desk(&app)?.forget(&address) }
 #[tauri::command]
 pub fn token_rule(app: AppHandle, name: String, value: f64) -> Res<()> { let mut d = desk(&app)?; d.rules.set(&name, value)?; d.save_rules() }
+/// The user's own key for the explorer: kept in the app's folder, never shown again.
+#[tauri::command]
+pub fn token_key(app: AppHandle, key: String) -> Res<()> { desk(&app)?.save_key(&key) }
 /// The user's own call: keep, pass, or nothing to take it back.
 #[tauri::command]
 pub fn token_call(app: AppHandle, address: String, keep: Option<bool>, why: String) -> Res<Value> { let mut d = desk(&app)?; let r = view(&d, &address)?; d.call(&r, keep, &why)?; view(&d, &address) }

@@ -390,7 +390,7 @@ fn train(a: &Args) {
 fn check(a: &Args) {
     use pythia_agent::chain; let mut rules = brain::rules();
     for r in a.s("rule").into_iter().flat_map(|r| r.split(',')) { let (k, v) = r.split_once('=').unwrap_or_else(|| die("--rule looks like wallet=3,top=25")); ok(rules.set(k.trim(), v.trim().parse().unwrap_or_else(|_| die("a rule needs a number")))) }
-    let r = ok(chain::check(&chain::Http::default(), a.p(1, "token"), &rules, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
+    let r = ok(chain::check(&chain::Http::new(&brain::desk().key()), a.p(1, "token"), &rules, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
     if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { print!("\n{}\n{}\n", r.text(), r.verdict()) }
 }
 

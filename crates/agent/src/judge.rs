@@ -53,6 +53,9 @@ impl Desk {
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); let a = s("address"); if let Some(i) = self.calls.iter().position(|c| c.address == a) { self.calls.remove(i); self.facts.remove(i); }
         if let Some(keep) = v["keep"].as_bool() { let facts = json!({"values": v["values"], "holders": v["holders"]}); self.calls.push(Call { x: features(&facts), address: a, name: s("name"), symbol: s("symbol"), keep, why: s("why"), at: v["at"].as_i64().unwrap_or(0) }); self.facts.push(facts) }
     }
+    /// The user's own key for the explorer, when they gave one. It stays in this folder.
+    pub fn key(&self) -> String { fs::read_to_string(self.dir.join("explorer.key")).unwrap_or_default().trim().into() }
+    pub fn save_key(&self, k: &str) -> Res<()> { let (k, p) = (k.trim(), self.dir.join("explorer.key")); if k.is_empty() { fs::remove_file(p).ok(); return Ok(()) } if k.len() < 8 || k.len() > 200 || !k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') { return Err("That does not look like a key".into()) } fs::create_dir_all(&self.dir).ok(); fs::write(p, k).map_err(|e| e.to_string()) }
     pub fn save_rules(&self) -> Res<()> { fs::create_dir_all(&self.dir).ok(); fs::write(self.dir.join("rules.json"), serde_json::to_string_pretty(&self.rules.to_json()).unwrap()).map_err(|e| e.to_string()) }
     /// The user's call on a token: `Some(true)` to keep, `Some(false)` to pass, `None` to take a call back.
     pub fn call(&mut self, r: &J, keep: Option<bool>, why: &str) -> Res<()> {
