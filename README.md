@@ -112,17 +112,28 @@ pythia                                  # or paste a contract in the terminal in
 
 ## Make it in 3D
 
-**Phidias** is the 3D engine of Pythia, written from scratch. A scene is a text, one line makes one thing, and it comes out as a picture, a film, a 3D model or a cutting plan. It runs on your own computer, on the graphics card or without one, and needs no other 3D program.
+Say what you want to see, in English or in French, and it is there.
+
+<p align="center">
+  <img src="docs/phidias-say.webp" alt="Six pictures, each with the sentence that made it: a cat with sunglasses on a red sofa, a dragon on a castle at sunset, a robot holding a flower, an astronaut riding a horse on the moon, a goldfish in a fish bowl on a wooden table, a bull and a bear on a chart" width="100%">
+</p>
+
+Then say what to change: *make it gold*, *add a tree*, *at night*. Phidias, the 3D engine of Pythia, reads the sentence itself, so nothing is sent anywhere and no AI is asked. It knows more than 330 things, with their colours, their matters, their sizes, their places and their motions, and it tells you when it does not know one. What comes out is yours, as a picture, a film, a 3D model or a cutting plan.
+
+**Make it in 3D** opens the studio in the app, and it is on the site too: [pythialearning.fun/3d](https://pythialearning.fun/3d/). In a terminal:
+
+```sh
+pythia 3d make "a robot holding a flower" -o robot.png                 # or .mp4, .glb, .svg
+pythia 3d make "a cat on a sofa" "make it gold" "at night" -o cat.png
+```
+
+### When a sentence is not enough
 
 <p align="center">
   <img src="docs/phidias.webp" alt="On the left, a text where the cobra Pyth is drawn with signs. On the right, the same Pyth in 3D, in glazed blocks with two orange lamps for eyes" width="100%">
 </p>
 
-**Make it in 3D** opens the studio in the app. In a terminal:
-
-```sh
-pythia 3d new first.phi && pythia 3d render first.phi
-```
+Behind each sentence there is a text where one line makes one thing. **Text** shows it in the studio: change a number, add a line, or start from nothing with `pythia 3d new first.phi`. The engine is written from scratch, runs on the graphics card or without one, and needs no other 3D program.
 
 ### From one line to the laser cutter
 
@@ -130,12 +141,11 @@ pythia 3d new first.phi && pythia 3d render first.phi
   <img src="docs/phidias-cut.webp" alt="On the left, a wooden box with a lid and six cells, pulled apart, in 3D. On the right, its cutting plan: ten parts on two sheets, with their tabs and slots" width="100%">
 </p>
 
-```phi
-sheet 3 size 600 400 kerf 0.15
-case 240 90 150 lid cells 3 2
+```sh
+pythia 3d make "a 240 x 150 x 90 mm box with a lid and 6 cells" -o box.svg
 ```
 
-Say where the boards go, in millimetres. Wherever two of them meet, the tabs and the slots are worked out, then the parts are laid on sheets and written as `.svg` and `.dxf`, ready for a laser cutter: `pythia 3d cut box.phi`, or **Cutting plan** in the studio.
+Or say where the boards go yourself, in millimetres. Wherever two of them meet, the tabs and the slots are worked out, then the parts are laid on sheets and written as `.svg` and `.dxf`, ready for a laser cutter: `pythia 3d cut box.phi`, or **Cutting plan** in the studio.
 
 A scene is only text, so any AI can write one for you: the studio prepares the request and reads the answer. The words are in [crates/phidias/WORDS.md](crates/phidias/WORDS.md), and how it works in [crates/phidias](crates/phidias/README.md).
 

@@ -2,8 +2,9 @@
 use std::{io::{IsTerminal, Write}, path::Path, sync::atomic::{AtomicUsize, Ordering::Relaxed}, time::Instant};
 use crate::{post, trace::Opt, world::World};
 
-const HELP: &str = "Phidias, a 3D engine in one small program: a scene is a text, one line makes one thing
+const HELP: &str = "Phidias, a 3D engine in one small program: say what you want, or write it: one line makes one thing
 
+  ME make   \"a red ball on a table\" [\"make it blue\"] [-o ball.png|.mp4|.glb|.svg|.phi]   say it, in English or in French
   ME new    <scene.phi>                  a first scene to change
   ME render <scene.phi> [-o picture.png] [--at SECONDS] [--samples 128] [--size 1920x1080] [--clear]
   ME film   <scene.phi> [-o film.mp4]    [--samples 48] [--size 1280x720] [--from S] [--to S]
@@ -36,8 +37,10 @@ impl Hand {
 }
 
 pub fn run(me: &str, args: Vec<String>) {
-    let a = Args(args); let help = HELP.replace("ME", me); let cmd = a.0.first().map(|x| x.as_str()).unwrap_or(""); if cmd == "words" { println!("{}", words()); return } if !["render", "film", "check", "export", "cut", "new"].contains(&cmd) { println!("{help}"); return }
-    let Some(file) = a.0.get(1) else { die(&help) }; if cmd == "new" { if Path::new(file).exists() { die(&format!("{file} is already there")) } let w = words(); let first = w.split("```phi\n").nth(1).and_then(|x| x.split("```").next()).unwrap_or("ball 1\n"); std::fs::write(file, first).unwrap_or_else(|e| die(&format!("{file}: {e}"))); println!("{file} is ready. Now: {me} render {file}"); return } let text = std::fs::read_to_string(file).unwrap_or_else(|e| die(&format!("{file}: {e}"))); let mut w = World::open(&text, Path::new(file).parent().unwrap_or(Path::new("."))).unwrap_or_else(|e| die(&e));
+    let a = Args(args); let help = HELP.replace("ME", me); let cmd = a.0.first().map(|x| x.as_str()).unwrap_or(""); if cmd == "words" { println!("{}", words()); return } if !["render", "film", "check", "export", "cut", "new", "make"].contains(&cmd) { println!("{help}"); return }
+    let Some(file) = a.0.get(1) else { die(&help) }; if cmd == "new" { if Path::new(file).exists() { die(&format!("{file} is already there")) } let w = words(); let first = w.split("```phi\n").nth(1).and_then(|x| x.split("```").next()).unwrap_or("ball 1\n"); std::fs::write(file, first).unwrap_or_else(|e| die(&format!("{file}: {e}"))); println!("{file} is ready. Now: {me} render {file}"); return } 
+    // a sentence is a scene that nobody has to write
+    let (mut cmd, mut file) = (cmd, file.clone()); let text = if cmd == "make" { let l: Vec<&str> = a.0[1..].iter().take_while(|x| !x.starts_with('-')).map(|x| x.as_str()).collect(); let s = crate::say::say(&l).unwrap_or_else(|e| die(&e)); for (x, y) in &s.near { eprintln!("no {x} yet: this is the closest, a {y}") } if !s.unknown.is_empty() { eprintln!("not understood: {}", s.unknown.join(", ")) } let slug: Vec<String> = l[0].split(|c: char| !c.is_alphanumeric()).filter(|x| !x.is_empty()).take(6).map(|x| x.to_lowercase()).collect(); file = if slug.is_empty() { "scene.phi".into() } else { slug.join("-") + ".phi" }; let x = a.s("-o").and_then(|o| Path::new(o).extension()).map(|x| x.to_string_lossy().to_lowercase()).unwrap_or("png".into()); if x == "phi" { let o = a.s("-o").unwrap(); std::fs::write(o, &s.text).unwrap_or_else(|e| die(&format!("{o}: {e}"))); println!("{o}"); return } cmd = match x.as_str() { "mp4" => "film", "glb" => "export", "svg" | "dxf" => "cut", _ => "render" }; s.text } else { std::fs::read_to_string(&file).unwrap_or_else(|e| die(&format!("{file}: {e}"))) }; let file = &file; let mut w = World::open(&text, Path::new(file).parent().unwrap_or(Path::new("."))).unwrap_or_else(|e| die(&e));
     if cmd == "cut" { // one file for each sheet; both kinds, unless the name says which
         let s = w.stage(a.f("--at", 0.0)).unwrap_or_else(|e| die(&e)); let p = crate::flat::plan(&s).unwrap_or_else(|e| die(&e)); let o = a.s("-o").map(Path::new).unwrap_or(Path::new(file)); let ext = a.s("-o").and_then(|_| o.extension()).map(|x| x.to_string_lossy().to_lowercase()); if let Some(x) = &ext { if x != "svg" && x != "dxf" { die(&format!("a plan is a .svg or a .dxf, not a .{x}")) } }
         for (i, (svg, dxf)) in p.sheets.iter().enumerate() { let base = o.with_extension("").to_string_lossy().to_string() + &if p.sheets.len() > 1 { format!("-{}", i + 1) } else { String::new() }; for (x, d) in [("svg", svg), ("dxf", dxf)] { if ext.as_ref().is_none_or(|e| e == x) { let f = format!("{base}.{x}"); std::fs::write(&f, d).unwrap_or_else(|e| die(&format!("{f}: {e}"))); println!("{f}") } } } println!("{p}"); return

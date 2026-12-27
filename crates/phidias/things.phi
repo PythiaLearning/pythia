@@ -1,0 +1,888 @@
+# The things that a sentence can ask for. A line that starts with @ gives, between bars: its name, how large it is next to the others,
+# its matter, its words in English, its words in French, and what else there is to know: seat, where something sits on it (0 to 1 of its height); eyes, how far they
+# are from the middle, how high and how far in front, for a hat or glasses. A word after ~ is not quite that thing, only close to it.
+# The lines below draw it, around the middle and from the floor up. m is its matter, which a sentence can change.
+
+# Matters that several things share.
+ink = plastic #17181b rough 0.4
+snow = matte #f7f6f2
+cream = matte #efe3cc
+oak = plastic #b98a55 wood #8d6033 0.5 rough 0.45
+bark = matte #6f4a2c
+steel = metal #b9bcc2 rough 0.3
+gold = metal #f0b43a rough 0.18
+silver = metal #d9dce0 rough 0.18
+brass = metal #d9a441 rough 0.25
+carrara = plastic #efece6 marble #8d8f96 0.6 rough 0.2
+stone = matte #9b968d noise #7d786f 0.3 bump 0.3
+brick = matte #a8553a
+slate = matte #55606e
+leaf = matte #4c9a3f
+red2 = plastic #d8232a rough 0.35
+red3 = matte #b5482f
+blue2 = plastic #2f6fe4 rough 0.35
+pink = matte #f2a0b0
+skin = matte #f0c4a0
+hair = matte #5a3820
+leaf2 = matte #35752c
+glass2 = plastic #1c2c3c rough 0.05 coat 1
+ruby = glass #e0182d deep 0.4
+sapphire = glass #2456d8 deep 0.4
+
+@ ball | 1 | plastic #e5352b rough 0.25 | ball, sphere, orb, bubble | balle, boule, sphere, bille, bulle
+ball 0.5 at 0 0.5 0 m
+@ soccer ball | 1 | plastic #f4f3ef rough 0.35 | soccer ball, football, soccer | ballon de foot, ballon de football, balle de foot, foot, ballon
+ball 0.5 at 0 0.5 0 m
+ball 0.3 at 0 0.715 0 ink; ball 0.3 at 0 0.285 0 ink
+repeat 5 as i { ball 0.3 at cos(i*pi*0.4)*0.192 0.596 sin(i*pi*0.4)*0.192 ink; ball 0.3 at cos(i*pi*0.4+pi*0.2)*0.192 0.404 sin(i*pi*0.4+pi*0.2)*0.192 ink }
+@ basketball | 1 | plastic #d9641e rough 0.6 noise #c4551a 0.03 bump 0.2 | basketball, basket ball | ballon de basket, basket
+ball 0.5 at 0 0.5 0 m
+torus 0.499 0.008 at 0 0.5 0 ink; torus 0.499 0.008 at 0 0.5 0 turn 90 0 0 ink; torus 0.499 0.008 at 0 0.5 0 turn 0 0 90 ink
+torus 0.4 0.008 at 0 0.5 0.3 turn 90 0 0 ink; torus 0.4 0.008 at 0 0.5 -0.3 turn 90 0 0 ink
+@ tennis ball | 0.6 | velvet #cfe037 | tennis ball | balle de tennis
+ball 0.5 at 0 0.5 0 m
+group at 0 0.5 0 turn 20 30 0 { tube 0.5 0 0, 0.375 0.25 0.217, 0.186 0.186 0.43, 0 0.25 0.433, -0.186 0.186 0.43, -0.375 0.25 0.217, -0.5 0 0, -0.375 -0.25 0.217, -0.186 -0.186 0.43, 0 -0.25 0.433, 0.186 -0.186 0.43, 0.375 -0.25 0.217 thick 0.014 closed snow }
+@ balloon | 1.5 | plastic #e5352b rough 0.12 | balloon, party balloon | ballon de baudruche, ballon gonflable, baudruche
+lathe 0 1.0, 0.06 1.02, 0.28 1.3, 0.42 1.62, 0.4 1.92, 0.24 2.14, 0 2.2 curve m
+cone 0.06 0.08 at 0 0.98 0 m
+tube 0 0.95 0, 0.04 0.7 0.02, -0.04 0.4 0, 0.03 0.15 0.02, 0 0 0 thick 0.007 snow
+@ hot air balloon | 2.6 | paint #e5352b | hot air balloon, airship balloon | montgolfiere
+lathe 0.16 0.9, 0.3 1.05, 0.72 1.6, 0.86 2.1, 0.74 2.6, 0.4 2.9, 0 3 curve m
+repeat 8 as i { tube cos(i*pi/4)*0.31 1.06 sin(i*pi/4)*0.31, cos(i*pi/4)*0.73 1.6 sin(i*pi/4)*0.73, cos(i*pi/4)*0.87 2.1 sin(i*pi/4)*0.87, cos(i*pi/4)*0.75 2.6 sin(i*pi/4)*0.75, cos(i*pi/4)*0.1 2.99 sin(i*pi/4)*0.1 thick 0.022 snow }
+box 0.34 0.26 0.34 round 0.04 at 0 0.2 0 oak
+repeat 4 as i { tube (i%2-0.5)*0.3 0.33 (floor(i/2)-0.5)*0.3, (i%2-0.5)*0.36 0.95 (floor(i/2)-0.5)*0.36 thick 0.008 ink }
+@ cube | 1 | plastic #2f6fe4 rough 0.25 | cube, block, square, brick | cube, bloc, carre, brique
+box 1 round 0.05 at 0 0.5 0 m
+@ box | 1.1 | plastic #c79a63 wood #a87843 0.4 rough 0.5 | box, crate, wooden box | boite, caisse, carton
+box 1.2 0.7 0.8 round 0.02 at 0 0.35 0 m
+box 1.26 0.1 0.86 round 0.02 at 0 0.75 0 m
+repeat 2 as i { box 0.12 0.72 0.84 round 0.01 at i*0.8-0.4 0.36 0 m }
+@ pyramid | 1.9 | matte #d9b77a noise #c49c5c 0.3 bump 0.15 | pyramid, egyptian pyramid | pyramide
+repeat 14 as i { box 2-i*0.14 0.09 2-i*0.14 at 0 0.045+i*0.09 0 m }
+@ cone | 1.1 | paint #8a4fe0 | cone | cone
+cone 0.5 1.1 at 0 0.55 0 round 0.02 m
+@ cylinder | 1 | plastic #2fae5a rough 0.25 | cylinder, tube, pillar | cylindre, tube, pilier
+cylinder 0.4 1 round 0.03 at 0 0.5 0 m
+@ torus | 1.1 | paint #ff4f00 | torus, loop | tore
+torus 0.42 0.15 at 0 0.57 0 turn 90 0 0 m
+@ star | 1.3 | metal #f3b93a rough 0.18 | star | etoile
+path "M50 0L62 34L98 35L69 57L79 91L50 71L21 91L31 57L2 35L38 34Z" height 1.2 depth 0.24 bevel 0.05 at 0 0.6 0 m
+@ heart | 1.2 | paint #e0182d | heart, love | coeur, amour
+path "M50 90C10 60 0 40 0 25C0 8 14 0 26 0C38 0 47 8 50 17C53 8 62 0 74 0C86 0 100 8 100 25C100 40 90 60 50 90Z" height 1.1 depth 0.32 bevel 0.12 at 0 0.55 0 m
+@ diamond | 0.9 | glass #eef8ff ior 2.2 | diamond, gem, jewel, gemstone | diamant, gemme, joyau, pierre precieuse
+cylinder 0.02 0.52 top 0.5 at 0 0.26 0 detail 0.1 m
+cylinder 0.5 0.2 top 0.3 at 0 0.62 0 detail 0.1 m
+@ ring | 0.9 | metal #f0b43a rough 0.12 | ring, wedding ring, engagement ring | bague, anneau, alliance
+torus 0.4 0.05 at 0 0.45 0 turn 90 0 0 m
+cylinder 0.03 0.16 top 0.14 at 0 0.93 0 glass #f2fbff ior 2.2; cylinder 0.14 0.05 top 0.09 at 0 1.035 0 glass #f2fbff ior 2.2
+@ coin | 0.9 | metal #f0b43a rough 0.2 | coin, token, crypto, money, bitcoin, btc, ethereum, eth | piece, jeton, monnaie, piece d or, bitcoin
+group at 0 0.5 0 turn 90 0 0 { cylinder 0.5 0.09 round 0.015 m; torus 0.45 0.03 at 0 0.045 0 m }
+path "M50 0L62 34L98 35L69 57L79 91L50 71L21 91L31 57L2 35L38 34Z" height 0.5 depth 0.06 bevel 0.015 at 0 0.52 0.05 m
+@ trophy | 1.5 | metal #f0b43a rough 0.14 | trophy, cup trophy, award, prize | trophee, coupe, prix
+lathe 0 0.75, 0.1 0.76, 0.34 0.98, 0.42 1.4, 0.4 1.5, 0.36 1.4, 0.28 1.05, 0 0.9 curve m
+lathe 0 0.3, 0.26 0.3, 0.1 0.42, 0.06 0.6, 0.12 0.8, 0 0.82 curve m
+tube 0.36 1.4 0, 0.62 1.42 0, 0.62 1.14 0, 0.3 0.98 0 thick 0.035 m; tube -0.36 1.4 0, -0.62 1.42 0, -0.62 1.14 0, -0.3 0.98 0 thick 0.035 m
+box 0.62 0.3 0.62 round 0.03 at 0 0.15 0 carrara
+@ medal | 1 | metal #f0b43a rough 0.18 | medal | medaille
+group at 0 0.4 0 turn 90 0 0 { cylinder 0.4 0.08 round 0.02 m; torus 0.35 0.025 at 0 0.04 0 m }
+text "1" height 0.4 depth 0.05 at 0 0.2 0.05 m
+box 0.2 0.8 0.02 at -0.16 1.05 0 turn 0 0 18 blue2; box 0.2 0.8 0.02 at 0.16 1.05 0.02 turn 0 0 -18 red2
+@ dumbbell | 1.4 | metal #6d7178 rough 0.35 | dumbbell, barbell, weight, weights | haltere, halteres, poids
+group at 0 0.36 0 turn 0 0 90 { cylinder 0.05 1.3 steel; cylinder 0.34 0.16 round 0.03 at 0 0.42 0 m; cylinder 0.34 0.16 round 0.03 at 0 -0.42 0 m; cylinder 0.26 0.12 round 0.03 at 0 0.58 0 m; cylinder 0.26 0.12 round 0.03 at 0 -0.58 0 m }
+
+@ table | 2.3 | plastic #b98a55 wood #8d6033 0.5 rough 0.4 | table, dining table, desk | table, bureau
+box 2.2 0.08 1.2 round 0.03 at 0 0.96 0 m
+repeat 4 as i { box 0.1 0.93 0.1 round 0.02 at (i%2-0.5)*1.96 0.465 (floor(i/2)-0.5)*0.98 m }
+@ chair | 1.6 | plastic #b98a55 wood #8d6033 0.5 rough 0.4 | chair | chaise | seat 0.5
+box 0.8 0.08 0.8 round 0.03 at 0 0.8 0 m
+repeat 2 as i { box 0.08 0.78 0.08 at i*0.68-0.34 0.39 0.34 m; box 0.08 1.6 0.08 round 0.02 at i*0.68-0.34 0.8 -0.34 m }
+repeat 3 as i { box 0.62 0.12 0.05 round 0.02 at 0 1.05+i*0.21 -0.34 m }
+@ stool | 1.1 | plastic #b98a55 wood #8d6033 0.5 rough 0.4 | stool, bar stool | tabouret
+cylinder 0.4 0.1 round 0.04 at 0 1 0 m
+repeat 4 as i { tube cos(i*pi/2+0.78)*0.24 0.97 sin(i*pi/2+0.78)*0.24, cos(i*pi/2+0.78)*0.4 0 sin(i*pi/2+0.78)*0.4 thick 0.04 m }
+torus 0.3 0.025 at 0 0.4 0 m
+@ sofa | 2.7 | velvet #2f7d6b | sofa, couch, armchair | canape, sofa, fauteuil | seat 0.5
+box 2.4 0.36 1 round 0.08 at 0 0.34 0 m
+box 2.4 0.9 0.3 round 0.12 at 0 0.75 -0.42 m
+box 0.3 0.66 1.04 round 0.12 at -1.15 0.45 0 m; box 0.3 0.66 1.04 round 0.12 at 1.15 0.45 0 m
+box 0.98 0.2 0.76 round 0.08 at -0.5 0.58 0.1 m; box 0.98 0.2 0.76 round 0.08 at 0.5 0.58 0.1 m
+repeat 4 as i { cylinder 0.05 0.16 at (i%2-0.5)*2.2 0.08 (floor(i/2)-0.5)*0.8 oak }
+@ bed | 2.8 | velvet #3f6fb5 | bed | lit | seat 0.62
+box 1.7 0.3 2.3 round 0.04 at 0 0.3 0 oak
+box 1.6 0.3 2.2 round 0.1 at 0 0.56 0 snow
+box 1.68 0.16 1.5 round 0.07 at 0 0.69 0.38 m
+box 0.66 0.18 0.42 round 0.09 at -0.38 0.78 -0.78 snow; box 0.66 0.18 0.42 round 0.09 at 0.38 0.78 -0.78 snow
+box 1.8 1.15 0.1 round 0.04 at 0 0.58 -1.18 oak
+repeat 4 as i { box 0.1 0.16 0.1 at (i%2-0.5)*1.5 0.08 (floor(i/2)-0.5)*2 oak }
+@ lamp | 1.6 | matte #f0e2c8 | lamp, table lamp, desk lamp | lampe, lampe de chevet
+cylinder 0.26 0.06 round 0.02 at 0 0.03 0 brass
+lathe 0 0.05, 0.05 0.06, 0.13 0.25, 0.1 0.42, 0.03 0.58, 0.02 0.9, 0 0.9 curve brass
+lathe 0.42 0.8, 0.26 1.4, 0.25 1.4, 0.41 0.8 m
+ball 0.1 at 0 1.02 0 glow #ffd9a0 14
+@ light bulb | 0.9 | glass #fff6e0 | light bulb, bulb, idea | ampoule, idee
+lathe 0 0.3, 0.14 0.32, 0.18 0.5, 0.36 0.78, 0.36 1, 0.2 1.18, 0 1.22 curve m
+cylinder 0.14 0.26 round 0.02 at 0 0.18 0 steel
+repeat 4 as i { torus 0.14 0.016 at 0 0.09+i*0.06 0 steel }
+tube -0.06 0.4 0, -0.08 0.7 0, -0.03 0.8 0, 0 0.72 0, 0.03 0.8 0, 0.08 0.7 0, 0.06 0.4 0 thick 0.012 glow #ffb347 40
+@ bookcase | 2.2 | plastic #b98a55 wood #8d6033 0.5 rough 0.4 | bookcase, bookshelf, library | bibliotheque, etagere a livres
+box 1.5 0.07 0.45 at 0 0.035 0 m; box 0.07 2 0.45 at -0.75 1 0 m; box 0.07 2 0.45 at 0.75 1 0 m; box 1.5 2 0.03 at 0 1 -0.21 m
+repeat 4 as j { box 1.5 0.06 0.45 at 0 0.53+j*0.49 0 m; repeat 14 as i { box 0.075 0.28+rand(i,j)*0.12 0.3 at -0.6+i*0.092 0.21+j*0.49-(1-rand(i,j))*0.06 0 plastic hsl(rand(j,i),0.5,0.4) } }
+@ door | 2.2 | paint #1f6f5c | door | porte
+box 1.1 2.1 0.1 round 0.02 at 0 1.05 0 m
+repeat 4 as i { box 0.38 0.72 0.03 round 0.01 at (i%2-0.5)*0.48 0.6+floor(i/2)*0.9 0.06 m }
+ball 0.05 at 0.44 1.02 0.11 brass; box 1.34 0.1 0.16 at 0 2.15 0 snow; box 0.12 2.2 0.16 at -0.61 1.1 0 snow; box 0.12 2.2 0.16 at 0.61 1.1 0 snow
+@ ladder | 2.2 | plastic #c79a63 wood #a87843 0.4 rough 0.5 | ladder | echelle
+box 0.07 2.2 0.05 at -0.28 1.1 0 m; box 0.07 2.2 0.05 at 0.28 1.1 0 m
+repeat 7 as i { cylinder 0.03 0.56 at 0 0.25+i*0.29 0 turn 0 0 90 m }
+@ stairs | 2 | matte #cfc8bb | stairs, staircase, steps | escalier, escaliers, marches
+repeat 8 as i { box 1.1 0.18*(i+1) 0.26 at 0 0.09*(i+1) 0.9-i*0.26 m }
+
+@ house | 2.7 | matte #efe6d6 | house, home, cottage, hut | maison, cabane, chalet, baraque
+box 1.8 1.1 1.5 at 0 0.55 0 m
+path "M0 100L105 0L210 100Z" height 0.85 depth 1.75 at 0 1.51 0 red3
+box 0.36 0.66 0.06 round 0.01 at 0 0.33 0.76 oak; ball 0.025 at 0.11 0.33 0.8 brass
+repeat 2 as i { box 0.36 0.36 0.05 at i*1.1-0.55 0.65 0.76 snow; box 0.3 0.3 0.06 at i*1.1-0.55 0.65 0.765 glow #ffd58a 1.6; box 0.025 0.32 0.08 at i*1.1-0.55 0.65 0.77 snow; box 0.32 0.025 0.08 at i*1.1-0.55 0.65 0.77 snow }
+box 0.24 0.7 0.24 at 0.5 1.7 -0.2 brick
+@ castle | 3 | matte #b9b2a4 noise #a39b8c 0.3 bump 0.1 | castle, fortress, palace | chateau, chateau fort, forteresse, palais
+box 1.9 0.9 0.18 at 0 0.45 0.95 m; box 1.9 0.9 0.18 at 0 0.45 -0.95 m; box 0.18 0.9 1.9 at -0.95 0.45 0 m; box 0.18 0.9 1.9 at 0.95 0.45 0 m
+repeat 9 as i { box 0.12 0.14 0.18 at i*0.21-0.84 0.97 0.95 m; box 0.18 0.14 0.12 at -0.95 0.97 i*0.21-0.84 m; box 0.18 0.14 0.12 at 0.95 0.97 i*0.21-0.84 m }
+repeat 4 as i { group at (i%2-0.5)*1.9 0 (floor(i/2)-0.5)*1.9 { cylinder 0.3 1.4 at 0 0.7 0 m; cylinder 0.36 0.14 at 0 1.45 0 m; cone 0.4 0.7 at 0 1.87 0 red3; box 0.07 0.24 0.02 at 0 1 0.3 ink } }
+box 0.9 1.5 0.9 at 0 0.75 -0.1 m; cone 0.66 0.8 at 0 1.9 -0.1 red3; box 0.09 0.3 0.02 at 0 1.1 0.36 ink
+path "M0 100V40Q0 0 35 0Q70 0 70 40V100Z" height 0.62 depth 0.1 at 0 0.31 1.03 oak
+tube 0 2.25 -0.1, 0 2.6 -0.1 thick 0.012 ink; box 0.3 0.18 0.01 at 0.16 2.5 -0.1 gold
+@ tower | 2.6 | matte #b9b2a4 noise #a39b8c 0.3 bump 0.1 | tower, turret | tour, donjon
+cylinder 0.5 2 top 0.42 at 0 1 0 m; cylinder 0.54 0.2 at 0 2.05 0 m
+repeat 8 as i { box 0.18 0.18 0.14 at sin(i*pi/4)*0.48 2.24 cos(i*pi/4)*0.48 turn i*45 m }
+path "M0 100V40Q0 0 35 0Q70 0 70 40V100Z" height 0.5 depth 0.1 at 0 0.25 0.48 oak; box 0.08 0.3 0.04 at 0 1.3 0.45 ink
+@ skyscraper | 3 | plastic #2b3a4d rough 0.15 coat 1 | skyscraper, building, tower block, office building | gratte ciel, immeuble, batiment, tour de bureaux
+box 1 2.8 1 at 0 1.4 0 m; box 0.7 0.3 0.7 at 0 2.95 0 m; cylinder 0.02 0.6 at 0 3.4 0 steel
+repeat 14 as j { repeat 5 as i { if rand(i,j) > 0.3 { box 0.13 0.11 0.02 at i*0.18-0.36 0.24+j*0.19 0.5 glow #ffdf9e 2 } else { box 0.13 0.11 0.02 at i*0.18-0.36 0.24+j*0.19 0.5 ink }; if rand(i,j,3) > 0.3 { box 0.02 0.11 0.13 at 0.5 0.24+j*0.19 i*0.18-0.36 glow #ffdf9e 2 } else { box 0.02 0.11 0.13 at 0.5 0.24+j*0.19 i*0.18-0.36 ink } } }
+@ eiffel tower | 3.2 | metal #8a6a4a rough 0.45 | eiffel tower | tour eiffel
+repeat 4 as i { group turn i*90 { tube 0.8 0 0.8, 0.5 0.6 0.5, 0.3 1.2 0.3, 0.14 2 0.14, 0.05 3 0.05 thick 0.075 0.06 0.05 0.035 0.02 m; tube 0.68 0.02 0.78, 0.3 0.42 0.57, -0.3 0.42 0.57, -0.68 0.02 0.78 thick 0.025 m
+repeat 7 as j { tube 0.62-j*0.075 0.35+j*0.2 0.62-j*0.075, -0.55+j*0.072 0.55+j*0.2 0.55-j*0.072 thick 0.014 m; tube -0.62+j*0.075 0.35+j*0.2 0.62-j*0.075, 0.55-j*0.072 0.55+j*0.2 0.55-j*0.072 thick 0.014 m } } }
+box 1.16 0.07 1.16 at 0 0.62 0 m; box 0.72 0.06 0.72 at 0 1.22 0 m; box 0.2 0.12 0.2 at 0 2.85 0 m; cylinder 0.012 0.4 at 0 3.15 0 m
+@ lighthouse | 3 | matte #f1eee7 | lighthouse | phare
+cylinder 0.5 2 top 0.32 at 0 1 0 m; repeat 2 as i { cylinder 0.468-i*0.076 0.36 top 0.435-i*0.076 at 0 0.62+i*0.84 0 red2 }
+cylinder 0.42 0.07 at 0 2.03 0 ink; cylinder 0.22 0.36 at 0 2.24 0 glass #fff6dc; ball 0.13 at 0 2.24 0 glow #ffe0a0 20; cone 0.3 0.3 at 0 2.57 0 red2; ball 0.05 at 0 2.74 0 red2
+repeat 10 as i { cylinder 0.012 0.2 at cos(i*pi/5)*0.39 2.16 sin(i*pi/5)*0.39 ink }
+torus 0.39 0.013 at 0 2.26 0 ink; box 0.2 0.4 0.08 at 0 0.2 0.47 oak
+@ windmill | 2.8 | matte #efe9dc | windmill, mill | moulin, moulin a vent
+cylinder 0.55 1.5 top 0.38 at 0 0.75 0 m; cone 0.46 0.5 at 0 1.75 0 red3; box 0.26 0.5 0.06 at 0 0.25 0.54 oak
+cylinder 0.05 0.3 at 0 1.45 0.5 turn 90 0 0 ink
+group at 0 1.45 0.64 turn 0 0 t*50+20 { repeat 4 as i { group turn 0 0 i*90 { box 0.05 1.1 0.03 at 0 0.55 0 oak; box 0.24 0.8 0.015 at 0.13 0.66 0 snow } } }
+@ bridge | 3.2 | paint #c8452c | bridge, suspension bridge | pont, pont suspendu
+box 3.4 0.08 0.6 at 0 0.55 0 matte #4a4d52
+repeat 2 as i { group at i*1.8-0.9 0 0 { box 0.1 1.7 0.1 at 0 0.85 -0.3 m; box 0.1 1.7 0.1 at 0 0.85 0.3 m; box 0.09 0.08 0.6 at 0 1.62 0 m; box 0.09 0.08 0.6 at 0 1.15 0 m } }
+repeat 2 as j { tube -1.7 0.6 j*0.6-0.3, -0.9 1.66 j*0.6-0.3, 0 0.72 j*0.6-0.3, 0.9 1.66 j*0.6-0.3, 1.7 0.6 j*0.6-0.3 thick 0.022 m; repeat 15 as i { k = i*0.2-1.4; tube k 0.58 j*0.6-0.3, k 0.72+0.94*(abs(k)<0.9?(k/0.9)^2:max(0,1-(abs(k)-0.9)/0.8)) j*0.6-0.3 thick 0.008 m } }
+@ tent | 1.8 | paint #e07a2f | tent, camp | tente, camping
+path "M0 100L70 0L140 100Z" height 1.1 depth 1.6 at 0 0.55 0 m
+path "M0 100L28 0L56 100Z" height 0.85 depth 0.02 at 0 0.425 0.805 ink
+@ igloo | 1.8 | matte #eef6fb | igloo | igloo
+ball 0.9 at 0 0 0 m; cylinder 0.36 0.7 at 0 0.1 0.95 turn 90 0 0 m; cylinder 0.26 0.02 at 0 0.12 1.31 turn 90 0 0 ink
+repeat 3 as i { torus cos(0.28+i*0.36)*0.902 0.008 at 0 sin(0.28+i*0.36)*0.902 0 matte #c3d8e6 }
+@ temple | 2.9 | plastic #f0ece2 marble #b9b3a6 1.2 rough 0.4 | temple, greek temple, parthenon, bank | temple, parthenon, banque
+repeat 3 as i { box 2.6-i*0.16 0.1 1.8-i*0.16 at 0 0.05+i*0.1 0 m }
+repeat 6 as i { repeat 2 as j { cylinder 0.12 1.1 top 0.1 at i*0.42-1.05 0.85 j*1.2-0.6 m; box 0.28 0.06 0.28 at i*0.42-1.05 1.42 j*1.2-0.6 m } }
+repeat 2 as i { repeat 2 as j { cylinder 0.12 1.1 top 0.1 at i*2.1-1.05 0.85 j*0.4-0.2 m } }
+box 2.4 0.16 1.55 at 0 1.53 0 m; path "M0 100L250 0L500 100Z" height 0.5 depth 1.6 at 0 1.86 0 m
+@ church | 2.9 | matte #efe8da | church, chapel | eglise, chapelle
+box 1.1 0.9 1.7 at 0 0.45 -0.2 m; path "M0 100L70 0L140 100Z" height 0.6 depth 1.8 at 0 1.2 -0.2 slate
+box 0.6 1.8 0.6 at 0 0.9 0.85 m; cone 0.46 0.9 at 0 2.25 0.85 slate; box 0.03 0.3 0.03 at 0 2.82 0.85 gold; box 0.16 0.03 0.03 at 0 2.86 0.85 gold
+path "M0 100V40Q0 0 35 0Q70 0 70 40V100Z" height 0.5 depth 0.05 at 0 0.25 1.15 oak; cylinder 0.12 0.03 at 0 1.4 1.15 turn 90 0 0 ink
+@ barrel | 1.2 | plastic #a8733f wood #7d5128 0.4 rough 0.5 | barrel, keg, cask | tonneau, baril, fut
+lathe 0 0, 0.36 0, 0.46 0.5, 0.36 1.05, 0 1.05 m; lathe 0 0.02, 0.37 0.02, 0.44 0.25, 0.47 0.52, 0.44 0.8, 0.37 1.04, 0 1.04 curve m
+torus 0.43 0.018 at 0 0.24 0 ink; torus 0.43 0.018 at 0 0.81 0 ink; torus 0.37 0.018 at 0 0.05 0 ink; torus 0.37 0.018 at 0 1.01 0 ink
+@ fence | 2.2 | matte #f1eee7 | fence | barriere, cloture
+repeat 9 as i { box 0.14 0.9 0.04 round 0.01 at i*0.25-1 0.45 0 m }; box 2.3 0.08 0.05 at 0 0.3 -0.04 m; box 2.3 0.08 0.05 at 0 0.68 -0.04 m
+
+@ tree | 2.6 | matte #4c9a3f noise #3a8232 0.2 bump 0.35 | tree, oak | arbre, chene
+tube 0 0 0, 0.04 0.5 0, -0.02 1 0 thick 0.14 0.09 bark; tube 0 0.8 0, 0.3 1.2 0.1 thick 0.07 0.04 bark; tube 0 0.75 0, -0.3 1.15 -0.1 thick 0.07 0.04 bark
+ball 0.6 at 0 1.7 0 m; ball 0.45 at 0.45 1.4 0.12 m; ball 0.45 at -0.45 1.42 -0.08 m; ball 0.4 at 0.05 1.35 0.42 m; ball 0.4 at -0.05 1.4 -0.42 m; ball 0.4 at 0.24 2.05 0.05 m
+@ pine | 2.7 | matte #2f7d4a noise #256a3d 0.15 bump 0.3 | pine, pine tree, fir, spruce | sapin, pin, conifere
+cylinder 0.1 0.5 at 0 0.25 0 bark
+cone 0.75 0.9 at 0 0.8 0 round 0.05 m; cone 0.62 0.8 at 0 1.25 0 round 0.05 m; cone 0.48 0.7 at 0 1.68 0 round 0.05 m; cone 0.32 0.6 at 0 2.08 0 round 0.04 m
+@ christmas tree | 2.7 | matte #2f7d4a noise #256a3d 0.15 bump 0.3 | christmas tree, xmas tree | sapin de noel, arbre de noel
+cylinder 0.1 0.4 at 0 0.2 0 bark
+cone 0.75 0.9 at 0 0.8 0 round 0.05 m; cone 0.62 0.8 at 0 1.25 0 round 0.05 m; cone 0.48 0.7 at 0 1.68 0 round 0.05 m; cone 0.32 0.6 at 0 2.08 0 round 0.04 m
+repeat 4 as j { repeat 10-j*2 as i { ball 0.065 at cos(i*2*pi/(10-j*2)+j)*(0.75-j*0.145)*0.86 0.49+j*0.477 sin(i*2*pi/(10-j*2)+j)*(0.75-j*0.145)*0.86 ((i+j)%3==0?gold:(i+j)%3==1?red2:silver) } }
+path "M50 0L62 34L98 35L69 57L79 91L50 71L21 91L31 57L2 35L38 34Z" height 0.36 depth 0.08 bevel 0.02 at 0 2.5 0 glow #ffd76a 3
+@ palm tree | 2.8 | matte #3f9a48 | palm tree, palm, coconut tree | palmier, cocotier
+tube 0 0 0, 0.08 0.7 0, 0.24 1.4 0, 0.5 2 0 thick 0.13 0.09 0.08 0.07 bark
+repeat 10 as i { group at 0.5 2.02 0 turn i*36 { tube 0 0 0, 0.4 0.24+rand(i)*0.08 0, 0.8 0.08 0, 1.05 -0.3-rand(i)*0.1 0 thick 0.02 0.11 0.09 0.01 m } }
+ball 0.09 at 0.42 1.92 0.1 oak; ball 0.09 at 0.6 1.9 0.05 oak; ball 0.09 at 0.5 1.9 -0.1 oak
+@ flower | 1.5 | plastic #f04e7a rough 0.4 | flower, daisy, sunflower, tulip | fleur, marguerite, tournesol, tulipe
+tube 0 0 0, 0.05 0.4 0, -0.02 0.8 0, 0 1.1 0 thick 0.03 leaf
+ball 0.2 0.035 0.08 at 0.2 0.4 0 turn 0 20 35 leaf; ball 0.2 0.035 0.08 at -0.18 0.55 0 turn 0 -20 -35 leaf
+group at 0 1.12 0.03 turn 62 0 0 { repeat 10 as i { group turn i*36 { ball 0.19 0.035 0.095 at 0.28 0.02 0 turn 0 0 12 m } }; ball 0.15 0.08 0.15 at 0 0.03 0 plastic #f6b52e rough 0.7 }
+@ rose | 1.4 | velvet #c8102e | rose, roses | rose, roses
+tube 0 0 0, 0.04 0.4 0, -0.02 0.8 0, 0 1.05 0 thick 0.028 leaf; ball 0.18 0.03 0.08 at 0.17 0.45 0 turn 0 20 35 leaf; ball 0.18 0.03 0.08 at -0.16 0.62 0 turn 0 -20 -35 leaf
+ball 0.13 0.15 0.13 at 0 1.24 0 m
+repeat 5 as i { group at 0 1.2 0 turn i*72 { ball 0.05 0.17 0.14 at 0.13 0.04 0 turn 0 0 -14 m } }; repeat 6 as i { group at 0 1.16 0 turn i*60+20 { ball 0.045 0.17 0.16 at 0.2 0.03 0 turn 0 0 -34 m } }
+@ cactus | 1.8 | matte #4d9a58 lines #3f8449 0.1 0.03 | cactus | cactus
+capsule 0.26 1.7 at 0 0.8 0 m; tube 0.1 0.7 0, 0.5 0.72 0, 0.56 1.2 0 thick 0.13 m; ball 0.13 at 0.56 1.2 0 m; tube -0.1 0.95 0, -0.48 0.97 0, -0.53 1.35 0 thick 0.12 m; ball 0.12 at -0.53 1.35 0 m
+ball 0.09 0.06 0.09 at 0 1.66 0 plastic #ff6fa5
+@ mushroom | 1.2 | paint #d8232a | mushroom, toadstool | champignon
+lathe 0 0, 0.24 0, 0.16 0.3, 0.17 0.62, 0 0.64 curve matte #f3ead9
+lathe 0 0.56, 0.5 0.55, 0.56 0.62, 0.42 0.95, 0 1.1 curve m
+ball 0.09 0.03 0.09 at 0 1.095 0 snow; repeat 6 as i { group at 0 0.62 0 turn i*60 { ball 0.075 0.03 0.075 at 0.42 0.27 0 turn 0 0 -50 snow } }; repeat 6 as i { group at 0 0.62 0 turn i*60+30 { ball 0.05 0.025 0.05 at 0.24 0.42 0 turn 0 0 -28 snow } }
+@ rock | 1.2 | matte #8f8b83 noise #6f6b64 0.35 bump 0.8 | rock, stone, boulder | rocher, pierre, caillou, roche
+ball 0.6 0.42 0.5 at 0 0.36 0 turn 10 20 8 m; ball 0.36 0.3 0.34 at 0.42 0.24 0.18 turn 0 40 0 m; ball 0.28 0.2 0.26 at -0.46 0.16 0.24 m
+@ mountain | 3 | matte #7d8088 noise #5f636b 0.5 bump 0.9 | mountain, mountains, everest, hill | montagne, montagnes, colline, everest
+cone 1.5 1.9 at 0 0.95 0 m; cone 1 1.25 at 1 0.62 0.3 m; cone 0.95 1.05 at -1 0.52 0.35 m
+cone 0.52 0.66 at 0 1.58 0 snow; cone 0.3 0.375 at 1 1.07 0.3 snow
+@ cloud | 1.8 | matte #ffffff | cloud, clouds | nuage, nuages
+ball 0.42 at 0 0.5 0 m; ball 0.32 at 0.44 0.4 0.05 m; ball 0.3 at -0.44 0.38 0.05 m; ball 0.28 at 0.18 0.62 0.12 m; ball 0.22 at 0.74 0.3 0 m; ball 0.2 at -0.72 0.28 0 m; ball 0.26 at -0.2 0.62 -0.08 m; ball 0.24 at 0.12 0.3 0.26 m
+@ moon | 2 | matte #cfcbc2 noise #98948b 0.28 bump 0.9 | moon, full moon | lune, pleine lune
+ball 0.8 at 0 0.8 0 m
+@ planet | 2.2 | plastic #e0b070 noise #c98f4e 0.5 rough 0.6 | planet, saturn | planete, saturne
+group at 0 0.85 0 turn 14 0 20 { ball 0.7 m; cylinder 1.3 0.01 detail 2 matte #cdb387; cylinder 1.14 0.014 detail 2 matte #eed9ae; cylinder 0.96 0.018 detail 2 matte #a98552 }
+@ earth | 2 | plastic #1f62c4 noise #3f9a4a 0.42 rough 0.35 | earth, world, globe | terre, monde, globe
+ball 0.8 at 0 0.8 0 turn 0 40 20 m
+@ mars | 1.8 | matte #c4562f noise #8f3a1e 0.35 bump 0.5 | mars, red planet | mars, planete rouge
+ball 0.8 at 0 0.8 0 m
+@ sun | 2 | glow #ffb52e 3 | sun | soleil
+ball 0.6 at 0 0.9 0 m; repeat 12 as i { group at 0 0.9 0 turn 0 0 i*30 { cone 0.09 0.26 at 0 0.82 0 m } }
+@ snowman | 2 | matte #fbfcfd | snowman | bonhomme de neige | eyes 0.1 1.76 0.235
+ball 0.5 at 0 0.45 0 m; ball 0.37 at 0 1.15 0 m; ball 0.27 at 0 1.68 0 m
+cone 0.05 0.32 at 0 1.68 0.4 turn 90 0 0 plastic #f07a24; ball 0.035 at -0.1 1.76 0.235 ink; ball 0.035 at 0.1 1.76 0.235 ink
+repeat 3 as i { ball 0.035 at 0 1.02+i*0.13 0.35-(i-1)*(i-1)*0.02 ink }
+torus 0.25 0.06 at 0 1.45 0 red2; box 0.12 0.4 0.05 round 0.02 at 0.16 1.28 0.33 turn 8 0 8 red2
+cylinder 0.3 0.03 at 0 1.9 0 ink; cylinder 0.19 0.3 round 0.02 at 0 2.05 0 ink; tube 0.3 1.2 0, 0.62 1.42 0, 0.82 1.5 0.05 thick 0.025 bark; tube -0.3 1.2 0, -0.62 1.42 0, -0.82 1.5 0.05 thick 0.025 bark
+@ campfire | 1.4 | glow #ff7a1c 6 | campfire, fire, bonfire, flame | feu de camp, feu, flamme
+repeat 5 as i { group turn i*72 { cylinder 0.07 0.8 at 0.2 0.12 0 turn 0 0 72 bark } }
+lathe 0 0.1, 0.24 0.2, 0.26 0.4, 0.12 0.75, 0 1.1 curve m; lathe 0 0.1, 0.13 0.2, 0.15 0.36, 0.06 0.6, 0 0.8 curve at 0.14 0 0.1 glow #ffc23d 10; lathe 0 0.1, 0.12 0.2, 0.13 0.3, 0.05 0.5, 0 0.68 curve at -0.15 0 0.08 glow #ffd766 10
+repeat 9 as i { ball 0.11 0.08 0.1 at cos(i*0.698)*0.56 0.06 sin(i*0.698)*0.56 stone }
+@ pumpkin | 1.2 | plastic #e87a1d rough 0.45 | pumpkin, halloween, jack o lantern | citrouille, potiron
+repeat 10 as i { group turn i*36 { ball 0.26 0.38 0.2 at 0.28 0.4 0 m } }
+tube 0 0.72 0, 0.02 0.88 0, 0.1 0.98 0 thick 0.05 0.035 leaf
+path "M0 40L20 0L40 40Z" height 0.15 depth 0.1 at -0.18 0.52 0.46 glow #ffb52e 6; path "M0 40L20 0L40 40Z" height 0.15 depth 0.1 at 0.18 0.52 0.46 glow #ffb52e 6; path "M0 0L20 14L35 4L50 14L65 4L80 14L100 0Q50 60 0 0Z" height 0.18 depth 0.1 at 0 0.27 0.47 glow #ffb52e 6
+@ island | 2.8 | matte #ecd9a4 noise #dcc587 0.2 bump 0.2 | island, desert island | ile, ile deserte
+ball 1.1 0.3 1 at 0 0.05 0 m; cylinder 2 0.06 at 0 0.03 0 plastic #2f9fc0 rough 0.12
+tube 0 0.28 0, 0.06 0.8 0, 0.2 1.3 0, 0.42 1.7 0 thick 0.09 0.06 bark; repeat 8 as i { group at 0.42 1.72 0 turn i*45 { tube 0 0 0, 0.3 0.16 0, 0.58 0.04 0, 0.74 -0.24 0 thick 0.02 0.09 0.07 0.01 leaf } }
+@ volcano | 2.7 | matte #5a4a44 noise #3f3431 0.35 bump 0.8 | volcano | volcan
+cylinder 1.4 1.4 top 0.34 at 0 0.7 0 m; torus 0.3 0.07 at 0 1.4 0 m; cylinder 0.28 0.04 at 0 1.4 0 glow #ff5a14 9
+tube 0.25 1.42 0.15, 0.55 1 0.35, 0.72 0.6 0.55, 1 0.2 0.75 thick 0.05 0.06 0.05 0.03 glow #ff5a14 7; tube -0.2 1.42 0.2, -0.42 1 0.5, -0.6 0.55 0.72 thick 0.05 0.05 0.03 glow #ff5a14 7
+ball 0.26 at 0 1.85 0 stone; ball 0.32 at 0.18 2.16 0 stone; ball 0.36 at -0.06 2.5 0 stone
+
+@ cat | 1.4 | matte #e08a3c | cat, kitten, kitty | chat, chaton, minou | eyes 0.12 1.07 0.3
+lathe 0 0, 0.34 0.02, 0.38 0.26, 0.24 0.66, 0.15 0.86, 0 0.9 curve m
+ball 0.32 0.28 0.28 at 0 1.02 0.05 m; repeat 2 as i { s = i*2-1; cone 0.12 0.24 at s*0.19 1.31 0.04 turn 0 0 s*-14 m; cone 0.07 0.16 at s*0.188 1.29 0.075 turn 0 0 s*-14 pink; ball 0.045 0.06 0.03 at s*0.12 1.07 0.3 ink; ball 0.014 at s*0.12+0.015 1.095 0.328 snow; ball 0.09 0.065 0.06 at s*0.055 0.95 0.29 cream; capsule 0.09 0.5 at s*0.15 0.24 0.24 m; ball 0.1 0.07 0.13 at s*0.15 0.06 0.3 m; repeat 3 as j { tube s*0.09 0.95 0.33, s*0.42 0.91+j*0.045 0.3 thick 0.005 snow } }
+ball 0.03 0.022 0.02 at 0 0.995 0.345 pink; tube 0.2 0.08 -0.2, 0.52 0.1 -0.1, 0.56 0.4 -0.05, 0.42 0.62 -0.05 thick 0.07 0.065 0.05 m
+@ dog | 1.5 | matte #b9804c | dog, puppy, doggo | chien, chiot, toutou | eyes 0.12 1.16 0.29
+lathe 0 0, 0.34 0.02, 0.36 0.3, 0.27 0.68, 0.2 0.9, 0 0.94 curve m
+ball 0.3 0.29 0.29 at 0 1.08 0.04 m; ball 0.16 0.12 0.18 at 0 1 0.3 cream; ball 0.055 0.04 0.035 at 0 1.07 0.465 ink
+repeat 2 as i { s = i*2-1; ball 0.07 0.24 0.13 at s*0.31 1.05 0.02 turn 0 0 s*16 matte #6f4526; ball 0.04 at s*0.12 1.16 0.29 ink; ball 0.013 at s*0.12+0.012 1.175 0.326 snow; capsule 0.1 0.55 at s*0.16 0.26 0.24 m; ball 0.11 0.08 0.15 at s*0.16 0.07 0.31 cream }
+torus 0.2 0.035 at 0 0.83 0.02 red2; cylinder 0.06 0.02 at 0 0.74 0.23 turn 80 0 0 gold; tube 0 0.15 -0.32, 0.12 0.35 -0.55, 0.2 0.6 -0.55 thick 0.06 0.03 m; ball 0.05 0.015 0.07 at 0 0.885 0.38 pink
+@ rabbit | 1.6 | matte #f1eae0 | rabbit, bunny, hare | lapin, lievre | eyes 0.12 1 0.3
+lathe 0 0, 0.33 0.02, 0.38 0.3, 0.22 0.66, 0 0.8 curve m; ball 0.29 0.27 0.27 at 0 0.94 0.06 m; ball 0.13 at 0 0.2 -0.38 snow
+repeat 2 as i { s = i*2-1; ball 0.085 0.33 0.05 at s*0.12 1.42 0 turn 0 0 s*-8 m; ball 0.045 0.25 0.02 at s*0.12 1.42 0.045 turn 0 0 s*-8 pink; ball 0.04 0.05 0.03 at s*0.12 1 0.3 ink; ball 0.012 at s*0.12+0.012 1.02 0.326 snow; ball 0.08 0.06 0.06 at s*0.05 0.87 0.29 snow; ball 0.13 0.08 0.22 at s*0.17 0.07 0.28 m }
+ball 0.028 0.02 0.02 at 0 0.915 0.345 pink; box 0.07 0.07 0.02 round 0.01 at 0 0.8 0.32 snow
+@ bear | 1.6 | matte #8a5a34 | bear, teddy, teddy bear | ours, nounours, ourson, peluche | eyes 0.12 1.19 0.31
+ball 0.44 0.48 0.4 at 0 0.5 0 m; ball 0.3 0.32 0.12 at 0 0.48 0.32 cream; ball 0.34 0.31 0.3 at 0 1.14 0.04 m; ball 0.14 0.11 0.12 at 0 1.06 0.3 cream; ball 0.045 0.032 0.03 at 0 1.11 0.41 ink
+repeat 2 as i { s = i*2-1; ball 0.11 0.11 0.06 at s*0.25 1.4 0.02 m; ball 0.065 0.065 0.03 at s*0.25 1.4 0.07 cream; ball 0.035 at s*0.12 1.19 0.31 ink; capsule 0.12 0.52 at s*0.44 0.62 0.12 turn -30 0 s*40 m; ball 0.16 0.17 0.24 at s*0.24 0.15 0.32 m; ball 0.1 0.1 0.03 at s*0.24 0.16 0.55 cream }
+@ panda | 1.6 | matte #f6f4ef | panda | panda | eyes 0.12 1.17 0.366
+ball 0.44 0.48 0.4 at 0 0.5 0 m; ball 0.35 0.32 0.31 at 0 1.14 0.04 m; ball 0.045 0.03 0.03 at 0 1.07 0.35 ink
+repeat 2 as i { s = i*2-1; ball 0.11 0.11 0.07 at s*0.26 1.41 0 ink; ball 0.085 0.1 0.04 at s*0.13 1.15 0.3 turn 0 0 s*28 ink; ball 0.03 at s*0.12 1.17 0.34 snow; ball 0.017 at s*0.12 1.17 0.366 ink; capsule 0.13 0.55 at s*0.42 0.66 0.12 turn -30 0 s*40 ink; ball 0.17 0.18 0.25 at s*0.25 0.16 0.3 ink }
+@ pig | 1.4 | plastic #f3a3b3 rough 0.6 | pig, piglet, piggy | cochon, porcelet | eyes 0.13 0.88 0.79
+ball 0.44 0.4 0.56 at 0 0.6 0 m; ball 0.33 at 0 0.78 0.5 m; cylinder 0.13 0.12 round 0.03 at 0 0.74 0.84 turn 90 0 0 plastic #ec8399 rough 0.6
+repeat 2 as i { s = i*2-1; ball 0.025 0.035 0.02 at s*0.045 0.74 0.9 ink; ball 0.035 at s*0.13 0.88 0.79 ink; cone 0.1 0.18 at s*0.2 1.08 0.48 turn 20 0 s*-20 m; cylinder 0.1 0.34 round 0.02 at s*0.22 0.17 0.3 m; cylinder 0.1 0.34 round 0.02 at s*0.22 0.17 -0.3 m }
+tube 0 0.7 -0.55, 0.07 0.76 -0.62, 0 0.83 -0.66, -0.06 0.76 -0.7, 0 0.7 -0.74 thick 0.025 m
+@ cow | 1.7 | matte #f6f3ec | cow | vache, boeuf | eyes 0.13 1.24 0.92
+ball 0.42 0.4 0.66 at 0 0.85 0 m; ball 0.2 0.22 0.24 at 0.25 0.98 0.12 ink; ball 0.2 0.2 0.2 at -0.25 0.95 -0.2 ink; ball 0.16 0.18 0.2 at 0.24 0.78 -0.36 ink; ball 0.2 0.12 0.2 at 0 1.15 -0.1 ink; ball 0.18 0.2 0.16 at -0.27 0.85 0.3 ink; ball 0.24 0.28 0.28 at 0 1.18 0.7 m; ball 0.19 0.14 0.14 at 0 1.04 0.9 pink
+repeat 2 as i { s = i*2-1; ball 0.035 at s*0.13 1.24 0.92 ink; ball 0.025 at s*0.07 1.06 1.03 ink; ball 0.14 0.07 0.04 at s*0.31 1.26 0.68 turn 0 0 s*-10 m; tube s*0.12 1.4 0.66, s*0.22 1.46 0.66, s*0.24 1.58 0.68 thick 0.04 0.01 cream; cylinder 0.1 0.55 at s*0.24 0.28 0.38 m; cylinder 0.1 0.55 at s*0.24 0.28 -0.38 m; cylinder 0.105 0.1 at s*0.24 0.05 0.38 ink; cylinder 0.105 0.1 at s*0.24 0.05 -0.38 ink }
+tube 0 1.05 -0.64, 0 0.8 -0.78, 0.02 0.45 -0.76 thick 0.025 m; ball 0.06 0.1 0.06 at 0.02 0.4 -0.76 ink
+@ horse | 2.1 | matte #8a5230 | horse, pony | cheval, poney | eyes 0.12 1.8 0.98
+ball 0.34 0.36 0.68 at 0 1.05 0 m; tube 0 1.2 0.5, 0 1.5 0.72, 0 1.75 0.82 thick 0.24 0.19 0.15 m; ball 0.14 0.15 0.3 at 0 1.72 1 turn 28 0 0 m; ball 0.105 0.09 0.09 at 0 1.6 1.22 cream
+repeat 2 as i { s = i*2-1; ball 0.03 at s*0.12 1.8 0.98 ink; cone 0.05 0.16 at s*0.07 1.96 0.8 m; tube s*0.18 0.9 0.45, s*0.18 0.5 0.48, s*0.18 0.05 0.45 thick 0.11 0.07 0.065 m; tube s*0.18 0.9 -0.45, s*0.18 0.5 -0.52, s*0.18 0.05 -0.48 thick 0.13 0.07 0.065 m; cylinder 0.08 0.1 at s*0.18 0.05 0.45 ink; cylinder 0.08 0.1 at s*0.18 0.05 -0.48 ink }
+repeat 9 as i { ball 0.05 0.12 0.1 at 0 1.4+i*0.065 0.42+i*0.04 turn -30 0 0 ink }; tube 0 1.2 -0.64, 0 1 -0.86, 0 0.55 -0.84 thick 0.05 0.09 0.03 ink
+@ unicorn | 2.2 | matte #fbf8f6 | unicorn | licorne | eyes 0.12 1.8 0.98
+ball 0.34 0.36 0.68 at 0 1.05 0 m; tube 0 1.2 0.5, 0 1.5 0.72, 0 1.75 0.82 thick 0.24 0.19 0.15 m; ball 0.14 0.15 0.3 at 0 1.72 1 turn 28 0 0 m; ball 0.105 0.09 0.09 at 0 1.6 1.22 pink; cone 0.05 0.44 at 0 2.08 1.02 turn 22 0 0 gold
+repeat 2 as i { s = i*2-1; ball 0.03 at s*0.12 1.8 0.98 ink; cone 0.05 0.16 at s*0.07 1.96 0.8 m; tube s*0.18 0.9 0.45, s*0.18 0.5 0.48, s*0.18 0.05 0.45 thick 0.11 0.07 0.065 m; tube s*0.18 0.9 -0.45, s*0.18 0.5 -0.52, s*0.18 0.05 -0.48 thick 0.13 0.07 0.065 m; cylinder 0.08 0.1 at s*0.18 0.05 0.45 gold; cylinder 0.08 0.1 at s*0.18 0.05 -0.48 gold }
+repeat 9 as i { ball 0.06 0.13 0.11 at 0 1.4+i*0.065 0.42+i*0.04 turn -30 0 0 plastic hsl(0.55+i*0.05,0.8,0.7) }; repeat 4 as i { tube 0 1.2 -0.64, i*0.05-0.07 1 -0.86, i*0.07-0.1 0.5 -0.84 thick 0.04 0.06 0.02 plastic hsl(0.55+i*0.1,0.8,0.7) }
+@ elephant | 2.1 | matte #8f97a1 | elephant | elephant | eyes 0.24 1.36 1.05
+ball 0.6 0.56 0.76 at 0 0.98 -0.1 m; ball 0.4 0.42 0.4 at 0 1.24 0.74 m; tube 0 1.2 1.05, 0 0.85 1.3, 0 0.45 1.28, 0 0.3 1.46 thick 0.15 0.12 0.09 0.07 m
+repeat 2 as i { s = i*2-1; ball 0.38 0.42 0.05 at s*0.56 1.26 0.56 turn 0 s*24 0 m; ball 0.04 at s*0.24 1.36 1.05 ink; cylinder 0.2 0.6 round 0.03 at s*0.32 0.3 0.34 m; cylinder 0.2 0.6 round 0.03 at s*0.32 0.3 -0.52 m; tube s*0.17 1.02 1.06, s*0.21 0.86 1.3, s*0.2 0.92 1.48 thick 0.05 0.015 snow }
+tube 0 1.1 -0.82, 0 0.7 -0.95 thick 0.035 0.02 m
+@ duck | 1.2 | plastic #ffce2e rough 0.25 | duck, rubber duck, duckling, chick | canard, canard en plastique, caneton, poussin | eyes 0.13 0.95 0.49
+ball 0.42 0.32 0.5 at 0 0.36 0 m; ball 0.28 at 0 0.86 0.26 m; ball 0.16 0.05 0.16 at 0 0.82 0.54 plastic #f07a24 rough 0.3; cone 0.18 0.34 at 0 0.56 -0.46 turn -50 0 0 m
+repeat 2 as i { s = i*2-1; ball 0.04 at s*0.13 0.95 0.49 ink; ball 0.013 at s*0.13+0.012 0.965 0.525 snow; ball 0.09 0.18 0.28 at s*0.38 0.44 -0.05 turn 20 0 0 m }
+@ bird | 1.2 | plastic #3a86e0 rough 0.5 | bird, parrot, twitter bird | oiseau, perroquet, moineau | eyes 0.11 1.04 0.43
+ball 0.3 0.32 0.42 at 0 0.6 0 turn -20 0 0 m; ball 0.23 at 0 0.98 0.24 m; cone 0.07 0.2 at 0 0.96 0.53 turn 90 0 0 plastic #f6a72e; ball 0.22 0.24 0.1 at 0 0.56 0.3 cream; box 0.2 0.03 0.5 round 0.01 at 0 0.5 -0.56 turn -20 0 0 m
+repeat 2 as i { s = i*2-1; ball 0.035 at s*0.11 1.04 0.43 ink; ball 0.06 0.2 0.32 at s*0.29 0.62 -0.08 turn -24 0 0 m; tube s*0.1 0.32 0, s*0.1 0.02 0.03 thick 0.018 plastic #f6a72e; repeat 3 as j { tube s*0.1 0.02 0.03, s*0.1+(j-1)*0.06 0.015 0.15 thick 0.014 plastic #f6a72e } }
+@ penguin | 1.4 | plastic #20242c rough 0.5 | penguin, tux | pingouin, manchot | eyes 0.13 1.12 0.29
+lathe 0 0, 0.34 0.04, 0.42 0.4, 0.34 0.85, 0.27 1.1, 0.18 1.3, 0 1.38 curve m; ball 0.32 0.44 0.14 at 0 0.52 0.31 snow; ball 0.2 0.16 0.12 at 0 1.05 0.2 snow; cone 0.06 0.18 at 0 1.03 0.38 turn 95 0 0 plastic #f6a72e
+repeat 2 as i { s = i*2-1; ball 0.03 at s*0.09 1.12 0.29 ink; ball 0.06 0.34 0.15 at s*0.42 0.66 0 turn 0 0 s*14 m; ball 0.14 0.04 0.2 at s*0.15 0.03 0.2 plastic #f6a72e }
+@ owl | 1.3 | matte #8d6a48 noise #6c4d32 0.1 | owl | hibou, chouette | eyes 0.14 0.95 0.38
+lathe 0 0, 0.3 0.03, 0.4 0.4, 0.36 0.85, 0.3 1.1, 0 1.2 curve m; ball 0.24 0.32 0.1 at 0 0.45 0.31 cream; cone 0.05 0.13 at 0 0.85 0.42 turn 130 0 0 plastic #f6a72e
+repeat 2 as i { s = i*2-1; cylinder 0.15 0.05 at s*0.15 0.95 0.31 turn 84 0 0 cream; ball 0.09 0.09 0.04 at s*0.14 0.95 0.35 plastic #f6b52e; ball 0.05 0.05 0.03 at s*0.14 0.95 0.38 ink; cone 0.09 0.24 at s*0.22 1.22 0.02 turn 0 0 s*-22 m; ball 0.08 0.34 0.2 at s*0.39 0.55 0 turn 0 0 s*8 m; ball 0.09 0.04 0.12 at s*0.13 0.03 0.27 plastic #f6a72e }
+@ frog | 1.2 | plastic #5bb545 rough 0.3 | frog, toad | grenouille, crapaud | eyes 0.2 0.89 0.315
+ball 0.44 0.32 0.4 at 0 0.36 0 m; ball 0.4 0.26 0.32 at 0 0.62 0.14 m; ball 0.3 0.2 0.12 at 0 0.34 0.33 cream; tube -0.26 0.6 0.38, 0 0.54 0.46, 0.26 0.6 0.38 thick 0.012 ink
+repeat 2 as i { s = i*2-1; ball 0.13 at s*0.2 0.86 0.18 m; ball 0.1 at s*0.2 0.88 0.23 snow; ball 0.05 at s*0.2 0.89 0.315 ink; ball 0.16 0.2 0.28 at s*0.44 0.2 -0.02 m; ball 0.14 0.03 0.16 at s*0.42 0.03 0.32 m; capsule 0.07 0.34 at s*0.26 0.16 0.34 m; ball 0.12 0.025 0.13 at s*0.24 0.025 0.46 m }
+@ fish | 1.4 | plastic #ff7a1c rough 0.2 | fish, goldfish, clownfish, nemo fish | poisson, poisson rouge
+ball 0.5 0.36 0.2 at 0 0.6 0 m; path "M0 0Q40 30 80 0Q60 45 80 90Q40 60 0 90Q20 45 0 0Z" height 0.5 depth 0.05 bevel 0.02 at -0.62 0.6 0 m; path "M0 60Q30 0 90 10L80 60Z" height 0.24 depth 0.04 bevel 0.015 at 0 0.98 0 m; path "M0 0Q30 50 70 50L50 0Z" height 0.16 depth 0.04 bevel 0.015 at 0.05 0.22 0 m
+ball 0.08 at 0.3 0.68 0.12 snow; ball 0.045 at 0.33 0.69 0.18 ink; ball 0.08 at 0.3 0.68 -0.12 snow; ball 0.045 at 0.33 0.69 -0.18 ink; torus 0.335 0.03 at 0.1 0.6 0 turn 0 0 90 scale 0.55 1 1 snow
+@ whale | 2.4 | plastic #3d6f9f rough 0.3 | whale, orca | baleine, orque
+ball 0.7 0.56 1 at 0 0.6 0 turn 0 60 0 m; ball 0.6 0.36 0.86 at 0.03 0.42 0.05 turn 0 60 0 plastic #e7eef2 rough 0.4; tube -0.7 0.6 -0.4, -1.1 0.75 -0.63, -1.3 1.1 -0.75 thick 0.3 0.16 0.08 m; ball 0.12 0.06 0.36 at -1.32 1.14 -0.76 turn 0 60 0 m
+ball 0.05 at 0.25 0.68 0.79 ink; ball 0.05 at 0.8 0.68 -0.18 ink; ball 0.28 0.05 0.14 at 0.1 0.3 0.75 turn 0 -30 -20 m; repeat 5 as i { tube 0.2 1.12 0.1, 0.2+cos(i*1.257)*0.05 1.45 0.1+sin(i*1.257)*0.05, 0.2+cos(i*1.257)*0.3 1.42 0.1+sin(i*1.257)*0.3 thick 0.025 0.03 0.02 glass #bfe6f5 }
+@ shark | 2.2 | plastic #6f7f8f rough 0.35 | shark | requin
+ball 0.95 0.32 0.3 at 0 0.55 0 m; ball 0.8 0.2 0.26 at 0.05 0.44 0 plastic #eef1f3 rough 0.4; path "M0 80Q30 20 80 0Q70 40 90 80Z" height 0.42 depth 0.06 bevel 0.02 at -0.02 1 0 m; path "M80 0Q50 40 50 60Q55 90 70 110Q30 90 10 60Q30 20 80 0Z" height 0.8 depth 0.06 bevel 0.02 at -1.02 0.62 0 m
+ball 0.035 at 0.66 0.62 0.2 ink; ball 0.035 at 0.66 0.62 -0.2 ink; ball 0.3 0.04 0.13 at 0.15 0.36 0.36 turn 0 30 -14 m; ball 0.3 0.04 0.13 at 0.15 0.36 -0.36 turn 0 -30 -14 m; repeat 4 as i { box 0.012 0.18 0.02 at 0.36+i*0.05 0.56 0.29-i*0.008 ink }
+@ snail | 1.3 | plastic #c98a4b rough 0.3 | snail | escargot
+tube -0.6 0.08 0, 0 0.1 0, 0.45 0.12 0, 0.62 0.4 0 thick 0.05 0.14 0.13 0.1 cream; tube 0.62 0.45 0.05, 0.7 0.72 0.1 thick 0.022 cream; tube 0.62 0.45 -0.05, 0.7 0.72 -0.1 thick 0.022 cream; ball 0.035 at 0.7 0.74 0.1 ink; ball 0.035 at 0.7 0.74 -0.1 ink
+repeat 26 as i { k = i/25; ball 0.24*(1-k)+0.06 at -0.08+cos(2.2-k*9.5)*0.34*(1-k) 0.55+sin(2.2-k*9.5)*0.34*(1-k)*-1 k*0.12 m }
+@ turtle | 1.5 | matte #3f8a4a noise #2f6e3a 0.16 | turtle, tortoise | tortue | eyes 0.11 0.48 1
+ball 0.56 0.4 0.66 at 0 0.3 0 m; ball 0.62 0.09 0.72 at 0 0.24 0 plastic #a9b96a rough 0.5; ball 0.2 0.18 0.24 at 0 0.42 0.84 plastic #a9b96a rough 0.5; repeat 2 as i { s = i*2-1; ball 0.03 at s*0.11 0.48 1 ink; ball 0.26 0.08 0.14 at s*0.6 0.1 0.44 turn 0 s*-30 0 plastic #a9b96a rough 0.5; ball 0.22 0.07 0.12 at s*0.54 0.09 -0.46 turn 0 s*30 0 plastic #a9b96a rough 0.5 }
+@ snake | 1.6 | plastic #57a83f rough 0.3 | snake, python, cobra | serpent, cobra, boa
+tube 0.7 0.1 -0.3, 0.2 0.1 -0.62, -0.5 0.1 -0.4, -0.55 0.1 0.2, 0 0.1 0.45, 0.5 0.12 0.2, 0.3 0.24 -0.2, -0.2 0.32 -0.1, -0.1 0.62 0.12, 0 0.95 0.2 thick 0.02 0.09 0.11 0.12 0.12 0.12 0.11 0.1 0.09 m
+ball 0.17 0.12 0.22 at 0 1.02 0.3 m; ball 0.035 at -0.1 1.08 0.42 glow #ff4f00 3; ball 0.035 at 0.1 1.08 0.42 glow #ff4f00 3; tube 0 0.98 0.5, 0 0.97 0.62 thick 0.012 red2; tube 0 0.97 0.62, 0.03 0.98 0.68 thick 0.009 red2; tube 0 0.97 0.62, -0.03 0.98 0.68 thick 0.009 red2
+@ dinosaur | 2.4 | plastic #5aa35a rough 0.45 | dinosaur, dino, t rex, trex | dinosaure, tyrannosaure
+tube -1.4 0.5 0, -0.8 0.75 0, -0.2 1 0, 0.25 1.35 0, 0.4 1.7 0 thick 0.03 0.18 0.4 0.32 0.2 m; ball 0.4 0.26 0.24 at 0.62 1.84 0 m; box 0.42 0.05 0.3 round 0.02 at 0.78 1.68 0 ink; ball 0.32 0.09 0.2 at 0.68 1.62 0 m
+repeat 2 as i { s = i*2-1; ball 0.24 0.34 0.17 at -0.12 0.72 s*0.3 m; tube -0.1 0.5 s*0.33, 0.02 0.26 s*0.33, -0.08 0.05 s*0.33 thick 0.12 0.08 0.08 m; ball 0.22 0.06 0.13 at 0.04 0.05 s*0.33 m; tube 0.36 1.25 s*0.24, 0.55 1.1 s*0.28, 0.66 1.2 s*0.26 thick 0.055 0.04 m; ball 0.055 at 0.6 1.98 s*0.17 snow; ball 0.03 at 0.625 1.99 s*0.21 ink; repeat 5 as j { cone 0.022 0.07 at 0.66+j*0.07 1.68 s*0.12 turn 180 0 0 snow } }
+repeat 9 as i { k = i/8; cone 0.07 0.17 at -1.0+k*1.25 0.92+k*0.72+sin(k*3.1)*0.1 0 turn 0 0 25-k*10 plastic #e08a3c }
+@ dragon | 2.9 | plastic #b5232e rough 0.3 | dragon | dragon
+tube -1.5 0.25 0.3, -1 0.35 0.1, -0.5 0.75 0, 0.1 0.95 0, 0.5 1.4 0, 0.62 1.9 0 thick 0.02 0.12 0.34 0.36 0.2 0.14 m; ball 0.32 0.2 0.2 at 0.82 2.05 0 m; ball 0.2 0.1 0.15 at 1.08 2 0 m; cone 0.1 0.24 at -1.56 0.25 0.32 turn 0 0 90 m
+repeat 2 as i { s = i*2-1; tube 0.68 2.18 s*0.1, 0.46 2.36 s*0.17, 0.3 2.42 s*0.2 thick 0.05 0.015 cream; ball 0.045 at 0.9 2.14 s*0.155 glow #ffc23d 4; ball 0.2 0.28 0.15 at -0.2 0.6 s*0.3 m; tube -0.2 0.4 s*0.34, -0.1 0.05 s*0.36 thick 0.1 0.08 m; ball 0.19 0.06 0.12 at -0.02 0.05 s*0.36 m; tube 0.24 0.8 s*0.24, 0.34 0.05 s*0.3 thick 0.1 0.07 m; ball 0.16 0.05 0.11 at 0.4 0.05 s*0.3 m
+group at -0.05 1.1 s*0.22 turn 0 s*-135 24 { path "M0 100Q20 20 160 0Q140 40 150 75Q115 55 100 92Q75 62 55 100Q35 78 0 100Z" height 1.05 depth 0.03 bevel 0.01 at 0.9 0.5 0 plastic #f0872e rough 0.5 } }
+repeat 10 as i { k = i/9; cone 0.06 0.17 at -0.95+k*1.4 0.55+k*0.98+sin(k*3.1)*0.2 0 turn 0 0 25-k*20 cream }; cone 0.12 0.4 at 1.42 1.96 0 turn 0 0 90 glow #ff7a1c 6
+@ butterfly | 1.4 | plastic #f08a24 rough 0.4 | butterfly | papillon
+capsule 0.05 0.6 at 0 0.75 0 turn 15 0 0 ink; ball 0.07 at 0 1.08 0.08 ink; repeat 2 as i { s = i*2-1; tube s*0.02 1.12 0.1, s*0.12 1.32 0.14, s*0.2 1.36 0.14 thick 0.01 ink
+group at 0 0.8 0 turn 0 90-s*66 0 { path "M0 60Q10 0 70 0Q100 5 90 45Q70 75 0 70Z" height 0.62 depth 0.02 at 0.44 0.18 0 m; path "M0 0Q60 -5 75 30Q75 65 45 70Q15 60 0 10Z" height 0.5 depth 0.02 at 0.34 -0.28 0 m; cylinder 0.1 0.05 at 0.62 0.3 0 turn 90 0 0 ink; cylinder 0.07 0.05 at 0.44 -0.3 0 turn 90 0 0 ink } }
+@ bee | 1.2 | plastic #f6b52e rough 0.5 | bee, wasp, bumblebee | abeille, guepe, bourdon | eyes 0.09 0.72 0.6
+ball 0.3 0.29 0.42 at 0 0.6 0 m; repeat 3 as i { z = i*0.2-0.2; cylinder sqrt(1-(z/0.42)^2)*0.3 0.09 at 0 0.6 z turn 90 0 0 ink }; ball 0.2 at 0 0.66 0.44 ink; cone 0.04 0.14 at 0 0.58 -0.46 turn -90 0 0 ink
+repeat 2 as i { s = i*2-1; ball 0.3 0.02 0.16 at s*0.32 0.95 -0.04 turn 0 s*20 s*24 glass #eaf5ff; ball 0.045 at s*0.09 0.72 0.6 snow; tube s*0.06 0.82 0.5, s*0.12 1 0.62 thick 0.012 ink }
+@ spider | 1.3 | plastic #1d1d22 rough 0.4 | spider | araignee
+ball 0.3 0.26 0.36 at 0 0.4 -0.25 m; ball 0.2 0.17 0.2 at 0 0.36 0.2 m; repeat 4 as j { repeat 2 as i { s = i*2-1; tube s*0.14 0.36 0.2-j*0.08, s*0.5 0.75 0.45-j*0.3, s*0.85 0 0.65-j*0.42 thick 0.03 0.02 m } }; repeat 4 as i { ball 0.03 at i*0.07-0.105 0.42+(i%3==0?0.03:0) 0.38 glow #ff3020 3 }
+@ skull | 1.2 | ceramic #efe8d8 | skull, skeleton | crane, squelette
+ball 0.44 0.42 0.46 at 0 0.72 0 m; box 0.46 0.3 0.4 round 0.1 at 0 0.34 0.14 m; repeat 2 as i { s = i*2-1; ball 0.125 0.13 0.1 at s*0.17 0.66 0.38 ink; box 0.012 0.14 0.02 at s*0.05 0.24 0.35 ink; box 0.012 0.14 0.02 at s*0.13 0.24 0.35 ink }; path "M0 30L15 0L30 30Z" height 0.12 depth 0.06 at 0 0.47 0.42 ink; box 0.36 0.012 0.02 at 0 0.24 0.35 ink; box 0.012 0.14 0.02 at 0 0.24 0.35 ink
+
+@ person | 1.7 | matte #2f6fe4 | person, man, woman, human, boy, girl, guy, character, figure | personne, homme, femme, humain, garcon, fille, bonhomme, personnage | eyes 0.08 1.53 0.215
+lathe 0 0.62, 0.24 0.64, 0.27 0.95, 0.2 1.22, 0 1.3 curve m; ball 0.23 0.25 0.23 at 0 1.52 0 skin; ball 0.245 0.2 0.245 at 0 1.62 -0.03 hair; repeat 2 as i { s = i*2-1; ball 0.025 at s*0.08 1.53 0.215 ink; capsule 0.085 0.62 at s*0.32 0.95 0 turn 0 0 s*14 m; ball 0.075 at s*0.39 0.64 0 skin; capsule 0.11 0.68 at s*0.13 0.36 0 matte #2a2d38; ball 0.12 0.07 0.18 at s*0.13 0.06 0.06 snow }
+tube -0.06 1.44 0.215, 0 1.42 0.222, 0.06 1.44 0.215 thick 0.009 ink
+@ robot | 1.7 | paint #e9e6df | robot, android, bot | robot, androide | eyes 0.1 1.49 0.235
+box 0.7 0.68 0.46 round 0.08 at 0 0.84 0 m; box 0.56 0.44 0.44 round 0.1 at 0 1.46 0 m; cylinder 0.09 0.1 at 0 1.2 0 steel; box 0.44 0.26 0.04 round 0.02 at 0 1.47 0.22 ink; cylinder 0.018 0.2 at 0 1.76 0 steel; ball 0.05 at 0 1.88 0 glow #ff4f00 6
+repeat 2 as i { s = i*2-1; ball 0.05 at s*0.1 1.49 0.235 glow #4fd8ff 5; cylinder 0.07 0.06 at s*0.31 1.46 0 turn 0 0 90 steel; ball 0.1 at s*0.4 1.08 0 steel; capsule 0.075 0.5 at s*0.45 0.82 0 m; ball 0.09 at s*0.45 0.54 0 steel; capsule 0.1 0.46 at s*0.18 0.33 0 steel; box 0.24 0.13 0.34 round 0.05 at s*0.18 0.07 0.05 m }
+box 0.36 0.24 0.03 round 0.01 at 0 0.88 0.23 steel; repeat 3 as i { ball 0.028 at i*0.1-0.1 0.92 0.255 glow hsl(i*0.3,1,0.5) 3 }
+@ astronaut | 1.8 | matte #f1f0ed | astronaut, cosmonaut, spaceman | astronaute, cosmonaute | eyes 0.1 1.5 0.26
+box 0.6 0.62 0.42 round 0.16 at 0 0.88 0 m; ball 0.33 at 0 1.5 0 m; ball 0.27 0.23 0.2 at 0 1.51 0.17 metal #d99a2b rough 0.05; box 0.5 0.6 0.2 round 0.06 at 0 0.98 -0.28 snow; box 0.26 0.16 0.05 round 0.02 at 0 0.92 0.22 steel; ball 0.02 at -0.06 0.94 0.25 glow #ff3020 4; ball 0.02 at 0.05 0.94 0.25 glow #4fd8ff 4
+repeat 2 as i { s = i*2-1; capsule 0.12 0.62 at s*0.4 0.88 0.05 turn -14 0 s*16 m; ball 0.11 at s*0.48 0.6 0.12 steel; capsule 0.15 0.6 at s*0.17 0.38 0 m; box 0.27 0.16 0.38 round 0.07 at s*0.17 0.08 0.05 steel; box 0.05 0.12 0.03 at s*0.24 1.12 0.2 red2 }
+@ alien | 1.6 | plastic #7ed957 rough 0.3 | alien, martian | alien, extraterrestre, martien | eyes 0.15 1.32 0.35
+lathe 0 0.3, 0.2 0.32, 0.2 0.6, 0.1 0.84, 0 0.86 curve m; ball 0.4 0.42 0.34 at 0 1.24 0 m; cone 0.24 0.3 at 0 0.94 0.03 turn 180 0 0 m; repeat 2 as i { s = i*2-1; ball 0.13 0.19 0.08 at s*0.17 1.24 0.27 turn 0 0 s*28 ink; ball 0.03 at s*0.15 1.32 0.35 snow; capsule 0.05 0.5 at s*0.24 0.56 0.03 turn 0 0 s*20 m; capsule 0.065 0.4 at s*0.1 0.2 0 m; ball 0.09 0.04 0.14 at s*0.1 0.03 0.05 m; tube s*0.12 1.6 0, s*0.2 1.86 0 thick 0.016 m; ball 0.045 at s*0.2 1.88 0 glow #c6ff5e 5 }
+@ ghost | 1.4 | plastic #ffffff rough 0.6 | ghost, spirit | fantome, esprit | eyes 0.13 0.95 0.35
+lathe 0 0.2, 0.42 0.2, 0.42 0.8, 0.3 1.2, 0 1.36 curve m; repeat 8 as i { ball 0.13 0.17 0.13 at cos(i*pi/4)*0.31 0.2 sin(i*pi/4)*0.31 m }; repeat 2 as i { s = i*2-1; ball 0.06 0.1 0.04 at s*0.13 0.95 0.35 ink; ball 0.08 0.14 0.1 at s*0.44 0.66 0.1 turn 0 0 s*-50 m }; ball 0.07 0.09 0.04 at 0 0.74 0.41 ink
+
+@ apple | 0.8 | plastic #d3232b rough 0.18 | apple | pomme
+lathe 0 0.08, 0.16 0, 0.38 0.16, 0.5 0.52, 0.4 0.82, 0.16 0.86, 0 0.74 curve m; tube 0 0.74 0, 0.02 0.9 0, 0.08 1.02 0 thick 0.025 bark; ball 0.17 0.02 0.08 at 0.22 0.99 0 turn 0 20 20 leaf
+@ orange | 0.8 | plastic #f58a1f rough 0.45 | orange, tangerine, clementine | orange, clementine, mandarine
+ball 0.45 0.43 0.45 at 0 0.43 0 m; ball 0.16 0.02 0.08 at 0.14 0.88 0 turn 0 20 14 leaf; ball 0.035 0.02 0.035 at 0 0.86 0 leaf
+@ lemon | 0.7 | plastic #f7d72c rough 0.4 | lemon, lime | citron
+group at 0 0.33 0 turn 0 30 90 { lathe 0 -0.52, 0.07 -0.46, 0.28 -0.26, 0.34 0, 0.28 0.26, 0.07 0.46, 0 0.52 curve m }
+@ pear | 0.9 | plastic #b9cf3a rough 0.35 | pear | poire
+lathe 0 0, 0.24 0.02, 0.38 0.3, 0.27 0.66, 0.16 0.9, 0 1.02 curve m; tube 0 1 0, 0.05 1.18 0 thick 0.022 bark; ball 0.13 0.02 0.06 at 0.15 1.12 0 turn 0 0 20 leaf
+@ banana | 1 | plastic #f6cf2e rough 0.4 | banana, bananas | banane, bananes
+tube -0.5 0.55 0, -0.3 0.2 0, 0 0.1 0, 0.3 0.2 0, 0.52 0.56 0 thick 0.04 0.12 0.135 0.12 0.045 m; cylinder 0.03 0.12 at 0.545 0.61 0 turn 0 0 -20 bark; ball 0.04 at -0.51 0.57 0 bark
+@ cherry | 0.8 | paint #b3132b | cherry, cherries | cerise, cerises
+ball 0.25 at -0.24 0.25 0.05 m; ball 0.25 at 0.26 0.25 -0.04 m; tube -0.24 0.48 0.05, -0.14 0.8 0, 0.08 1.1 0 thick 0.016 leaf; tube 0.26 0.48 -0.04, 0.22 0.8 0, 0.08 1.1 0 thick 0.016 leaf; ball 0.2 0.02 0.09 at 0.26 1.12 0 turn 0 0 14 leaf
+@ strawberry | 0.8 | plastic #e0202f rough 0.3 | strawberry, strawberries | fraise, fraises
+lathe 0 0, 0.12 0.08, 0.36 0.5, 0.36 0.72, 0.16 0.86, 0 0.86 curve m; repeat 7 as i { group at 0 0.885 0 turn i*51 { ball 0.17 0.022 0.07 at 0.16 -0.02 0 turn 0 0 -12 leaf } }; repeat 34 as i { k = 0.16+i*0.017; ball 0.02 0.026 0.02 at cos(i*2.4)*(k<0.5?0.2+k*0.36:0.37) k sin(i*2.4)*(k<0.5?0.2+k*0.36:0.37) plastic #f6d06a }; cylinder 0.02 0.12 at 0 0.92 0 leaf
+@ carrot | 1.1 | plastic #f07a24 rough 0.5 | carrot | carotte
+group at 0 0.24 0 turn 0 25 78 { lathe 0 -0.7, 0.04 -0.6, 0.15 0, 0.22 0.45, 0.15 0.56, 0 0.57 curve m; repeat 5 as i { tube 0 0.55 0, cos(i*1.26)*0.08 0.8 sin(i*1.26)*0.08, cos(i*1.26)*0.2 1.05 sin(i*1.26)*0.2 thick 0.03 0.045 0.01 leaf } }
+@ watermelon | 1.1 | plastic #2f8a3f lines #1f5f2c 0.2 0.08 rough 0.3 | watermelon, melon | pasteque, melon
+ball 0.62 0.46 0.46 at -0.1 0.46 -0.2 m; group at 0.3 0 0.55 turn 0 -20 0 { path "M0 0A50 50 0 0 0 100 0Z" height 0.42 depth 0.14 at 0 0.25 0 plastic #e8333f rough 0.4; path "M0 0A50 50 0 0 0 100 0L95 0A45 45 0 0 1 5 0Z" height 0.44 depth 0.15 at 0 0.24 0 plastic #2f8a3f; repeat 5 as i { ball 0.018 0.03 0.08 at i*0.13-0.26 0.3-abs(i-2)*-0.03 0 ink } }
+@ pineapple | 1.3 | plastic #dba12c rough 0.5 | pineapple | ananas
+ball 0.34 0.46 0.34 at 0 0.46 0 m; repeat 70 as i { k = i/69*1.7-0.85; ball 0.055 at cos(i*2.4)*sqrt(1-k*k)*0.33 0.46+k*0.45 sin(i*2.4)*sqrt(1-k*k)*0.33 plastic #c4861d rough 0.5 }; repeat 14 as i { group at 0 0.86 0 turn i*137 { tube 0.03 0 0, 0.07+rand(i)*0.05 0.2 0, 0.12+rand(i)*0.18 0.36+rand(i,2)*0.16 0 thick 0.045 0.04 0.006 leaf } }
+@ cake | 1.4 | matte #f7d9e3 | cake, birthday cake, birthday | gateau, gateau d anniversaire, anniversaire
+cylinder 0.72 0.05 round 0.02 at 0 0.03 0 snow; cylinder 0.6 0.42 round 0.05 at 0 0.26 0 m; cylinder 0.42 0.34 round 0.05 at 0 0.62 0 m
+repeat 14 as i { ball 0.07 at cos(i*0.449)*0.55 0.48 sin(i*0.449)*0.55 snow }; repeat 10 as i { ball 0.055 at cos(i*0.628)*0.38 0.8 sin(i*0.628)*0.38 red2 }
+repeat 5 as i { cylinder 0.025 0.26 at cos(i*1.257)*0.2 0.92 sin(i*1.257)*0.2 plastic hsl(i*0.2,0.7,0.6); ball 0.026 0.05 0.026 at cos(i*1.257)*0.2 1.09 sin(i*1.257)*0.2 glow #ffb52e 14 }
+@ cupcake | 1 | matte #f59ac0 | cupcake, muffin | cupcake, muffin
+cylinder 0.27 0.42 top 0.38 at 0 0.21 0 matte #b98a55; repeat 24 as i { box 0.03 0.43 0.02 at cos(i*0.262)*0.325 0.21 sin(i*0.262)*0.325 turn 14 -i*15+90 0 matte #a57645 }; torus 0.27 0.14 at 0 0.48 0 m; torus 0.19 0.12 at 0 0.64 0 m; torus 0.1 0.1 at 0 0.78 0 m; cone 0.1 0.2 at 0 0.9 0 m; ball 0.09 at 0 0.98 0 red2
+repeat 18 as i { capsule 0.013 0.07 at cos(i*2.4)*0.34 0.54+rand(i)*0.08 sin(i*2.4)*0.34 turn i*50 i*80 0 plastic hsl(rand(i),0.8,0.6) }
+@ donut | 1.1 | plastic #f27ab0 rough 0.25 | donut, doughnut | donut, beignet
+torus 0.4 0.2 at 0 0.2 0 matte #c98a4b; torus 0.4 0.19 at 0 0.25 0 m; repeat 40 as i { a = i*2.4; q = 0.27+rand(i)*0.26; capsule 0.014 0.075 at cos(a)*q 0.25+sqrt(max(0.001,0.036-(q-0.4)^2)) sin(a)*q turn 80 i*77 0 plastic hsl(rand(i,3),0.85,0.6) }
+@ ice cream | 1.4 | matte #f7c6d4 | ice cream, icecream, gelato | glace, creme glacee, cornet
+cone 0.3 0.9 at 0 0.45 0 turn 180 0 0 matte #d49a55 lines #a8713a 0.1 0.02; ball 0.36 at 0 1 0 m; torus 0.3 0.07 at 0 0.88 0 m; ball 0.3 at 0.03 1.42 0 matte #7a4a2c; ball 0.1 at 0.05 1.76 0 red2
+@ burger | 1.2 | plastic #d8944a rough 0.45 | burger, hamburger, cheeseburger | burger, hamburger
+cylinder 0.52 0.2 round 0.08 at 0 0.1 0 m; cylinder 0.56 0.05 round 0.02 at 0 0.23 0 matte #6fbf45; cylinder 0.54 0.16 round 0.06 at 0 0.34 0 matte #5a3320 noise #40220f 0.08 bump 0.4; box 0.86 0.04 0.86 round 0.01 at 0 0.44 0 turn 0 45 0 plastic #ffc22e; cylinder 0.5 0.07 round 0.02 at 0 0.5 0 red2; repeat 12 as i { ball 0.15 0.03 0.13 at cos(i*0.524)*0.46 0.56 sin(i*0.524)*0.46 matte #6fbf45 }
+lathe 0 0.58, 0.54 0.58, 0.54 0.7, 0.36 0.9, 0 0.98 curve m; repeat 26 as i { q = 0.1+rand(i)*0.32; ball 0.028 0.013 0.018 at cos(i*2.4)*q 0.985-q*q*1.02 sin(i*2.4)*q turn 0 i*70 0 cream }
+@ pizza | 1.6 | matte #f2b844 noise #e08a2a 0.12 | pizza | pizza
+cylinder 0.8 0.06 round 0.02 at 0 0.05 0 matte #d49a55; torus 0.75 0.055 at 0 0.09 0 matte #cf9048; cylinder 0.72 0.03 at 0 0.09 0 m; repeat 14 as i { cylinder 0.09 0.025 round 0.008 at cos(i*2.4)*sqrt(i+0.6)*0.165 0.112 sin(i*2.4)*sqrt(i+0.6)*0.165 plastic #b5282a rough 0.4 }; repeat 9 as i { ball 0.06 0.01 0.035 at cos(i*2.1+1)*0.45 0.112 sin(i*2.1+1)*0.45 turn 0 i*50 0 leaf }
+@ hot dog | 1.4 | plastic #c4502f rough 0.3 | hot dog, hotdog, sausage | hot dog, saucisse
+group turn 0 25 0 { box 1.1 0.26 0.22 round 0.11 at 0 0.14 0.13 matte #dba05a; box 1.1 0.26 0.22 round 0.11 at 0 0.14 -0.13 matte #dba05a; group at 0 0.24 0 turn 0 0 90 { capsule 0.12 1.3 m }; tube -0.5 0.36 0.03, -0.36 0.37 -0.05, -0.22 0.37 0.05, -0.08 0.37 -0.05, 0.06 0.37 0.05, 0.2 0.37 -0.05, 0.34 0.37 0.05, 0.48 0.36 -0.03 thick 0.026 plastic #ffc22e }
+@ bread | 1.3 | matte #cf9048 | bread, loaf, baguette, toast | pain, baguette
+group turn 0 25 0 { box 1.3 0.42 0.46 round 0.2 at 0 0.24 0 m; repeat 4 as i { box 0.05 0.05 0.36 round 0.02 at i*0.27-0.4 0.45 0 turn 0 30 0 matte #f0cf98 } }
+@ cheese | 1.1 | plastic #ffc83a rough 0.4 | cheese | fromage
+group at 0 0.3 0 turn 90 -20 0 { path "M0 0L100 28A104 104 0 0 1 100 76Z" height 0.6 depth 0.5 bevel 0.03 m }; repeat 5 as i { ball 0.06+rand(i)*0.03 at -0.3+i*0.17 0.18+rand(i,2)*0.25 0.13+i*0.052 plastic #e0a020 }
+@ cookie | 1 | matte #c88a4a noise #b0733a 0.1 bump 0.3 | cookie, biscuit | cookie, biscuit
+group at 0 0.44 0 turn 74 0 0 { cylinder 0.45 0.12 round 0.05 m; repeat 12 as i { ball 0.05 at cos(i*2.4)*sqrt(i+0.4)*0.11 0.055 sin(i*2.4)*sqrt(i+0.4)*0.11 plastic #4a2a18 } }
+@ egg | 0.8 | plastic #f3e2cd rough 0.5 | egg, easter egg | oeuf, oeuf de paques
+lathe 0 0, 0.2 0.04, 0.37 0.36, 0.27 0.78, 0.1 0.95, 0 0.97 curve m
+@ cup | 0.9 | ceramic #f4f1ea | mug, coffee, tea, coffee cup, teacup, cup | tasse, cafe, mug, gobelet
+lathe 0 0.02, 0.3 0.02, 0.34 0.08, 0.36 0.7, 0.33 0.7, 0.31 0.1, 0 0.09 m; tube 0.34 0.58 0, 0.6 0.55 0, 0.6 0.24 0, 0.34 0.18 0 thick 0.045 m; cylinder 0.32 0.02 at 0 0.6 0 plastic #4a2a18 rough 0.1
+@ glass | 0.9 | glass #f2fbff | glass, glass of water, water glass | verre, verre d eau
+lathe 0 0, 0.27 0, 0.33 0.85, 0.3 0.85, 0.245 0.06, 0 0.06 m; cylinder 0.247 0.5 top 0.28 at 0 0.32 0 glass #cdeefb ior 1.33
+@ wine glass | 1.3 | glass #f6fbff | wine glass, wine, champagne | verre a vin, vin, verre de vin, champagne
+lathe 0 0, 0.3 0, 0.3 0.02, 0.07 0.05, 0.045 0.1, 0.045 0.55, 0.1 0.62, 0.32 0.82, 0.33 1.05, 0.26 1.35, 0.25 1.35, 0.315 1.05, 0.3 0.84, 0.08 0.65, 0 0.64 m; lathe 0 0.655, 0.09 0.67, 0.295 0.85, 0.305 0.98, 0 0.98 glass #7d1026 deep 0.25
+cylinder 0.04 0.5 at 0 0.33 0 matte #e6ecef
+@ bottle | 1.4 | glass #2f8a4a deep 0.4 | bottle, wine bottle, beer, potion | bouteille, biere, potion
+lathe 0 0, 0.26 0, 0.28 0.04, 0.28 0.75, 0.2 0.95, 0.09 1.08, 0.09 1.4, 0 1.4 m; cylinder 0.285 0.34 at 0 0.42 0 cream; cylinder 0.1 0.12 at 0 1.42 0 red2; text "P" height 0.18 depth 0.02 at 0 0.33 0.28 ink
+@ teapot | 1.2 | ceramic #2f6f8f | teapot, kettle | theiere, bouilloire
+lathe 0 0.02, 0.26 0.02, 0.44 0.3, 0.4 0.56, 0.24 0.7, 0 0.72 curve m; lathe 0 0.7, 0.23 0.71, 0.12 0.79, 0 0.81 curve m; ball 0.06 at 0 0.86 0 m; tube 0.36 0.28 0, 0.62 0.38 0, 0.74 0.68 0 thick 0.1 0.065 0.045 m; tube -0.34 0.6 0, -0.7 0.62 0, -0.68 0.24 0, -0.38 0.22 0 thick 0.045 m
+@ vase | 1.3 | ceramic #2f6fb0 | vase, pot, jar | vase, pot, amphore
+lathe 0 0, 0.2 0.01, 0.4 0.4, 0.34 0.75, 0.15 0.98, 0.22 1.16, 0.19 1.16, 0.12 0.98, 0.3 0.72, 0.36 0.4, 0 0.06 curve m
+@ bowl | 1 | ceramic #e9e2d4 | bowl | bol, saladier
+lathe 0 0, 0.2 0, 0.2 0.05, 0.4 0.2, 0.52 0.46, 0.49 0.46, 0.37 0.22, 0.17 0.09, 0 0.08 curve m
+
+@ car | 2.3 | paint #d8232a | car, sports car, taxi, race car, lambo, tesla | voiture, auto, automobile, bagnole, taxi
+box 2.2 0.34 0.96 round 0.13 at 0 0.42 0 m; box 1.2 0.4 0.82 round 0.17 at -0.1 0.72 0 m; box 1.06 0.26 0.84 round 0.1 at -0.1 0.74 0 glass2; box 0.98 0.24 0.7 round 0.1 at -0.1 0.735 0 ink; box 1.26 0.26 0.62 round 0.11 at -0.1 0.735 0 glass2
+repeat 4 as i { group at (i%2-0.5)*1.36 0.24 (floor(i/2)-0.5)*0.86 turn 90 0 0 { cylinder 0.24 0.17 round 0.05 ink; cylinder 0.14 0.19 round 0.02 steel } }
+repeat 2 as i { s = i*2-1; ball 0.04 0.07 0.1 at 1.08 0.47 s*0.32 glow #fff2cf 6; box 0.03 0.07 0.2 round 0.01 at -1.09 0.48 s*0.32 glow #ff2a1c 3 }; box 0.03 0.07 0.4 at 1.095 0.36 0 ink
+@ truck | 2.6 | paint #2f6fe4 | truck, lorry, van, pickup | camion, camionnette, fourgon
+box 1.7 1 0.96 round 0.04 at -0.38 0.9 0 snow; box 0.62 0.76 0.94 round 0.1 at 0.88 0.74 0 m; box 0.3 0.28 0.86 round 0.04 at 1.04 0.92 0 glass2; box 2.5 0.14 0.8 at 0 0.33 0 ink
+repeat 6 as i { group at floor(i/2)*0.86-0.92+(i>3?0.14:0) 0.24 (i%2-0.5)*0.82 turn 90 0 0 { cylinder 0.24 0.18 round 0.05 ink; cylinder 0.13 0.2 round 0.02 steel } }; repeat 2 as i { box 0.03 0.09 0.16 round 0.01 at 1.19 0.5 (i-0.5)*0.64 glow #fff2cf 6 }
+@ bus | 2.8 | paint #f6b52e | bus, school bus, coach | bus, autobus, autocar
+box 2.7 0.96 0.96 round 0.12 at 0 0.78 0 m; box 2.5 0.34 0.98 round 0.05 at -0.04 0.96 0 glass2; box 0.1 0.44 0.84 round 0.04 at 1.32 0.94 0 glass2; repeat 6 as i { box 0.05 0.36 0.985 at i*0.42-1.1 0.96 0 m }; repeat 4 as i { group at (i%2-0.5)*1.66 0.24 (floor(i/2)-0.5)*0.86 turn 90 0 0 { cylinder 0.24 0.16 round 0.05 ink; cylinder 0.13 0.18 round 0.02 steel } }; repeat 2 as i { box 0.03 0.1 0.16 round 0.01 at 1.35 0.5 (i-0.5)*0.66 glow #fff2cf 6 }
+@ train | 2.8 | paint #1f5f4a | train, locomotive, steam train | train, locomotive
+group at 0.35 0.72 0 turn 0 0 90 { cylinder 0.36 1.5 round 0.05 m }; box 0.7 1 0.84 round 0.04 at -0.72 0.86 0 m; box 0.84 0.08 0.98 round 0.03 at -0.72 1.4 0 ink; box 0.4 0.32 0.86 at -0.72 1.05 0 glass2; box 2.2 0.14 0.72 at 0 0.34 0 ink
+cylinder 0.11 0.42 top 0.17 at 0.82 1.22 0 ink; ball 0.15 at 0.32 1.1 0 brass; torus 0.365 0.022 at 0.1 0.72 0 turn 0 0 90 brass; torus 0.365 0.022 at 0.7 0.72 0 turn 0 0 90 brass; cylinder 0.1 0.08 at 1.12 0.9 0 turn 0 0 90 glow #fff2cf 8
+repeat 6 as i { group at floor(i/2)*0.56-0.66 0.25 (i%2-0.5)*0.8 turn 90 0 0 { cylinder 0.25 0.08 red2; cylinder 0.08 0.12 brass } }; path "M0 0L60 0L30 60Z" height 0.34 depth 0.6 at 1.24 0.2 0 red2; repeat 5 as i { ball 0.13+i*0.05 at 0.8-i*0.2 1.62+i*0.17 0 snow }
+@ plane | 2.6 | paint #f3f2ee | plane, airplane, jet, aircraft | avion, jet
+group at 0 0.8 0 turn 0 0 90 { capsule 0.24 2.2 m }; path "M100 0L40 0L0 200L30 200Z" height 1.4 depth 0.05 bevel 0.015 at -0.12 0.76 0.8 turn -90 0 0 m; path "M0 0L30 0L100 200L40 200Z" height 1.4 depth 0.05 bevel 0.015 at -0.12 0.76 -0.8 turn -90 0 0 m
+path "M0 0L34 0L70 60L10 60Z" height 0.5 depth 0.05 bevel 0.015 at -0.92 1.16 0 red2; box 0.26 0.04 0.9 round 0.015 at -0.95 0.9 0 red2; box 0.2 0.11 0.32 round 0.05 at 0.83 0.92 0 glass2; repeat 8 as i { ball 0.035 0.045 0.02 at i*0.16-0.6 0.87 0.225 ink; ball 0.035 0.045 0.02 at i*0.16-0.6 0.87 -0.225 ink }
+repeat 2 as i { group at 0.02 0.6 (i-0.5)*1.04 turn 0 0 90 { cylinder 0.1 0.36 round 0.03 steel } }
+@ helicopter | 2.4 | paint #2f8a5a | helicopter, chopper | helicoptere
+ball 0.56 0.42 0.4 at 0.3 0.75 0 m; ball 0.42 0.34 0.36 at 0.52 0.78 0 glass2; tube 0 0.82 0, -0.7 0.9 0, -1.3 0.98 0 thick 0.2 0.09 0.06 m; path "M0 0L30 0L50 60L14 60Z" height 0.4 depth 0.04 at -1.32 1.12 0 m
+cylinder 0.05 0.24 at 0.2 1.24 0 steel; group at 0.2 1.37 0 turn t*400+20 { repeat 4 as i { group turn i*90 { box 1.2 0.02 0.12 round 0.008 at 0.62 0 0 ink } } }; group at -1.36 1.02 0.07 turn 0 0 t*500 { box 0.4 0.05 0.015 ink; box 0.05 0.4 0.015 ink }
+repeat 2 as i { s = i*2-1; tube -0.3 0.08 s*0.34, 0.7 0.06 s*0.34, 0.92 0.16 s*0.34 thick 0.03 steel; tube 0 0.08 s*0.34, 0.06 0.45 s*0.2 thick 0.025 steel; tube 0.5 0.08 s*0.34, 0.44 0.45 s*0.2 thick 0.025 steel }
+@ rocket | 2.8 | paint #f3f2ee | rocket, moonshot | fusee
+lathe 0 0.45, 0.28 0.46, 0.4 1, 0.36 1.7, 0.18 2.25, 0 2.55 curve m; lathe 0.3 1.93, 0.18 2.25, 0 2.56 curve red2; cylinder 0.16 0.06 at 0 1.5 0.36 turn 86 0 0 steel; cylinder 0.12 0.08 at 0 1.5 0.37 turn 86 0 0 glass2
+repeat 4 as i { group turn i*90+45 { path "M0 0Q50 30 50 100L30 100Q25 70 0 62Z" height 0.86 depth 0.06 bevel 0.02 at 0.46 0.5 0 red2 } }; cylinder 0.24 0.16 top 0.18 at 0 0.4 0 steel; lathe 0 -0.05, 0.05 0.02, 0.15 0.25, 0.12 0.36, 0 0.38 curve glow #ff9a2e 10
+@ ufo | 2 | metal #b9bec6 rough 0.2 | ufo, flying saucer, saucer | ovni, soucoupe volante, soucoupe
+lathe 0 0.62, 0.35 0.62, 0.95 0.86, 0.95 0.92, 0.4 1.1, 0 1.12 m; ball 0.38 0.34 0.38 at 0 1.08 0 glass #aef0c8; ball 0.12 0.15 0.12 at 0 1.18 0 plastic #7ed957; repeat 10 as i { ball 0.055 at cos(i*0.628)*0.8 0.84 sin(i*0.628)*0.8 glow hsl(0.3+i%2*0.25,1,0.6) 6 }
+cylinder 0.62 0.6 top 0.28 at 0 0.3 0 glow #c9ffd9 0.25
+@ boat | 2.4 | paint #d8432e | boat, ship, tugboat | bateau, navire, barque
+path "M0 0L200 0Q190 50 150 60L30 60Q8 40 0 0Z" height 0.5 depth 0.7 bevel 0.09 at 0 0.3 0 m; box 1.9 0.05 0.62 at -0.03 0.55 0 oak; box 0.8 0.42 0.5 round 0.04 at -0.2 0.78 0 snow; box 0.44 0.3 0.42 round 0.04 at -0.1 1.13 0 snow; box 0.3 0.16 0.43 at 0 1.15 0 glass2; cylinder 0.1 0.42 at -0.42 1.2 0 red2; cylinder 0.103 0.1 at -0.42 1.34 0 ink
+repeat 3 as i { torus 0.1 0.035 at i*0.5-0.6 0.36 0.45 snow }
+@ sailboat | 2.6 | paint #f3f2ee | sailboat, sail boat, yacht, pirate ship | voilier, bateau a voile, yacht, bateau pirate
+path "M0 0L200 0Q185 45 140 50L40 50Q10 35 0 0Z" height 0.42 depth 0.52 bevel 0.09 at 0 0.24 0 oak; cylinder 0.03 2.2 at 0 1.5 0 oak; path "M0 0Q60 70 110 170L0 180Z" height 1.65 depth 0.025 at 0.52 1.52 0 m; path "M100 20Q60 90 20 180L100 185Z" height 1.45 depth 0.025 at -0.36 1.44 0 m; box 0.3 0.16 0.01 at 0.17 2.52 0 red2
+@ bicycle | 2 | paint #1f9f8f | bicycle, bike, cycle | velo, bicyclette
+repeat 2 as i { group at i*1.2-0.6 0.42 0 turn 90 0 0 { torus 0.39 0.03 ink; cylinder 0.04 0.12 steel; repeat 10 as j { cylinder 0.005 0.76 turn 0 0 90 at 0 0 0 steel } }; repeat 5 as j { tube i*1.2-0.6+cos(j*0.628)*0.38 0.42+sin(j*0.628)*0.38 0, i*1.2-0.6-cos(j*0.628)*0.38 0.42-sin(j*0.628)*0.38 0 thick 0.006 steel } }
+tube -0.6 0.42 0, -0.06 0.4 0 thick 0.028 m; tube -0.6 0.42 0, -0.2 0.92 0 thick 0.024 m; tube -0.06 0.4 0, -0.24 1.04 0 thick 0.03 m; tube -0.2 0.92 0, 0.46 0.9 0 thick 0.03 m; tube -0.06 0.4 0, 0.48 0.8 0 thick 0.034 m; tube 0.6 0.42 0, 0.42 1.08 0 thick 0.028 m
+box 0.3 0.06 0.15 round 0.03 at -0.25 1.07 0 ink; tube 0.36 1.12 -0.26, 0.44 1.1 0, 0.36 1.12 0.26 thick 0.022 ink; cylinder 0.1 0.03 at -0.06 0.4 0.04 turn 90 0 0 steel; box 0.03 0.18 0.03 at -0.06 0.32 0.09 steel; box 0.14 0.03 0.1 at -0.06 0.22 0.13 ink
+@ submarine | 2.4 | paint #f6b52e | submarine | sous marin
+group at 0 0.62 0 turn 0 0 90 { capsule 0.42 2.1 m }; box 0.6 0.4 0.34 round 0.1 at 0.05 1.12 0 m; tube 0.1 1.3 0, 0.1 1.6 0, 0.26 1.62 0 thick 0.035 steel; repeat 3 as i { cylinder 0.12 0.05 at i*0.42-0.4 0.68 0.4 turn 84 0 0 steel; cylinder 0.09 0.07 at i*0.42-0.4 0.68 0.41 turn 84 0 0 glass2 }; repeat 4 as i { group at -1.12 0.62 0 turn i*90 0 0 { ball 0.03 0.16 0.07 at 0 0.18 0 steel } }; box 0.3 0.05 1 round 0.02 at -0.78 0.62 0 m
+@ tank | 2.3 | matte #6b7a4a | tank | tank, char
+box 1.7 0.32 0.8 round 0.05 at 0 0.52 0 m; box 0.8 0.3 0.62 round 0.1 at -0.08 0.83 0 m; group at 0.75 0.86 0 turn 0 0 90 { cylinder 0.055 1 m; cylinder 0.08 0.14 at 0 -0.46 0 m }; repeat 2 as i { box 2 0.42 0.28 round 0.2 at 0 0.24 i-0.5 ink; repeat 5 as j { cylinder 0.14 0.3 at j*0.38-0.76 0.22 i-0.5 turn 90 0 0 m } }
+
+@ book | 1.1 | paint #1f5fa8 | book, novel, bible, whitepaper | livre, bouquin, roman
+group at 0 0.62 0 turn -12 0 0 { box 0.84 1.16 0.2 round 0.01 cream; box 0.9 1.24 0.03 round 0.01 at 0 0 0.11 m; box 0.9 1.24 0.03 round 0.01 at 0 0 -0.11 m; box 0.04 1.24 0.24 round 0.015 at -0.44 0 0 m; box 0.5 0.06 0.01 at 0.02 0.3 0.13 gold; box 0.36 0.04 0.01 at 0.02 0.18 0.13 gold }
+@ pencil | 1.6 | paint #f6b52e | pencil, pen, crayon | crayon, stylo
+group at 0 0.09 0 turn 0 25 90 { cylinder 0.09 1.2 detail 0.1 m; cone 0.09 0.24 at 0 0.72 0 cream; cone 0.032 0.09 at 0 0.8 0 ink; cylinder 0.093 0.1 at 0 -0.65 0 steel; cylinder 0.088 0.12 round 0.03 at 0 -0.76 0 pink }
+@ phone | 1.2 | metal #30343c rough 0.3 | phone, smartphone, iphone, mobile | telephone, portable, smartphone
+group at 0 0.62 0 turn -8 -16 0 { box 0.6 1.2 0.07 round 0.035 m; box 0.55 1.14 0.01 round 0.004 at 0 0 0.036 ink; repeat 12 as i { box 0.1 0.1 0.012 round 0.02 at (i%4)*0.13-0.195 0.36-floor(i/4)*0.15 0.04 glow hsl(rand(i,4),0.75,0.55) 1.4 }; box 0.16 0.03 0.012 round 0.01 at 0 0.52 0.042 ink; box 0.2 0.012 0.012 at 0 -0.52 0.042 glow #ffffff 2 }
+@ laptop | 1.5 | metal #b9bdc4 rough 0.35 | laptop, computer, macbook, notebook, pc | ordinateur, ordi, portable pc, pc, ordinateur portable
+box 1.4 0.05 0.94 round 0.02 at 0 0.03 0.12 m; repeat 48 as i { box 0.075 0.012 0.075 round 0.004 at (i%12)*0.1-0.55 0.06 floor(i/12)*0.1-0.16 ink }; box 0.42 0.006 0.26 at 0 0.058 0.42 steel; group at 0 0.05 -0.35 turn -14 0 0 { box 1.4 0.92 0.04 round 0.018 at 0 0.47 0 m; box 1.3 0.82 0.01 at 0 0.48 0.021 glow #10233f 1; repeat 7 as i { box 0.3+rand(i)*0.5 0.035 0.01 at -0.5+(0.3+rand(i)*0.5)/2 0.8-i*0.1 0.028 glow hsl(rand(i,5),0.8,0.6) 2 } }
+@ tv | 1.7 | plastic #1c1d21 rough 0.25 | tv, television, screen, monitor | tele, television, ecran, moniteur
+box 1.7 1 0.09 round 0.03 at 0 0.78 0 m; box 1.6 0.9 0.01 at 0 0.78 0.047 glow #2f6fe4 0.9; path "M0 0L60 35L0 70Z" height 0.36 depth 0.01 at 0.03 0.78 0.056 glow #ffffff 2; box 0.1 0.2 0.06 at 0 0.2 0 m; box 0.6 0.04 0.3 round 0.015 at 0 0.03 0 m
+@ camera | 1.2 | plastic #26272c rough 0.5 | camera, photo camera | appareil photo, camera
+box 1.1 0.66 0.36 round 0.07 at 0 0.36 0 m; box 0.38 0.18 0.3 round 0.05 at 0 0.74 0 m; box 1.11 0.28 0.37 round 0.02 at 0 0.34 0 matte #4a4038; cylinder 0.27 0.26 round 0.02 at 0 0.36 0.28 turn 90 0 0 steel; cylinder 0.23 0.3 at 0 0.36 0.29 turn 90 0 0 ink; ball 0.19 0.19 0.07 at 0 0.36 0.43 glass #cfe0ff; cylinder 0.07 0.07 at 0.38 0.72 0 red2; cylinder 0.09 0.06 at -0.38 0.71 0 steel; box 0.12 0.08 0.02 at 0.38 0.6 0.18 glow #fff2cf 1
+@ key | 1.3 | metal #f0b43a rough 0.2 | key, private key | cle, clef, cle privee
+group at 0 0.34 0 turn 0 0 0 { torus 0.24 0.06 at -0.5 0 0 turn 90 0 0 m; group at 0.16 0 0 turn 0 0 90 { cylinder 0.05 0.9 m }; box 0.07 0.2 0.06 at 0.44 -0.12 0 m; box 0.07 0.16 0.06 at 0.56 -0.1 0 m; torus 0.06 0.02 at -0.24 0 0 turn 0 0 90 m }
+@ lock | 1.1 | metal #f0b43a rough 0.25 | lock, padlock, security | cadenas, serrure, securite
+box 0.8 0.62 0.3 round 0.09 at 0 0.32 0 m; tube -0.25 0.6 0, -0.25 0.86 0, 0 1.08 0, 0.25 0.86 0, 0.25 0.6 0 thick 0.06 steel; cylinder 0.07 0.02 at 0 0.38 0.15 turn 90 0 0 ink; box 0.05 0.18 0.02 at 0 0.28 0.15 ink
+@ hammer | 1.5 | plastic #b98a55 wood #8d6033 0.4 rough 0.4 | hammer, mallet | marteau
+cylinder 0.06 1.2 top 0.05 at 0 0.6 0 m; group at 0 1.24 0 turn 0 0 90 { cylinder 0.13 0.34 round 0.03 at 0 -0.18 0 steel; cylinder 0.1 0.2 at 0 0.08 0 steel }; path "M0 0Q40 5 60 40L0 40Z" height 0.2 depth 0.18 at -0.3 1.25 0 steel
+@ sword | 1.9 | metal #d3d8de rough 0.12 | sword, blade, excalibur, katana | epee, sabre, lame, katana
+path "M0 0L16 0L16 150L8 172L0 150Z" height 1.4 depth 0.05 bevel 0.022 at 0 1.2 0 turn 180 0 0 m; box 0.56 0.08 0.12 round 0.03 at 0 0.47 0 gold; ball 0.05 at -0.3 0.47 0 gold; ball 0.05 at 0.3 0.47 0 gold; cylinder 0.045 0.34 at 0 0.28 0 matte #6f3a24; ball 0.08 at 0 0.08 0 gold; ball 0.04 at 0 0.47 0.06 glass #e0182d
+@ shield | 1.4 | metal #3f6fb5 rough 0.3 | shield, protection | bouclier, protection
+path "M50 0Q78 14 100 12Q104 78 50 120Q-4 78 0 12Q22 14 50 0Z" height 1.4 depth 0.1 bevel 0.04 at 0 0.72 0 steel; path "M50 0Q78 14 100 12Q104 78 50 120Q-4 78 0 12Q22 14 50 0Z" height 1.2 depth 0.12 bevel 0.03 at 0 0.73 0.02 m; path "M50 0L62 34L98 35L69 57L79 91L50 71L21 91L31 57L2 35L38 34Z" height 0.5 depth 0.05 bevel 0.015 at 0 0.78 0.1 gold
+@ crown | 1.2 | metal #f0b43a rough 0.14 | crown, tiara | couronne, diademe
+lathe 0.44 0, 0.48 0.02, 0.5 0.3, 0.46 0.3, 0.44 0.02 m; torus 0.47 0.035 at 0 0.03 0 m; torus 0.49 0.03 at 0 0.3 0 m; repeat 8 as i { group turn i*45 { path "M0 40L15 0L30 40Z" height 0.36 depth 0.04 at 0 0.46 0.48 m; ball 0.05 at 0 0.66 0.48 m; ball 0.045 at 0 0.16 0.5 (i%2==0?ruby:sapphire) } }
+@ hat | 1.2 | velvet #1c1d22 | hat, top hat, cap | chapeau, haut de forme, casquette
+cylinder 0.56 0.05 round 0.02 at 0 0.03 0 m; cylinder 0.33 0.62 top 0.36 round 0.02 at 0 0.35 0 m; cylinder 0.345 0.12 at 0 0.13 0 red2
+@ umbrella | 1.8 | plastic #d8232a rough 0.4 | umbrella, parasol | parapluie, parasol, ombrelle
+cylinder 0.022 1.5 at 0 0.9 0 steel; tube 0 0.2 0, 0 0.06 0, 0.09 0.02 0, 0.17 0.06 0, 0.17 0.14 0 thick 0.03 oak; lathe 0 1.72, 0.4 1.6, 0.7 1.34, 0.84 1.04, 0.82 1.04, 0.68 1.31, 0.38 1.57, 0 1.69 curve m; repeat 8 as i { tube 0 1.725 0, cos(i*pi/4)*0.4 1.605 sin(i*pi/4)*0.4, cos(i*pi/4)*0.7 1.345 sin(i*pi/4)*0.7, cos(i*pi/4)*0.84 1.045 sin(i*pi/4)*0.84 thick 0.008 snow }; ball 0.03 at 0 1.72 0 steel
+@ clock | 1.3 | paint #1f6f5c | clock, alarm clock, time, watch | horloge, reveil, montre, temps
+cylinder 0.5 0.24 round 0.05 at 0 0.62 0 turn 90 0 0 m; cylinder 0.43 0.02 at 0 0.62 0.125 turn 90 0 0 snow; repeat 12 as i { box 0.025 (i%3==0?0.09:0.05) 0.01 at sin(i*pi/6)*0.36 0.62+cos(i*pi/6)*0.36 0.14 turn 0 0 i*-30 ink }; group at 0 0.62 0.15 turn 0 0 -58 { box 0.035 0.22 0.012 at 0 0.09 0 ink }; group at 0 0.62 0.16 turn 0 0 60-t*6 { box 0.022 0.32 0.012 at 0 0.14 0 ink }; ball 0.03 at 0 0.62 0.16 red2
+repeat 2 as i { s = i*2-1; ball 0.16 0.12 0.16 at s*0.28 1.16 0 turn 0 0 s*-28 brass; cylinder 0.04 0.2 at s*0.32 0.12 0 turn 0 0 s*24 ink }; tube -0.08 1.16 0, 0 1.3 0, 0.08 1.16 0 thick 0.02 ink
+@ candle | 1.2 | wax #f3e6cf 0.1 | candle | bougie, chandelle
+cylinder 0.36 0.05 round 0.02 at 0 0.03 0 brass; cylinder 0.17 0.8 round 0.03 at 0 0.45 0 m; cylinder 0.01 0.09 at 0 0.89 0 ink; lathe 0 0.9, 0.05 0.95, 0.045 1.03, 0 1.2 curve glow #ffb347 22
+@ gift | 1.1 | paint #d8232a | gift, present, surprise, gift box, christmas gift, christmas present, birthday present | cadeau, surprise, paquet cadeau, cadeau de noel, cadeau d anniversaire
+box 0.9 0.7 0.9 round 0.02 at 0 0.35 0 m; box 0.98 0.16 0.98 round 0.02 at 0 0.74 0 m; box 0.16 0.84 1 at 0 0.42 0 gold; box 1 0.84 0.16 at 0 0.42 0 gold; repeat 2 as i { s = i*2-1; group at s*0.17 0.94 0 turn 0 0 s*24 { torus 0.15 0.045 turn 90 0 0 scale 1.2 1 1 gold } }; ball 0.07 at 0 0.86 0 gold
+@ dice | 1 | plastic #f4f2ec rough 0.2 | dice, die, casino | de a jouer, des a jouer, dice
+box 0.8 round 0.1 at 0 0.4 0 m; ball 0.1 0.03 0.1 at 0 0.8 0 red2; repeat 2 as i { ball 0.07 0.07 0.025 at i*0.36-0.18 0.4+i*0.36-0.18 0.4 ink; ball 0.025 0.07 0.07 at 0.4 0.4+i*0.36-0.18 0.18-i*0.36 ink }; ball 0.07 0.07 0.025 at 0 0.4 0.4 ink; ball 0.025 0.07 0.07 at 0.4 0.58 0.18 ink; ball 0.025 0.07 0.07 at 0.4 0.22 -0.18 ink
+@ pawn | 1.3 | plastic #2a2523 rough 0.25 coat 0.6 | pawn, chess, chess piece, checkmate | pion, echecs, piece d echecs
+lathe 0 0, 0.36 0, 0.36 0.1, 0.28 0.18, 0.24 0.24, 0.13 0.46, 0.1 0.78, 0.2 0.82, 0.2 0.87, 0 0.9 m; ball 0.2 at 0 1.03 0 m
+@ chess knight | 1.4 | plastic #f0e6d2 rough 0.25 coat 0.6 | chess knight| cavalier
+lathe 0 0, 0.36 0, 0.36 0.1, 0.28 0.18, 0.24 0.26, 0 0.28 m; path "M20 100Q18 70 38 52Q22 58 10 52Q0 44 6 36L30 14L32 0Q74 6 80 50Q84 78 74 100Z" height 1 depth 0.24 bevel 0.06 at 0.02 0.74 0 m; ball 0.03 at -0.07 1.04 0.13 ink; ball 0.03 at -0.07 1.04 -0.13 ink
+@ chest | 1.4 | plastic #9a6236 wood #6f4323 0.4 rough 0.45 | chest, treasure, treasure chest, loot | coffre, tresor, coffre au tresor
+box 1.2 0.5 0.7 round 0.02 at 0 0.25 0 m; group at 0 0.5 -0.35 turn -58 0 0 { group at 0 0 0.35 turn 0 0 90 { cylinder 0.35 1.2 m } }; repeat 3 as i { box 0.08 0.54 0.74 round 0.01 at i*0.5-0.5 0.27 0 gold }; repeat 46 as i { cylinder 0.07 0.02 at cos(i*2.4)*sqrt(i)*0.072 0.5+0.12*(1-i/46)+rand(i)*0.03 sin(i*2.4)*sqrt(i)*0.038+0.02 turn rand(i,2)*60-30 0 rand(i,3)*60-30 gold }; box 0.16 0.2 0.05 round 0.02 at 0 0.42 0.37 gold; ball 0.07 at 0.25 0.66 0.1 ruby; ball 0.06 at -0.2 0.66 0.14 sapphire
+@ headphones | 1.3 | plastic #26272c rough 0.35 | headphones, headset, music | casque, casque audio, ecouteurs, musique
+tube -0.46 0.5 0, -0.48 0.85 0, -0.3 1.14 0, 0 1.24 0, 0.3 1.14 0, 0.48 0.85 0, 0.46 0.5 0 thick 0.045 m; repeat 2 as i { s = i*2-1; group at s*0.44 0.36 0 turn 0 0 90 { cylinder 0.27 0.16 round 0.05 m; cylinder 0.2 0.2 round 0.03 steel; torus 0.2 0.075 at 0 s*0.09 0 matte #45403c } }
+@ guitar | 1.9 | plastic #c9803c wood #9a5a24 0.3 rough 0.2 coat 0.6 | guitar | guitare
+path "M50 0Q72 0 74 20Q74 34 82 44Q100 58 96 82Q90 112 50 112Q10 112 4 82Q0 58 18 44Q26 34 26 20Q28 0 50 0Z" height 0.95 depth 0.2 bevel 0.03 at 0 0.5 0 m; cylinder 0.12 0.02 at 0 0.6 0.1 turn 90 0 0 ink; torus 0.13 0.012 at 0 0.6 0.1 turn 90 0 0 cream; box 0.13 0.95 0.06 round 0.01 at 0 1.36 0.1 ink; box 0.19 0.26 0.05 round 0.02 at 0 1.94 0.08 m; box 0.3 0.05 0.04 at 0 0.28 0.12 ink; repeat 6 as i { cylinder 0.004 1.6 at i*0.018-0.045 1.08 0.145 steel; cylinder 0.02 0.1 at (i%2-0.5)*0.26 1.86+floor(i/2)*0.07 0.08 turn 0 0 90 steel }
+@ drum | 1.2 | paint #d8232a | drum, drums | tambour, batterie
+cylinder 0.5 0.6 at 0 0.35 0 m; cylinder 0.48 0.03 at 0 0.66 0 cream; torus 0.5 0.035 at 0 0.65 0 gold; torus 0.5 0.035 at 0 0.06 0 gold; repeat 10 as i { tube cos(i*0.628)*0.51 0.64 sin(i*0.628)*0.51, cos(i*0.628+0.314)*0.51 0.07 sin(i*0.628+0.314)*0.51 thick 0.012 snow }; repeat 2 as i { group at i*0.3-0.15 0.75 0 turn 0 i*50-30 78 { cylinder 0.02 0.8 oak; ball 0.045 at 0 0.42 0 oak } }
+@ bell | 1.2 | metal #f0b43a rough 0.16 | bell, notification | cloche, notification
+lathe 0 1.02, 0.18 1, 0.28 0.8, 0.32 0.45, 0.5 0.2, 0.5 0.15, 0.4 0.15, 0.26 0.45, 0 0.8 curve m; ball 0.1 at 0 0.12 0 m; torus 0.08 0.028 at 0 1.1 0 turn 90 0 0 m
+@ battery | 1.2 | plastic #2a2d33 rough 0.3 | battery, energy, power | batterie electrique, pile, energie
+cylinder 0.34 1 round 0.03 at 0 0.5 0 m; cylinder 0.345 0.34 round 0.02 at 0 0.85 0 metal #d98a3c rough 0.2; cylinder 0.12 0.1 round 0.02 at 0 1.06 0 steel; path "M40 0L0 60L28 60L18 110L62 40L34 40Z" height 0.42 depth 0.04 at 0 0.4 0.34 glow #ffd23f 2
+@ magnet | 1.2 | paint #d8232a | magnet, magnetic | aimant
+path "M0 100V45A45 45 0 0 1 90 45V100H62V45A17 17 0 0 0 28 45V100Z" height 1 depth 0.28 bevel 0.04 at 0 0.55 0 m; box 0.28 0.2 0.3 round 0.02 at -0.31 0.12 0 steel; box 0.28 0.2 0.3 round 0.02 at 0.31 0.12 0 steel
+@ rubik | 1 | plastic #17181b rough 0.35 | rubik, rubik s cube, rubiks cube, puzzle | rubik, rubik s cube, casse tete, puzzle
+box 0.94 round 0.05 at 0 0.48 0 m; repeat 3 as i { repeat 3 as j { box 0.27 0.27 0.02 round 0.03 at i*0.31-0.31 0.17+j*0.31 0.475 plastic hsl(floor(rand(i,j)*6)/6,0.85,0.5) rough 0.2; box 0.02 0.27 0.27 round 0.03 at 0.475 0.17+j*0.31 i*0.31-0.31 plastic hsl(floor(rand(i,j,4)*6)/6,0.85,0.5) rough 0.2; box 0.27 0.02 0.27 round 0.03 at i*0.31-0.31 0.955 j*0.31-0.31 plastic hsl(floor(rand(i,j,8)*6)/6,0.85,0.5) rough 0.2 } }
+@ traffic cone | 1.2 | plastic #f0641e rough 0.4 | traffic cone, road cone | cone de chantier, plot
+box 0.86 0.07 0.86 round 0.03 at 0 0.04 0 m; cylinder 0.34 1 top 0.06 at 0 0.56 0 m; cylinder 0.272 0.18 top 0.222 at 0 0.42 0 snow; cylinder 0.188 0.14 top 0.149 at 0 0.7 0 snow
+@ skateboard | 1.6 | paint #1f9f8f | skateboard, skate | skateboard, skate, planche
+box 1.3 0.045 0.38 round 0.02 at 0 0.26 0 m; group at 0.74 0.3 0 turn 0 0 22 { box 0.3 0.045 0.38 round 0.02 m }; group at -0.74 0.3 0 turn 0 0 -22 { box 0.3 0.045 0.38 round 0.02 m }; repeat 4 as i { cylinder 0.09 0.1 round 0.02 at (i%2-0.5)*0.9 0.09 (floor(i/2)-0.5)*0.32 turn 90 0 0 cream }; repeat 2 as i { box 0.12 0.1 0.3 at i*0.9-0.45 0.18 0 steel }
+@ flag | 1.8 | plastic #ff4f00 rough 0.6 | flag, banner | drapeau, banniere
+cylinder 0.03 1.8 at -0.45 0.9 0 steel; ball 0.05 at -0.45 1.82 0 gold; repeat 16 as i { box 0.066 0.62 0.02 at -0.39+i*0.063 1.44+sin(i*0.5+t*5)*0.02 sin(i*0.5+t*5)*0.06 m }; cylinder 0.2 0.05 at -0.45 0.03 0 steel
+@ sign | 1.6 | plastic #c79a63 wood #a87843 0.4 rough 0.5 | sign, signpost, billboard | panneau, pancarte, enseigne
+box 0.1 1.5 0.1 at 0 0.75 -0.06 m; box 1.3 0.6 0.07 round 0.02 at 0 1.1 0 m
+@ snow globe | 1.3 | glass #f4fbff | snow globe | boule a neige, boule de neige en verre
+ball 0.52 at 0 0.78 0 m; cylinder 0.46 0.26 top 0.36 round 0.03 at 0 0.13 0 oak; ball 0.42 0.12 0.42 at 0 0.42 0 snow; cone 0.2 0.34 at 0 0.66 0 leaf; cone 0.15 0.28 at 0 0.86 0 leaf; repeat 24 as i { ball 0.013 at cos(i*2.4)*rand(i)*0.36 0.55+rand(i,2)*0.6 sin(i*2.4)*rand(i)*0.36 snow }
+@ dna | 2 | plastic #2f6fe4 rough 0.25 | dna, helix | adn, helice
+repeat 26 as i { a = i*0.42; h = 0.1+i*0.075; ball 0.075 at cos(a)*0.4 h sin(a)*0.4 m; ball 0.075 at -cos(a)*0.4 h -sin(a)*0.4 plastic #ff4f00 rough 0.25; tube cos(a)*0.4 h sin(a)*0.4, -cos(a)*0.4 h -sin(a)*0.4 thick 0.018 snow }
+@ atom | 1.8 | plastic #e5352b rough 0.2 | atom, nucleus, quantum | atome, noyau, quantique
+repeat 9 as i { ball 0.13 at rand(i)*0.26-0.13 0.85+rand(i,2)*0.26-0.13 rand(i,3)*0.26-0.13 (i%2==0?m:snow) }; repeat 3 as i { group at 0 0.85 0 turn i*60 0 28 { torus 0.72 0.012 steel; group turn t*120+i*70 { ball 0.07 at 0.72 0 0 glow #4fd8ff 4 } } }
+@ pyth | 1.7 | paint #e6e3db | pyth, pythia, mascot | pyth, pythia, mascotte
+group at 0 0 0 scale 0.09 { pixels at 0 0 0 { "     ######     " "   ##########   " "  ############  " " ############## " " ###oo####oo### " " ###oo####oo### " "  ############  " "   ##########   " "    ########    " "     ######     " "      ####      " "     ## vv      " "    ## v  v     " "    ##          " "    ##          " "     ##         " "      ##        " "     #########  " "    ########### " "#  ##         ##" " ## ########### " "   ###########  " "#" { box 0.94 round 0.13 m } "o" { box 0.94 round 0.13 glow #ff4f00 9 } "v" { box 0.94 round 0.13 glow #ff4f00 4 } } }
+@ open box | 1.3 | plastic #c79a63 wood #a87843 0.4 rough 0.5 | open box, open crate | boite ouverte, caisse ouverte
+box 1.2 0.05 0.9 at 0 0.03 0 m; box 1.2 0.6 0.05 round 0.01 at 0 0.3 0.43 m; box 1.2 0.6 0.05 round 0.01 at 0 0.3 -0.43 m; box 0.05 0.6 0.9 round 0.01 at 0.58 0.3 0 m; box 0.05 0.6 0.9 round 0.01 at -0.58 0.3 0 m
+@ monkey | 1.5 | matte #7a4e2c | monkey, chimp, ape, gorilla | singe, gorille, chimpanze | eyes 0.09 1.15 0.29
+ball 0.34 0.4 0.3 at 0 0.5 0 m; ball 0.22 0.27 0.1 at 0 0.47 0.23 cream; ball 0.3 0.28 0.27 at 0 1.08 0.03 m; ball 0.21 0.16 0.1 at 0 1.02 0.22 cream; ball 0.19 0.1 0.08 at 0 1.16 0.22 cream; ball 0.03 0.02 0.02 at 0 1.05 0.325 ink; tube -0.09 0.97 0.31, 0 0.94 0.325, 0.09 0.97 0.31 thick 0.01 ink
+repeat 2 as i { s = i*2-1; ball 0.13 0.13 0.05 at s*0.33 1.1 0 m; ball 0.08 0.08 0.03 at s*0.33 1.1 0.045 cream; ball 0.035 at s*0.09 1.15 0.29 ink; tube s*0.28 0.75 0.05, s*0.52 0.5 0.15, s*0.42 0.2 0.32 thick 0.085 0.075 0.07 m; ball 0.085 at s*0.42 0.18 0.33 cream; ball 0.14 0.14 0.24 at s*0.2 0.14 0.26 m; ball 0.1 0.08 0.12 at s*0.22 0.09 0.48 cream }
+tube 0 0.3 -0.26, 0.25 0.12 -0.52, 0.6 0.2 -0.5, 0.66 0.55 -0.42, 0.46 0.62 -0.4 thick 0.045 0.035 m
+@ mouse | 1 | matte #a9adb3 | mouse, rat, ~hamster | souris, rat, ~hamster | eyes 0.1 0.49 0.6
+ball 0.32 0.3 0.42 at 0 0.3 0 m; ball 0.22 0.2 0.26 at 0 0.42 0.4 m; ball 0.035 at 0 0.42 0.66 pink; repeat 2 as i { s = i*2-1; ball 0.17 0.17 0.035 at s*0.2 0.66 0.3 m; ball 0.12 0.12 0.02 at s*0.2 0.66 0.335 pink; ball 0.032 at s*0.1 0.49 0.6 ink; ball 0.07 0.04 0.1 at s*0.16 0.04 0.3 pink; repeat 3 as j { tube s*0.05 0.41 0.63, s*0.3 0.37+j*0.05 0.6 thick 0.005 ink } }; tube 0 0.2 -0.4, 0.2 0.08 -0.7, -0.1 0.06 -1, 0.15 0.1 -1.25 thick 0.035 0.025 0.012 pink
+@ lion | 1.6 | matte #d9a04a | lion, lioness | lion, lionne | eyes 0.12 1.17 0.31
+lathe 0 0, 0.34 0.02, 0.36 0.3, 0.27 0.68, 0.2 0.9, 0 0.94 curve m; repeat 14 as i { ball 0.17 0.17 0.13 at cos(i*0.449)*0.32 1.1+sin(i*0.449)*0.32 -0.04 matte #8a4a1e }; ball 0.31 0.3 0.27 at 0 1.1 0.06 m; ball 0.16 0.11 0.12 at 0 1.01 0.29 cream; ball 0.05 0.035 0.03 at 0 1.07 0.41 ink
+repeat 2 as i { s = i*2-1; ball 0.08 0.08 0.05 at s*0.21 1.38 0.08 m; ball 0.036 at s*0.12 1.17 0.31 ink; capsule 0.1 0.55 at s*0.16 0.26 0.24 m; ball 0.11 0.08 0.15 at s*0.16 0.07 0.31 m }; tube 0.1 0.12 -0.3, 0.5 0.15 -0.4, 0.62 0.5 -0.35 thick 0.045 0.035 m; ball 0.1 0.13 0.1 at 0.63 0.58 -0.35 matte #8a4a1e
+@ tiger | 1.5 | matte #ee8a2c lines #1d1a18 0.17 0.05 | tiger, ~leopard, ~cheetah | tigre, ~leopard, ~guepard | eyes 0.12 1.15 0.29
+lathe 0 0, 0.34 0.02, 0.36 0.3, 0.27 0.68, 0.2 0.9, 0 0.94 curve m; ball 0.31 0.29 0.28 at 0 1.08 0.04 m; ball 0.17 0.12 0.13 at 0 1 0.27 snow; ball 0.045 0.03 0.03 at 0 1.06 0.4 pink; repeat 2 as i { s = i*2-1; ball 0.1 0.1 0.05 at s*0.22 1.34 0.02 m; ball 0.06 0.06 0.03 at s*0.22 1.34 0.06 snow; ball 0.04 at s*0.12 1.15 0.29 ink; capsule 0.1 0.55 at s*0.16 0.26 0.24 m; ball 0.11 0.08 0.15 at s*0.16 0.07 0.31 snow }; tube 0.1 0.12 -0.3, 0.5 0.12 -0.35, 0.6 0.5 -0.3, 0.5 0.72 -0.3 thick 0.06 0.05 m
+@ giraffe | 2.6 | matte #eab54e noise #9a5a24 0.24 | giraffe | girafe | eyes 0.11 2.45 0.9
+ball 0.3 0.3 0.5 at 0 1.05 0 m; tube 0 1.15 0.35, 0 1.7 0.55, 0 2.3 0.7 thick 0.19 0.13 0.11 m; ball 0.13 0.13 0.26 at 0 2.4 0.86 turn 20 0 0 m; ball 0.1 0.08 0.09 at 0 2.31 1.06 cream; repeat 2 as i { s = i*2-1; tube s*0.05 2.5 0.74, s*0.06 2.68 0.72 thick 0.02 oak; ball 0.035 at s*0.06 2.7 0.72 ink; ball 0.11 0.05 0.03 at s*0.19 2.46 0.72 m; ball 0.028 at s*0.11 2.45 0.9 ink; tube s*0.15 0.95 0.32, s*0.16 0.5 0.35, s*0.16 0.05 0.33 thick 0.09 0.06 0.055 m; tube s*0.15 0.95 -0.32, s*0.16 0.5 -0.36, s*0.16 0.05 -0.34 thick 0.1 0.06 0.055 m }; tube 0 1.1 -0.48, 0 0.7 -0.6 thick 0.025 m; ball 0.045 0.09 0.045 at 0 0.62 -0.61 ink
+@ sheep | 1.4 | matte #f7f4ec | sheep, lamb | mouton, agneau, brebis | eyes 0.09 0.92 0.815
+ball 0.38 0.34 0.5 at 0 0.68 0 m; repeat 40 as i { k = i/39*1.8-0.9; ball 0.13 at cos(i*2.4)*sqrt(1-k*k)*0.36 0.68+sin(i*2.4)*sqrt(1-k*k)*0.32 k*0.5 m }; ball 0.19 0.21 0.22 at 0 0.86 0.6 matte #2f2a28; ball 0.15 0.1 0.13 at 0 1.05 0.52 m; repeat 2 as i { s = i*2-1; ball 0.12 0.05 0.04 at s*0.24 0.92 0.54 turn 0 0 s*-20 matte #2f2a28; ball 0.03 at s*0.09 0.92 0.79 snow; ball 0.016 at s*0.09 0.92 0.815 ink; cylinder 0.065 0.4 at s*0.2 0.2 0.28 matte #2f2a28; cylinder 0.065 0.4 at s*0.2 0.2 -0.28 matte #2f2a28 }
+@ chicken | 1.2 | matte #f7f4ec | chicken, rooster, hen | poulet, coq, poule | eyes 0.09 1.07 0.5
+ball 0.34 0.32 0.42 at 0 0.55 0 m; tube 0 0.65 0.25, 0 0.95 0.36 thick 0.2 0.15 m; ball 0.17 at 0 1.02 0.37 m; cone 0.06 0.16 at 0 1 0.58 turn 90 0 0 plastic #f6a72e; repeat 3 as i { ball 0.055 0.08 0.055 at 0 1.2-abs(i-1)*0.03 0.28+i*0.08 red2 }; ball 0.04 0.075 0.04 at 0 0.88 0.53 red2; repeat 4 as i { ball 0.06 0.24 0.1 at i*0.08-0.12 0.82 -0.4 turn -35 0 0 m }; repeat 2 as i { s = i*2-1; ball 0.028 at s*0.09 1.07 0.5 ink; ball 0.06 0.17 0.26 at s*0.32 0.56 -0.02 m; tube s*0.12 0.28 0, s*0.12 0.03 0.02 thick 0.022 plastic #f6a72e; repeat 3 as j { tube s*0.12 0.02 0.02, s*0.12+(j-1)*0.07 0.015 0.16 thick 0.016 plastic #f6a72e } }
+@ fox | 1.5 | matte #e2661f | fox, ~wolf | renard, ~loup | eyes 0.12 1.08 0.27
+lathe 0 0, 0.3 0.02, 0.32 0.28, 0.22 0.66, 0.15 0.86, 0 0.9 curve m; ball 0.2 0.32 0.1 at 0 0.42 0.22 snow; ball 0.29 0.25 0.26 at 0 1.02 0.04 m; cone 0.15 0.34 at 0 0.96 0.33 turn 90 0 0 snow; ball 0.045 at 0 0.97 0.5 ink; repeat 2 as i { s = i*2-1; cone 0.11 0.28 at s*0.19 1.32 0.02 turn 0 0 s*-10 m; cone 0.06 0.18 at s*0.19 1.3 0.06 turn 0 0 s*-10 ink; ball 0.034 at s*0.12 1.08 0.27 ink; capsule 0.08 0.45 at s*0.13 0.22 0.22 m; ball 0.09 0.07 0.13 at s*0.13 0.06 0.28 ink }; tube 0.1 0.12 -0.25, 0.45 0.15 -0.35, 0.62 0.5 -0.3 thick 0.07 0.17 0.13 m; ball 0.12 0.2 0.12 at 0.64 0.66 -0.3 snow
+@ octopus | 1.6 | plastic #a64fd0 rough 0.35 | octopus, ~squid, kraken | pieuvre, poulpe, ~calamar | eyes 0.16 0.86 0.42
+ball 0.42 0.5 0.4 at 0 0.85 0 m; repeat 8 as i { group turn i*45+22 { tube 0.18 0.5 0, 0.45 0.3 0, 0.7 0.08 0.05, 0.98 0.1 0.12, 1.02 0.3 0.1 thick 0.13 0.1 0.08 0.055 0.03 m; repeat 4 as j { ball 0.026 at 0.52+j*0.12 0.12-j*0.01 0.08 pink } } }; repeat 2 as i { s = i*2-1; ball 0.11 at s*0.16 0.86 0.33 snow; ball 0.055 at s*0.16 0.86 0.42 ink }; tube -0.08 0.67 0.37, 0 0.64 0.38, 0.08 0.67 0.37 thick 0.012 ink
+@ crab | 1.5 | plastic #e2401f rough 0.35 | crab, ~lobster | crabe, ~homard | eyes 0.15 0.81 0.32
+ball 0.46 0.24 0.34 at 0 0.38 0 m; repeat 2 as i { s = i*2-1; repeat 4 as j { tube s*0.34 0.34 0.18-j*0.13, s*0.68 0.46 0.24-j*0.17, s*0.86 0.02 0.28-j*0.2 thick 0.045 0.03 m }; tube s*0.34 0.42 0.2, s*0.6 0.5 0.42, s*0.55 0.66 0.6 thick 0.06 m; ball 0.17 0.2 0.12 at s*0.5 0.8 0.66 m; cone 0.07 0.24 at s*0.41 0.99 0.68 turn 0 0 s*-14 m; cone 0.08 0.26 at s*0.6 0.99 0.68 turn 0 0 s*-14 m; tube s*0.13 0.55 0.22, s*0.15 0.76 0.26 thick 0.025 m; ball 0.065 at s*0.15 0.8 0.27 snow; ball 0.033 at s*0.15 0.81 0.32 ink }
+@ crocodile | 2.3 | plastic #4f8a3f rough 0.5 | crocodile, alligator, ~lizard | crocodile, alligator, ~lezard
+tube -1.5 0.14 0.2, -0.8 0.24 -0.05, -0.2 0.3 0, 0.4 0.32 0 thick 0.03 0.16 0.26 0.24 m; ball 0.3 0.19 0.24 at 0.62 0.38 0 m; box 0.75 0.09 0.34 round 0.04 at 1.05 0.4 0 m; box 0.72 0.08 0.32 round 0.04 at 1.02 0.24 0 cream; repeat 2 as i { s = i*2-1; ball 0.08 at 0.66 0.56 s*0.13 m; ball 0.05 at 0.7 0.58 s*0.17 plastic #ffd23f; ball 0.028 at 0.72 0.585 s*0.205 ink; repeat 7 as j { cone 0.025 0.08 at 0.75+j*0.095 0.32 s*0.14 turn 180 0 0 snow }; repeat 2 as j { ball 0.2 0.09 0.12 at j*0.75-0.35 0.12 s*0.32 m; ball 0.12 0.035 0.1 at j*0.75-0.25 0.035 s*0.4 m } }; repeat 12 as i { cone 0.055 0.13 at -1.1+i*0.14 0.35+sin(i*0.28)*0.2 0 m }
+@ jellyfish | 1.6 | wax #ff8fc4 0.4 | jellyfish | meduse
+lathe 0 1.55, 0.3 1.48, 0.5 1.22, 0.54 1.02, 0.44 1.02, 0.3 1.2, 0 1.26 curve m; repeat 12 as i { tube cos(i*0.524)*0.42 1.04 sin(i*0.524)*0.42, cos(i*0.524)*0.36 0.75 sin(i*0.524)*0.42, cos(i*0.524)*0.46 0.42 sin(i*0.524)*0.38, cos(i*0.524)*0.36 0.1+rand(i)*0.2 sin(i*0.524)*0.42 thick 0.022 0.014 0.006 m }; repeat 4 as i { tube cos(i*1.57)*0.1 1.2 sin(i*1.57)*0.1, cos(i*1.57)*0.16 0.8 sin(i*1.57)*0.1, cos(i*1.57)*0.08 0.4 sin(i*1.57)*0.14 thick 0.06 0.05 0.015 snow }
+
+@ shoe | 1.3 | plastic #e5352b rough 0.5 | shoe, shoes, sneaker, sneakers, ~boot | chaussure, chaussures, basket de sport, ~botte
+box 1.3 0.14 0.48 round 0.07 at 0 0.08 0 snow; ball 0.42 0.26 0.23 at 0.24 0.22 0 m; box 0.62 0.5 0.42 round 0.17 at -0.3 0.4 0 m; torus 0.18 0.06 at -0.32 0.66 0 m; cylinder 0.17 0.02 at -0.32 0.66 0 ink; repeat 4 as i { tube 0.06+i*0.08 0.52-i*0.055 0.12, 0.08+i*0.08 0.56-i*0.06 0, 0.06+i*0.08 0.52-i*0.055 -0.12 thick 0.018 snow }; path "M0 40Q30 70 90 0Q40 40 10 30Z" height 0.18 depth 0.02 at -0.05 0.34 0.215 snow
+@ t shirt | 1.5 | matte #2f6fe4 | t shirt, tshirt, shirt, tee | t shirt, tshirt, chemise, maillot
+path "M36 0Q50 12 64 0L82 6L100 34L84 44L78 36L78 104L22 104L22 36L16 44L0 34L18 6Z" height 1.3 depth 0.2 bevel 0.07 at 0 0.7 0 m
+@ glasses | 1.3 | plastic #17181b rough 0.2 | glasses, sunglasses, spectacles | lunettes, lunettes de soleil
+repeat 2 as i { s = i*2-1; torus 0.26 0.03 at s*0.31 0.3 0.3 turn 90 0 0 m; cylinder 0.25 0.02 at s*0.31 0.3 0.3 turn 90 0 0 glass2; tube s*0.57 0.36 0.3, s*0.6 0.37 -0.2, s*0.58 0.2 -0.42 thick 0.025 m }; tube -0.06 0.34 0.3, 0 0.38 0.32, 0.06 0.34 0.3 thick 0.025 m
+@ backpack | 1.4 | plastic #2f7d6b rough 0.7 | backpack, bag, schoolbag, ~handbag, ~suitcase | sac, sac a dos, cartable, ~valise
+box 0.8 1 0.4 round 0.18 at 0 0.52 0 m; box 0.6 0.42 0.16 round 0.07 at 0 0.32 0.24 m; box 0.62 0.03 0.02 at 0 0.78 0.2 ink; box 0.44 0.02 0.02 at 0 0.46 0.32 ink; torus 0.1 0.022 at 0 1.06 0 turn 90 0 0 ink; ball 0.02 0.05 0.02 at 0.28 0.74 0.22 steel; repeat 2 as i { tube i*0.5-0.25 0.95 -0.2, i*0.6-0.3 0.6 -0.42, i*0.5-0.25 0.14 -0.2 thick 0.04 ink }
+@ brain | 1.2 | plastic #f0a3ae rough 0.4 | brain, mind | cerveau, esprit humain
+repeat 2 as i { s = i*2-1; ball 0.26 0.32 0.44 at s*0.2 0.5 0 m; repeat 26 as j { k = j/25*1.7-0.85; tube s*0.21+cos(j*2.4)*sqrt(1-k*k)*0.25 0.5+sin(j*2.4)*sqrt(1-k*k)*0.31 k*0.42, s*0.21+cos(j*2.4+0.6)*sqrt(1-k*k)*0.27 0.5+sin(j*2.4+0.6)*sqrt(1-k*k)*0.33 k*0.42+0.07, s*0.21+cos(j*2.4+1.2)*sqrt(1-k*k)*0.25 0.5+sin(j*2.4+1.2)*sqrt(1-k*k)*0.31 k*0.42 thick 0.055 m } }; ball 0.17 0.14 0.14 at 0 0.25 -0.32 m; cylinder 0.07 0.26 at 0 0.12 -0.15 m
+@ eye | 1 | plastic #2f8fd0 rough 0.2 | eye, eyeball | oeil, yeux
+ball 0.5 at 0 0.5 0 plastic #f7f5f0 rough 0.08; ball 0.26 0.26 0.1 at 0 0.5 0.43 m; ball 0.13 0.13 0.06 at 0 0.5 0.5 ink; ball 0.04 at 0.08 0.6 0.53 glow #ffffff 2
+@ tooth | 1 | ceramic #fbfaf5 | tooth, teeth | dent, dents
+ball 0.38 0.32 0.3 at 0 0.72 0 m; repeat 4 as i { s = (i%2)*2-1; q = floor(i/2)*2-1; ball 0.2 0.2 0.18 at s*0.17 0.88 q*0.1 m; tube s*0.18 0.6 q*0.1, s*0.22 0.3 q*0.12, s*0.17 0.02 q*0.09 thick 0.15 0.11 0.03 m }
+@ bone | 1.4 | ceramic #f1e9d8 | bone, bones | os
+group turn 0 25 0 { cylinder 0.11 0.9 at 0 0.2 0 turn 0 0 90 m; repeat 4 as i { ball 0.17 at (floor(i/2)*2-1)*0.5 0.2+((i%2)*2-1)*0.05 ((i%2)*2-1)*0.12 m } }
+@ microphone | 1.4 | metal #c9ccd2 rough 0.3 | microphone, mic, podcast, karaoke | micro, microphone, podcast, karaoke
+ball 0.24 0.27 0.24 at 0 1.22 0 m; torus 0.235 0.022 at 0 1.12 0 steel; lathe 0 0.35, 0.1 0.36, 0.17 0.98, 0.21 1.06, 0 1.08 ink; cylinder 0.03 0.4 at 0 0.2 0 steel; cylinder 0.34 0.05 round 0.02 at 0 0.03 0 ink; box 0.03 0.1 0.03 at 0 0.8 0.15 red2
+@ piano | 2.2 | paint #17181b | piano, grand piano, keyboard piano | piano, piano a queue
+path "M0 0L170 0L170 62Q150 100 112 96Q84 94 72 124Q60 150 34 150Q0 150 0 118Z" height 1.5 depth 0.26 at 0 0.86 -0.35 turn 90 0 0 m; box 1.66 0.05 0.34 at 0 0.88 0.52 m; repeat 21 as i { box 0.07 0.03 0.3 round 0.005 at i*0.076-0.76 0.92 0.54 snow }; repeat 21 as i { if i%7 != 2 and i%7 != 6 { box 0.04 0.04 0.18 at i*0.076-0.722 0.95 0.48 ink } }; group at -0.86 1 -0.35 turn 0 0 38 { path "M0 0L170 0L170 62Q150 100 112 96Q84 94 72 124Q60 150 34 150Q0 150 0 118Z" height 1.5 depth 0.03 at 0.86 0 0 turn 90 0 0 m }; repeat 3 as i { cylinder 0.05 0.75 at (i<2?i*1.4-0.7:-0.5) 0.38 (i<2?0.3:-0.9) m }
+@ trumpet | 1.6 | metal #f0b43a rough 0.14 | trumpet, ~horn | trompette
+group at 0 0.4 0 turn 0 25 0 { cylinder 0.03 1.1 at -0.1 0.1 0 turn 0 0 90 m; group at 0.62 0.1 0 turn 0 0 -90 { lathe 0.03 -0.25, 0.05 0, 0.1 0.16, 0.24 0.28, 0.22 0.28, 0.08 0.15, 0.03 0, 0.02 -0.25 curve m }; tube 0.3 0.1 0, 0.45 0 0, 0.3 -0.1 0, -0.3 -0.1 0, -0.45 0 0, -0.3 0.1 0 thick 0.026 m; repeat 3 as i { cylinder 0.05 0.34 at i*0.13-0.13 0 0 m; cylinder 0.02 0.12 at i*0.13-0.13 0.22 0 m; cylinder 0.04 0.02 at i*0.13-0.13 0.28 0 snow }; cylinder 0.05 0.07 top 0.03 at -0.68 0.1 0 turn 0 0 -90 m }
+@ gpu | 1.7 | metal #3a3d43 rough 0.4 | gpu, graphics card, video card, rtx | gpu, carte graphique
+group at 0 0.42 0 turn -8 0 0 { box 1.6 0.62 0.24 round 0.03 m; repeat 2 as i { group at i*0.74-0.4 0 0.12 { cylinder 0.27 0.03 turn 90 0 0 ink; torus 0.27 0.02 turn 90 0 0 steel; cylinder 0.07 0.05 at 0 0 0.01 turn 90 0 0 m; group turn 0 0 t*200 { repeat 9 as j { group turn 0 0 j*40 { box 0.06 0.18 0.015 at 0 0.16 0.025 turn 0 24 0 steel } } } } }; box 1.3 0.08 0.03 at -0.05 -0.35 -0.08 matte #1d5a34; repeat 22 as i { box 0.035 0.06 0.035 at i*0.055-0.62 -0.36 -0.08 gold }; box 0.03 0.74 0.3 at -0.82 0 0 steel; box 1.2 0.025 0.02 at 0 0.27 0.125 glow #ff4f00 5 }
+@ chip | 1.2 | plastic #1c1e22 rough 0.5 | chip, cpu, processor, microchip, ai chip | puce, processeur, puce electronique
+group at 0 0.5 0 turn 62 0 0 { box 0.9 0.1 0.9 round 0.02 m; box 0.6 0.03 0.6 round 0.02 at 0 0.06 0 steel; repeat 4 as j { group turn j*90 { repeat 9 as i { box 0.04 0.03 0.16 at i*0.09-0.36 0 0.5 gold } } }; box 0.3 0.012 0.03 at 0 0.082 -0.08 glow #ff4f00 6; box 0.3 0.012 0.03 at 0 0.082 0.08 glow #ff4f00 6 }
+@ keyboard | 1.7 | plastic #2b2e35 rough 0.5 | keyboard | clavier
+group { box 1.7 0.08 0.62 round 0.03 at 0 0.05 0 m; repeat 4 as j { repeat 14 as i { box 0.1 0.05 0.11 round 0.012 at i*0.115-0.75 0.11 j*0.13-0.24 plastic hsl(0.09,(i==13 or i==0 and j==0?1:0.3),(i==13 or i==0 and j==0?0.5:0.9)) } }; box 0.6 0.05 0.09 round 0.012 at 0 0.11 0.26 cream }
+@ gamepad | 1.3 | plastic #f1efe9 rough 0.35 | gamepad, controller, joystick, video game, game | manette, manette de jeu, joystick, jeu video, jeu
+group at 0 0.4 0 turn 30 0 0 { box 0.9 0.22 0.5 round 0.1 m; repeat 2 as i { s = i*2-1; ball 0.23 0.14 0.32 at s*0.42 -0.02 0.18 turn 0 s*-16 0 m; cylinder 0.09 0.08 round 0.02 at s*0.17 0.13 0.14 ink; ball 0.08 0.03 0.08 at s*0.17 0.18 0.14 ink }; box 0.2 0.04 0.065 round 0.01 at -0.34 0.12 -0.06 ink; box 0.065 0.04 0.2 round 0.01 at -0.34 0.12 -0.06 ink; repeat 4 as i { cylinder 0.038 0.04 round 0.01 at 0.34+cos(i*1.5708)*0.08 0.12 -0.06+sin(i*1.5708)*0.08 plastic hsl(i*0.25,0.8,0.5) }; box 0.12 0.02 0.04 round 0.01 at 0 0.115 -0.06 glow #ff4f00 3 }
+@ gear | 1.2 | metal #b9bdc4 rough 0.28 | gear, cog, settings, engine, machine | engrenage, roue dentee, moteur, reglages
+group at 0 0.62 0 turn 90 0 t*30 { cylinder 0.46 0.2 round 0.02 m; repeat 12 as i { group turn i*30 { box 0.17 0.2 0.17 round 0.02 at 0.51 0 0 m } }; cylinder 0.17 0.24 round 0.01 ink; torus 0.3 0.025 at 0 0.1 0 m }
+@ wrench | 1.5 | metal #c3c7cd rough 0.25 | wrench, spanner, tool, tools | cle a molette, cle anglaise, outil, outils
+group at 0 0.1 0 turn 0 25 0 { path "M30 60L34 170Q8 182 12 212L34 198L48 206L48 222L26 236Q58 246 74 220Q84 194 62 172L58 60Q80 46 74 20L56 36L42 30L40 14L58 2Q26 -8 14 18Q8 46 30 60Z" height 1.5 depth 0.13 bevel 0.03 turn -90 0 90 m }
+@ axe | 1.6 | metal #c3c7cd rough 0.25 | axe, hatchet | hache
+cylinder 0.05 1.5 at 0 0.75 0 oak; path "M0 20L30 14Q60 0 74 -14Q92 30 74 74Q60 58 30 46L0 40Z" height 0.56 depth 0.09 bevel 0.03 at 0.24 1.26 0 m; box 0.16 0.2 0.13 at 0 1.26 0 m
+@ bomb | 1.1 | plastic #1c1d21 rough 0.25 | bomb, dynamite, explosion | bombe, dynamite, explosion
+ball 0.45 at 0 0.45 0 m; cylinder 0.14 0.12 at 0.18 0.86 0 turn 0 0 -22 m; tube 0.2 0.9 0, 0.28 1.06 0.02, 0.44 1.1 0 thick 0.025 cream; ball 0.06 at 0.46 1.1 0 glow #ffb347 25; repeat 8 as i { tube 0.46 1.1 0, 0.46+cos(i*0.785)*0.16 1.1+sin(i*0.785)*0.16 (rand(i)-0.5)*0.1 thick 0.008 0.002 glow #ffd766 12 }
+@ anchor | 1.5 | metal #4a5568 rough 0.4 | anchor | ancre
+cylinder 0.06 1.1 at 0 0.72 0 m; torus 0.13 0.04 at 0 1.4 0 turn 90 0 0 m; box 0.6 0.09 0.1 round 0.03 at 0 1.12 0 m; tube -0.56 0.55 0, -0.42 0.24 0, 0 0.1 0, 0.42 0.24 0, 0.56 0.55 0 thick 0.055 0.075 0.055 m; cone 0.13 0.24 at -0.58 0.62 0 turn 0 0 14 m; cone 0.13 0.24 at 0.58 0.62 0 turn 0 0 -14 m
+@ lantern | 1.4 | metal #3b3530 rough 0.5 | lantern | lanterne
+box 0.6 0.08 0.6 round 0.02 at 0 0.05 0 m; box 0.6 0.08 0.6 round 0.02 at 0 0.92 0 m; cylinder 0.4 0.24 top 0.08 at 0 1.08 0 detail 0.1 m; torus 0.12 0.022 at 0 1.32 0 turn 90 0 0 m; repeat 4 as i { cylinder 0.025 0.84 at (i%2-0.5)*0.5 0.48 (floor(i/2)-0.5)*0.5 m }; cylinder 0.09 0.34 at 0 0.26 0 cream; lathe 0 0.42, 0.06 0.48, 0.05 0.58, 0 0.76 curve glow #ffb347 26
+@ street lamp | 2.7 | metal #2c3038 rough 0.45 | street lamp, street light, lamppost, lamp post | lampadaire, reverbere
+cylinder 0.16 0.24 top 0.09 at 0 0.12 0 m; cylinder 0.045 2.1 at 0 1.2 0 m; torus 0.09 0.03 at 0 1.7 0 m; lathe 0 2.2, 0.12 2.22, 0.2 2.5, 0 2.52 m; ball 0.15 at 0 2.42 0 glow #ffdf9e 14; cone 0.26 0.2 at 0 2.66 0 m; ball 0.04 at 0 2.78 0 m
+@ bench | 2.1 | plastic #b98a55 wood #8d6033 0.5 rough 0.45 | bench, park bench | banc | seat 0.52
+repeat 4 as i { box 2 0.05 0.12 round 0.015 at 0 0.5 i*0.14-0.16 m }; repeat 3 as i { box 2 0.12 0.05 round 0.015 at 0 0.68+i*0.16 -0.28-i*0.03 m }; repeat 2 as i { box 0.07 0.5 0.07 at i*1.7-0.85 0.25 0.24 ink; box 0.07 1.1 0.07 at i*1.7-0.85 0.55 -0.3 turn -8 0 0 ink; box 0.07 0.06 0.56 at i*1.7-0.85 0.45 -0.02 ink }
+@ fountain | 2.2 | plastic #e9e4d8 marble #b5afa2 0.7 rough 0.3 | fountain, water fountain, well | fontaine, puits
+lathe 0 0, 1 0, 1.05 0.1, 1.05 0.4, 0.93 0.4, 0.9 0.14, 0 0.12 m; cylinder 0.92 0.02 at 0 0.3 0 plastic #6fc3e0 rough 0.06; lathe 0 0.1, 0.2 0.12, 0.12 0.4, 0.14 0.9, 0.5 1.05, 0.55 1.16, 0.48 1.16, 0.1 1.02, 0 1 curve m; cylinder 0.46 0.02 at 0 1.12 0 plastic #6fc3e0 rough 0.06; repeat 10 as i { tube 0 1.12 0, cos(i*0.628)*0.12 1.62 sin(i*0.628)*0.12, cos(i*0.628)*0.4 1.5 sin(i*0.628)*0.4, cos(i*0.628)*0.72 0.32 sin(i*0.628)*0.72 thick 0.03 0.025 0.02 0.02 glass #d8f2fb }
+@ fridge | 2 | plastic #eceff2 rough 0.25 | fridge, refrigerator, freezer | frigo, refrigerateur, congelateur
+box 0.9 1.9 0.8 round 0.05 at 0 0.97 0 m; box 0.88 0.02 0.82 at 0 1.3 0 ink; cylinder 0.02 0.36 at -0.34 1.55 0.45 steel; cylinder 0.02 0.6 at -0.34 0.9 0.45 steel; box 0.12 0.16 0.01 at 0.18 1.6 0.405 plastic #ffd23f; box 0.14 0.12 0.01 at 0.05 1.05 0.405 pink
+@ oven | 1.5 | plastic #d9dce0 rough 0.3 | oven, stove, cooker, ~microwave | four, cuisiniere, gaziniere, ~micro onde
+box 1 1.05 0.85 round 0.03 at 0 0.53 0 m; box 0.8 0.5 0.03 round 0.02 at 0 0.42 0.43 ink; box 0.66 0.34 0.02 at 0 0.42 0.445 glow #ff9a3c 0.7; cylinder 0.02 0.76 at 0 0.74 0.49 turn 0 0 90 steel; repeat 5 as i { cylinder 0.045 0.05 at i*0.17-0.34 0.93 0.44 turn 90 0 0 ink }; repeat 4 as i { torus 0.13 0.02 at (i%2-0.5)*0.5 1.07 (floor(i/2)-0.5)*0.42 ink }
+@ bathtub | 2 | ceramic #fbfaf7 | bathtub, bath, tub | baignoire, bain
+box 1.9 0.62 0.9 round 0.28 at 0 0.42 0 m; box 1.66 0.1 0.68 round 0.05 at 0 0.7 0 plastic #8fd3ea rough 0.08; torus 0.4 0.05 at -0.5 0.72 0 m; torus 0.4 0.05 at 0.5 0.72 0 m; repeat 24 as i { ball 0.07+rand(i)*0.06 at (rand(i,1)-0.5)*1.3 0.77 (rand(i,2)-0.5)*0.48 snow }; tube 0.86 0.7 0, 0.88 1.02 0, 0.66 1.02 0, 0.66 0.92 0 thick 0.035 steel; repeat 4 as i { ball 0.08 at (i%2-0.5)*1.3 0.07 (floor(i/2)-0.5)*0.5 gold }
+@ toilet | 1.5 | ceramic #fbfaf7 | toilet, wc, loo | toilettes, toilette, wc, cuvette
+lathe 0 0, 0.24 0, 0.2 0.2, 0.34 0.48, 0.38 0.56, 0 0.57 curve at 0 0 0.1 m; torus 0.29 0.07 at 0 0.58 0.14 scale 1 1 1.15 m; cylinder 0.25 0.02 at 0 0.57 0.14 plastic #a9dcee; box 0.72 0.6 0.26 round 0.05 at 0 0.86 -0.36 m; box 0.76 0.06 0.3 round 0.03 at 0 1.18 -0.36 m; cylinder 0.06 0.03 at 0 1.22 -0.36 steel
+@ fan | 1.5 | metal #c3c7cd rough 0.3 | fan, ventilator | ventilateur
+cylinder 0.3 0.06 round 0.02 at 0 0.03 0 ink; cylinder 0.03 0.7 at 0 0.4 0 m; ball 0.12 0.12 0.18 at 0 0.9 -0.06 ink; group at 0 0.9 0.12 turn 0 0 t*260 { repeat 4 as i { group turn 0 0 i*90 { ball 0.12 0.2 0.02 at 0.03 0.22 0 turn 0 25 0 plastic #7cc4e8 } } }; repeat 3 as i { torus 0.2+i*0.12 0.012 at 0 0.9 0.2-i*0.02 turn 90 0 0 m }; repeat 12 as i { tube 0 0.9 0.22, cos(i*0.524)*0.44 0.9+sin(i*0.524)*0.44 0.14 thick 0.007 m }
+@ radio | 1.4 | plastic #c4502f rough 0.35 | radio, speaker, boombox | radio, enceinte, haut parleur, poste de radio
+box 1.3 0.72 0.36 round 0.09 at 0 0.4 0 m; repeat 2 as i { s = i*2-1; cylinder 0.24 0.03 at s*0.36 0.36 0.18 turn 90 0 0 ink; torus 0.24 0.022 at s*0.36 0.36 0.19 turn 90 0 0 steel; ball 0.08 0.08 0.04 at s*0.36 0.36 0.2 steel }; box 0.4 0.12 0.02 round 0.01 at 0 0.64 0.18 glow #ffe2a0 1.4; repeat 3 as i { cylinder 0.035 0.03 at i*0.1-0.1 0.2 0.19 turn 90 0 0 cream }; tube 0.5 0.75 -0.1, 0.8 1.4 -0.1 thick 0.012 steel; tube -0.5 0.74 0, -0.45 0.9 0, 0.45 0.9 0, 0.5 0.74 0 thick 0.028 ink
+@ money bag | 1.2 | matte #c9a56a | money bag, wallet, cash, bank note, dollars, dollar, profit | sac d argent, portefeuille, billet, billets, dollar, dollars, fric
+lathe 0 0, 0.34 0.02, 0.5 0.32, 0.4 0.68, 0.14 0.86, 0.22 1.05, 0.12 1.02, 0 0.95 curve m; torus 0.15 0.035 at 0 0.86 0 bark; text "$" height 0.4 depth 0.04 at 0 0.2 0.47 matte #3f7a3a; repeat 9 as i { cylinder 0.13 0.035 at 0.62+(i%3)*0.03 0.02+i*0.036 0.2 gold }; repeat 5 as i { cylinder 0.13 0.035 at -0.58+(i%2)*0.03 0.02+i*0.036 0.32 gold }
+@ chart | 2.9 | matte #1fa85c | chart, candlestick chart, candles chart, graph, trading, pump, stock market | graphique, bougies, courbe, bourse, trading
+repeat 11 as i { h = 0.2+i*0.13+sin(i*1.9)*0.17; q = 0.16+rand(i)*0.3; box 0.13 q 0.13 round 0.01 at i*0.2-1 h+q*0.5 0 matte hsl((i==2 or i==5 or i==8?0:0.4),0.7,(i==2 or i==5 or i==8?0.5:0.38)); cylinder 0.012 q+0.24 at i*0.2-1 h+q*0.5 0 matte hsl((i==2 or i==5 or i==8?0:0.4),0.7,(i==2 or i==5 or i==8?0.5:0.38)) }; box 2.4 0.05 0.5 round 0.02 at 0 0.03 0 ink
+@ arrow | 1.4 | paint #1fa85c | arrow, up arrow, up, green arrow | fleche, fleche vers le haut
+path "M50 0L100 56L70 56L70 130L30 130L30 56L0 56Z" height 1.3 depth 0.28 bevel 0.05 at 0 0.67 0 m
+@ lightning | 1.4 | glow #ffd23f 3 | lightning, thunder, bolt, flash, electricity | eclair, foudre, tonnerre, electricite
+path "M56 0L0 78L40 78L22 150L100 56L56 56L80 0Z" height 1.4 depth 0.22 bevel 0.04 at 0 0.72 0 m
+@ rainbow | 2.4 | plastic #e5352b | rainbow | arc en ciel
+repeat 7 as i { torus 1.1-i*0.09 0.047 at 0 0.02 0 turn 90 0 0 plastic hsl(i*0.13,0.85,0.55) rough 0.3 }; repeat 2 as i { s = i*2-1; ball 0.26 at s*0.84 0.14 0.05 snow; ball 0.2 at s*0.84+0.22 0.12 0.1 snow; ball 0.2 at s*0.84-0.22 0.12 0.1 snow; ball 0.18 at s*0.84 0.12 0.24 snow }
+@ statue | 2 | plastic #efece6 marble #a9a69e 0.5 rough 0.3 | statue, sculpture, bust | statue, sculpture, buste
+box 0.9 0.5 0.9 round 0.03 at 0 0.25 0 m; lathe 0 0.5, 0.36 0.5, 0.3 0.62, 0.42 1, 0.34 1.12, 0.14 1.2, 0.13 1.34, 0 1.36 curve m; ball 0.23 0.29 0.26 at 0 1.56 0.02 m; cone 0.045 0.13 at 0 1.54 0.28 turn 14 0 0 m; repeat 2 as i { ball 0.045 0.022 0.03 at i*0.17-0.085 1.6 0.24 m; ball 0.03 0.06 0.04 at i*0.46-0.23 1.55 0 m }; repeat 26 as i { ball 0.075 at cos(i*2.4)*sqrt(i/26)*0.23 1.8-i*0.006 sin(i*2.4)*sqrt(i/26)*0.22-0.03 m }
+@ tombstone | 1.3 | matte #9b968d noise #7d786f 0.3 bump 0.3 | tombstone, grave, gravestone, rip | tombe, pierre tombale
+path "M0 100V40Q0 0 40 0Q80 0 80 40V100Z" height 1.1 depth 0.2 bevel 0.03 at 0 0.6 0 m; box 1.1 0.1 0.5 round 0.02 at 0 0.05 0 m; text "RIP" height 0.24 depth 0.03 at 0 0.66 0.1 ink
+@ snowflake | 1.3 | glass #dff2fb rough 0.05 | snowflake | flocon, flocon de neige
+group at 0 0.7 0 { repeat 6 as i { group turn 0 0 i*60 { box 0.06 0.62 0.06 round 0.02 at 0 0.3 0 m; repeat 2 as j { box 0.045 0.2 0.045 round 0.015 at 0.07 0.3+j*0.17 0 turn 0 0 -50 m; box 0.045 0.2 0.045 round 0.015 at -0.07 0.3+j*0.17 0 turn 0 0 50 m } } } }
+@ leaf | 1.2 | matte #4c9a3f | leaf, leaves | feuille, feuilles
+group at 0 0.62 0 turn -20 0 0 { path "M50 0Q100 40 92 86Q82 128 50 140Q18 128 8 86Q0 40 50 0Z" height 1.1 depth 0.05 bevel 0.02 m; box 0.025 1.3 0.03 at 0 -0.08 0.03 leaf2; repeat 4 as i { box 0.018 0.36 0.02 at 0.13 0.2-i*0.2 0.03 turn 0 0 -50 leaf2; box 0.018 0.36 0.02 at -0.13 0.2-i*0.2 0.03 turn 0 0 50 leaf2 } }
+@ telescope | 1.7 | metal #c98a3c rough 0.25 | telescope, ~binoculars | telescope, longue vue, ~jumelles
+group at 0 1.02 0 turn 0 25 -62 { cylinder 0.13 0.9 m; cylinder 0.16 0.16 round 0.01 at 0 0.5 0 brass; cylinder 0.09 0.4 at 0 -0.6 0 brass; cylinder 0.12 0.02 at 0 0.585 0 glass2 }; repeat 3 as i { tube 0 0.92 0, cos(i*2.09)*0.45 0 sin(i*2.09)*0.45 thick 0.03 oak }
+@ satellite | 2 | metal #c9ccd2 rough 0.25 | satellite, space station | satellite, station spatiale
+group at 0 0.9 0 turn 15 25 12 { box 0.5 0.6 0.5 round 0.03 gold; repeat 2 as i { s = i*2-1; cylinder 0.025 0.3 at s*0.38 0 0 turn 0 0 90 m; box 0.8 0.5 0.03 at s*0.92 0 0 plastic #1f3f8a lines #9db4e8 0.13 0.04; box 0.82 0.52 0.02 at s*0.92 0 -0.01 m }; lathe 0 0, 0.3 0.12, 0.32 0.16, 0 0.04 curve at 0 0.36 0 m; cylinder 0.012 0.3 at 0 0.55 0 m; ball 0.03 at 0 0.7 0 glow #ff3020 6 }
+@ swing | 2 | paint #d8232a | swing, playground, ~slide | balancoire, ~toboggan
+repeat 2 as i { s = i*2-1; tube s*0.85 1.7 0, s*1 0 0.5 thick 0.045 m; tube s*0.85 1.7 0, s*1 0 -0.5 thick 0.045 m }; cylinder 0.045 1.8 at 0 1.7 0 turn 0 0 90 m; group at 0 1.7 0 turn sin(t*pi/2)*22 0 0 { repeat 2 as i { cylinder 0.012 1.15 at i*0.5-0.25 -0.58 0 steel }; box 0.62 0.05 0.26 round 0.02 at 0 -1.16 0 oak }
+@ carousel | 2.6 | paint #e5352b | carousel, merry go round, ~ferris wheel | manege, carrousel, ~grande roue
+cylinder 1.2 0.14 at 0 0.07 0 cream; cylinder 0.14 1.5 at 0 0.85 0 gold; cylinder 1.25 0.5 top 0.05 at 0 1.85 0 m; torus 1.22 0.05 at 0 1.6 0 gold; ball 0.09 at 0 2.14 0 gold; group turn t*30 { repeat 6 as i { group turn i*60 { cylinder 0.025 1.5 at 0.85 0.85 0 gold; ball 0.12 0.13 0.24 at 0.85 0.75+sin(i*2)*0.12 0 plastic hsl(i/6,0.6,0.7); ball 0.07 0.09 0.13 at 0.85 0.93+sin(i*2)*0.12 0.2 plastic hsl(i/6,0.6,0.7); repeat 4 as j { cylinder 0.03 0.26 at 0.85+(j%2-0.5)*0.12 0.58+sin(i*2)*0.12 (floor(j/2)-0.5)*0.26 plastic hsl(i/6,0.6,0.7) } } } }
+@ king | 1.9 | matte #8a1f35 | king, ~queen, prince, ~princess, emperor | roi, ~reine, prince, ~princesse, empereur
++person
+lathe 0.18 1.74, 0.2 1.75, 0.21 1.86, 0.19 1.86, 0.18 1.75 at 0 0.06 -0.02 gold; repeat 7 as i { group at 0 0.06 -0.02 turn i*51.4 { cone 0.045 0.13 at 0 1.91 0.2 gold; ball 0.022 at 0 1.98 0.2 ruby } }; lathe 0.27 1.2, 0.36 1.05, 0.44 0.3, 0.46 0.1, 0.44 0.1, 0.34 1.05 curve at 0 0 -0.05 scale 1 1 0.8 m; torus 0.2 0.07 at 0 1.24 0 snow; ball 0.05 at 0 1.16 0.24 gold
+@ knight | 1.8 | metal #b9bdc4 rough 0.26 | knight, warrior, armor, templar | chevalier, guerrier, armure
+lathe 0 0.62, 0.25 0.64, 0.29 0.95, 0.24 1.2, 0 1.28 curve m; ball 0.25 0.28 0.25 at 0 1.52 0 m; box 0.3 0.035 0.06 at 0 1.55 0.22 ink; repeat 4 as i { box 0.02 0.1 0.03 at i*0.05-0.075 1.42 0.225 ink }; tube 0 1.78 -0.02, 0 1.98 -0.08, 0 1.86 -0.34 thick 0.06 0.09 0.03 red2; repeat 2 as i { s = i*2-1; ball 0.14 0.12 0.14 at s*0.31 1.18 0 m; capsule 0.085 0.58 at s*0.36 0.92 0.02 turn 0 0 s*8 m; ball 0.085 at s*0.4 0.64 0.04 m; capsule 0.11 0.66 at s*0.13 0.36 0 m; ball 0.13 0.08 0.2 at s*0.13 0.07 0.06 m }
+group at 0.42 0.62 0.12 turn 62 0 0 { box 0.07 0.95 0.02 round 0.005 at 0 0.55 0 steel; box 0.24 0.045 0.06 at 0 0.08 0 gold; cylinder 0.022 0.18 at 0 -0.03 0 bark }; path "M0 0L60 0L60 40Q60 78 30 92Q0 78 0 40Z" height 0.56 depth 0.05 bevel 0.015 at -0.44 0.8 0.2 red2; box 0.05 0.36 0.02 at -0.44 0.84 0.24 snow; box 0.24 0.05 0.02 at -0.44 0.9 0.24 snow
+@ wizard | 2 | matte #3b3fa8 | wizard, witch, magician, sorcerer, merlin | sorcier, sorciere, magicien, mage | eyes 0.08 1.46 0.21
+lathe 0 0, 0.46 0.02, 0.4 0.3, 0.24 0.9, 0.2 1.2, 0 1.26 curve m; ball 0.22 0.24 0.22 at 0 1.42 0 skin; cone 0.27 0.75 at 0.02 1.95 -0.02 turn 0 0 -4 m; cylinder 0.4 0.035 round 0.015 at 0 1.58 0 m; torus 0.245 0.025 at 0 1.62 0 gold; lathe 0 0.82, 0.08 0.95, 0.17 1.28, 0.14 1.38, 0 1.4 curve at 0 0 0.13 snow; repeat 2 as i { s = i*2-1; ball 0.024 at s*0.08 1.46 0.21 ink; tube s*0.2 1.14 0, s*0.34 0.95 0.12, s*0.42 0.88 0.3 thick 0.08 0.1 0.12 m; ball 0.07 at s*0.43 0.9 0.38 skin }; repeat 5 as i { ball 0.028 at sin(i*2.1)*0.3 0.3+i*0.12 0.36-i*0.045 gold }; cylinder 0.028 1.5 at 0.45 0.76 0.42 bark; ball 0.09 at 0.45 1.58 0.42 glow #7fd4ff 5
+@ ninja | 1.7 | matte #1d1e24 | ninja, thief, samurai | ninja, voleur, samourai | eyes 0.08 1.555 0.245
+lathe 0 0.62, 0.23 0.64, 0.27 0.95, 0.2 1.22, 0 1.3 curve m; ball 0.24 0.26 0.24 at 0 1.52 0 m; ball 0.2 0.07 0.1 at 0 1.55 0.16 skin; torus 0.235 0.025 at 0 1.62 0 red2; tube 0.05 1.62 -0.22, 0.18 1.55 -0.36, 0.3 1.58 -0.5 thick 0.03 0.02 red2; box 0.5 0.09 0.42 round 0.03 at 0 0.74 0 red2; repeat 2 as i { s = i*2-1; ball 0.025 at s*0.08 1.555 0.245 ink; capsule 0.085 0.62 at s*0.32 0.95 0 turn 0 0 s*14 m; ball 0.075 at s*0.39 0.64 0 m; capsule 0.11 0.68 at s*0.13 0.36 0 m; ball 0.12 0.07 0.18 at s*0.13 0.06 0.06 m }; group at 0.05 1.15 -0.3 turn 0 0 -38 { box 0.05 0.9 0.03 steel; box 0.14 0.04 0.07 at 0 0.42 0 gold; cylinder 0.028 0.26 at 0 0.56 0 ink }
+@ pirate | 1.9 | matte #a52a2a | pirate, captain | pirate, capitaine
++person
+ball 0.42 0.11 0.2 at 0 1.76 0 ink; ball 0.2 0.18 0.2 at 0 1.8 0 ink; ball 0.05 0.06 0.02 at 0 1.82 0.2 snow; ball 0.05 0.045 0.02 at 0.085 1.53 0.222 ink; box 0.36 0.018 0.02 at 0 1.57 0.21 turn 0 0 14 ink; box 0.5 0.08 0.42 round 0.03 at 0 0.72 0 ink; box 0.1 0.1 0.03 at 0 0.72 0.22 gold; group at 0.46 0.62 0.1 turn 70 0 0 { box 0.09 0.8 0.02 at 0 0.42 0 steel; ball 0.09 0.05 0.09 at 0 0.03 0 gold }
+@ angel | 1.9 | matte #f4f1ea | angel, fairy, cupid | ange, fee, cupidon | eyes 0.08 1.45 0.21
+lathe 0 0, 0.42 0.02, 0.36 0.25, 0.22 0.85, 0.19 1.18, 0 1.26 curve m; ball 0.22 0.24 0.22 at 0 1.44 0 skin; ball 0.235 0.19 0.235 at 0 1.54 -0.03 gold; torus 0.2 0.018 at 0 1.86 0 glow #ffe08a 6; repeat 2 as i { s = i*2-1; ball 0.024 at s*0.08 1.45 0.21 ink; tube s*0.18 1.12 0, s*0.28 0.92 0.14, s*0.06 0.95 0.27 thick 0.07 0.075 0.05 m; repeat 6 as j { ball 0.34-j*0.03 0.09 0.04 at s*(0.42+j*0.05) 1.3-j*0.12 -0.2 turn 0 0 s*(38-j*13) snow } }; ball 0.06 at 0 0.96 0.28 skin
+@ devil | 1.8 | plastic #c81e2a rough 0.4 | devil, demon, satan, imp | diable, demon, satan | eyes 0.09 1.55 0.215
+lathe 0 0.62, 0.24 0.64, 0.28 0.95, 0.2 1.22, 0 1.3 curve m; ball 0.24 0.25 0.24 at 0 1.52 0 m; repeat 2 as i { s = i*2-1; tube s*0.12 1.7 0.02, s*0.24 1.84 0.04, s*0.2 2 0.08 thick 0.055 0.035 0.008 ink; ball 0.045 0.035 0.03 at s*0.09 1.55 0.215 glow #ffd23f 3; tube s*0.03 1.61 0.24, s*0.16 1.65 0.19 thick 0.014 ink; capsule 0.08 0.6 at s*0.32 0.95 0 turn 0 0 s*14 m; ball 0.075 at s*0.39 0.64 0 m; capsule 0.1 0.66 at s*0.13 0.36 0 m; ball 0.11 0.07 0.17 at s*0.13 0.06 0.05 ink; path "M0 0Q50 -20 100 0Q86 24 84 50Q62 34 48 56Q34 36 14 44Q18 18 0 0Z" height 0.42 depth 0.03 at s*0.52 1.2 -0.18 turn 0 s*20+i*180 0 m }; tube -0.09 1.43 0.215, 0 1.38 0.225, 0.09 1.43 0.215 thick 0.014 ink; tube 0 0.7 -0.2, 0.3 0.4 -0.5, 0.6 0.6 -0.5 thick 0.035 0.025 m; cone 0.07 0.16 at 0.66 0.7 -0.5 turn 0 0 -30 m; cylinder 0.02 1.4 at 0.42 0.72 0.08 ink; box 0.3 0.03 0.03 at 0.42 1.4 0.08 ink; repeat 3 as i { cone 0.03 0.26 at 0.29+i*0.13 1.54 0.08 ink }
+@ santa | 1.8 | matte #cf1f2a | santa, santa claus, father christmas | pere noel, papa noel | eyes 0.08 1.46 0.2
+ball 0.42 0.42 0.36 at 0 0.82 0 m; ball 0.23 0.24 0.22 at 0 1.38 0 skin; lathe 0 1.02, 0.12 1.08, 0.22 1.28, 0.2 1.4, 0 1.42 curve at 0 0 0.1 snow; ball 0.045 at 0 1.4 0.25 pink; torus 0.21 0.055 at 0 1.54 0 snow; tube 0 1.52 0, 0.04 1.78 0, 0.24 1.86 0, 0.34 1.68 0.02 thick 0.21 0.13 0.08 0.04 m; ball 0.07 at 0.36 1.62 0.02 snow; torus 0.4 0.045 at 0 0.72 0 scale 1 1 0.88 ink; box 0.15 0.13 0.05 round 0.02 at 0 0.72 0.37 gold; repeat 2 as i { s = i*2-1; ball 0.024 at s*0.08 1.46 0.2 ink; tube s*0.3 1.1 0, s*0.5 0.9 0.08, s*0.42 0.72 0.24 thick 0.11 0.1 0.09 m; ball 0.09 at s*0.4 0.68 0.28 ink; torus 0.09 0.035 at s*0.43 0.75 0.2 turn 50 0 0 snow; capsule 0.14 0.5 at s*0.17 0.3 0 m; ball 0.14 0.1 0.2 at s*0.17 0.09 0.06 ink }
+@ zombie | 1.7 | matte #5c7a4a | zombie, undead, monster, ~frankenstein, ~ogre, ~goblin, ~troll, ~orc | zombie, mort vivant, monstre, ~ogre, ~gobelin, ~troll
+lathe 0 0.62, 0.24 0.64, 0.27 0.95, 0.2 1.22, 0 1.3 curve matte #4a5568; box 0.44 0.5 0.42 round 0.12 at 0 1.52 0 m; ball 0.23 0.12 0.23 at 0 1.74 -0.02 ink; ball 0.075 at -0.1 1.56 0.2 snow; ball 0.055 at 0.1 1.55 0.2 snow; ball 0.03 at -0.1 1.55 0.27 ink; ball 0.022 at 0.1 1.55 0.25 ink; box 0.2 0.05 0.03 round 0.01 at 0 1.38 0.21 ink; repeat 3 as i { box 0.03 0.03 0.02 at i*0.06-0.06 1.39 0.225 snow }; repeat 2 as i { s = i*2-1; tube s*0.26 1.12 0, s*0.29 1.12 0.32, s*0.25 1.08+i*0.08 0.62 thick 0.085 0.07 0.06 m; ball 0.075 at s*0.25 1.06+i*0.08 0.68 m; capsule 0.11 0.68 at s*0.13 0.36 0 matte #2f3542; ball 0.12 0.07 0.18 at s*0.13 0.06 0.06 m }
+@ vampire | 1.8 | matte #17181b | vampire, dracula, count | vampire, dracula
++person
+lathe 0.22 1.36, 0.3 1.2, 0.5 0.2, 0.46 0.2, 0.26 1.2, 0.2 1.36 curve at 0 0 -0.08 scale 1 1 0.75 ink; path "M0 0L50 34L100 0L86 60L50 46L14 60Z" height 0.24 depth 0.03 at 0 1.32 -0.14 red2; box 0.16 0.4 0.03 at 0 1.02 0.25 snow; path "M0 0L50 20L100 0L100 40L50 24L0 40Z" height 0.07 depth 0.03 at 0 1.24 0.22 red2; repeat 2 as i { cone 0.014 0.06 at i*0.08-0.04 1.4 0.225 turn 180 0 0 snow }
+@ superhero | 1.9 | plastic #2456d8 rough 0.4 | superhero, hero | super heros, superheros, heros
++person
+path "M10 0L90 0L110 130Q80 120 50 134Q20 120 -10 130Z" height 1.05 depth 0.04 at 0 0.76 -0.26 turn 8 0 0 red2; ball 0.19 0.06 0.08 at 0 1.56 0.17 red2; repeat 2 as i { ball 0.03 at i*0.16-0.08 1.56 0.243 snow }; path "M50 0L80 26L50 70L20 26Z" height 0.2 depth 0.03 at 0 1.05 0.26 plastic #ffd02e; box 0.48 0.07 0.4 round 0.03 at 0 0.72 0 plastic #ffd02e
+@ cowboy | 1.8 | matte #9a6237 | cowboy, sheriff, farmer | cowboy, cow boy, sherif, fermier, agriculteur
++person
+lathe 0.02 1.7, 0.36 1.72, 0.44 1.78, 0.4 1.75, 0.2 1.72, 0.2 1.9, 0.13 1.98, 0 1.95 curve scale 0.92 1 1.1 matte #6b4426; torus 0.2 0.02 at 0 1.76 0 ink; path "M0 0L100 0L50 60Z" height 0.16 depth 0.05 at 0 1.24 0.2 red2; box 0.5 0.07 0.42 round 0.03 at 0 0.72 0 matte #4a2f1a; box 0.1 0.09 0.03 at 0 0.72 0.22 gold
+@ chef | 1.8 | matte #f7f6f2 | chef, cook, baker | cuisinier, chef cuisinier, patissier, boulanger, chef
++person
+cylinder 0.2 0.2 at 0 1.82 0 snow; repeat 7 as i { ball 0.14 at cos(i*0.9)*0.14 1.98 sin(i*0.9)*0.14 snow }; ball 0.14 at 0 2.04 0 snow; torus 0.19 0.04 at 0 1.25 0 red2; repeat 6 as i { ball 0.02 at (i%2)*0.14-0.07 0.85+floor(i/2)*0.13 0.265 ink }
+@ doctor | 1.7 | matte #fbfcfd | doctor, nurse, scientist, dentist | docteur, medecin, infirmier, infirmiere, scientifique, savant, dentiste
++person
+box 0.2 0.44 0.02 at 0 0.96 0.25 plastic #4fb0c6 rough 0.5; tube -0.14 1.26 0.16, -0.12 1.05 0.27, 0 0.98 0.29, 0.12 1.05 0.27, 0.14 1.26 0.16 thick 0.014 ink; cylinder 0.04 0.02 at 0 0.95 0.3 turn 90 0 0 steel; repeat 2 as i { torus 0.055 0.009 at i*0.17-0.085 1.53 0.235 turn 90 0 0 ink }; box 0.05 0.008 0.01 at 0 1.54 0.24 ink
+@ soldier | 1.8 | matte #5b6b3c | soldier, army man, ~policeman, ~police officer, guard, ~firefighter, ~fireman | soldat, militaire, ~policier, garde, ~pompier
++person
+ball 0.29 0.2 0.3 at 0 1.66 -0.01 m; torus 0.28 0.015 at 0 1.63 0 m; box 0.5 0.08 0.42 round 0.03 at 0 0.72 0 ink; repeat 2 as i { box 0.12 0.13 0.05 round 0.015 at i*0.24-0.12 1.04 0.245 matte #485530 }; box 0.24 0.4 0.16 round 0.05 at 0 1 -0.3 matte #485530
+@ clown | 1.8 | plastic #ffd02e rough 0.5 | clown, joker, jester | clown, bouffon | eyes 0.08 1.56 0.215
+lathe 0 0.55, 0.32 0.58, 0.36 0.9, 0.22 1.2, 0 1.28 curve m; ball 0.23 0.25 0.23 at 0 1.5 0 snow; ball 0.07 at 0 1.49 0.23 red2; repeat 2 as i { s = i*2-1; repeat 5 as j { ball 0.12 at s*(0.23+rand(j)*0.08) 1.42+j*0.07 -0.08+rand(j,2)*0.1 plastic #f47a1c rough 0.6 }; ball 0.03 at s*0.08 1.56 0.215 ink; capsule 0.1 0.6 at s*0.36 0.95 0 turn 0 0 s*16 m; ball 0.085 at s*0.45 0.65 0 snow; capsule 0.13 0.6 at s*0.15 0.36 0 blue2; ball 0.14 0.1 0.3 at s*0.16 0.09 0.12 red2 }; tube -0.12 1.4 0.2, 0 1.34 0.225, 0.12 1.4 0.2 thick 0.025 red2; torus 0.24 0.07 at 0 1.24 0 red2; cone 0.12 0.32 at 0.04 1.86 0 turn 0 0 -8 blue2; ball 0.05 at 0.06 2.03 0 snow; repeat 3 as i { ball 0.05 at 0 0.72+i*0.17 0.35-i*0.03 red2 }
+@ mermaid | 1.7 | plastic #1fa88a rough 0.3 | mermaid, siren | sirene | eyes 0.07 1.56 0.19
+tube 0 0.95 0, 0 0.6 0.02, 0.05 0.28 0.1, 0.3 0.12 0.05, 0.62 0.2 0 thick 0.18 0.2 0.16 0.1 0.045 m; path "M0 40Q20 0 50 30Q80 0 100 40Q70 50 50 90Q30 50 0 40Z" height 0.36 depth 0.05 bevel 0.015 at 0.8 0.32 0 turn 0 0 -70 m; lathe 0 0.86, 0.18 0.9, 0.16 1.1, 0.19 1.28, 0 1.38 curve skin; ball 0.2 0.22 0.2 at 0 1.55 0 skin; ball 0.215 0.18 0.215 at 0 1.64 -0.03 matte #c8371f; tube 0 1.66 -0.12, 0 1.3 -0.24, 0.05 0.9 -0.24 thick 0.16 0.2 0.06 matte #c8371f; repeat 2 as i { s = i*2-1; ball 0.024 at s*0.07 1.56 0.19 ink; ball 0.075 at s*0.085 1.2 0.14 plastic #8d4fd0; tube s*0.18 1.28 0, s*0.34 1.05 0.06, s*0.24 0.85 0.2 thick 0.055 0.05 0.04 skin }
+@ baby | 1.1 | matte #8cc7f5 | baby, doll, toddler, child, kid | bebe, poupee, enfant, gamin | eyes 0.1 0.82 0.225
+ball 0.26 0.27 0.22 at 0 0.34 0 m; ball 0.27 0.26 0.25 at 0 0.78 0 skin; tube 0 1.03 0.02, 0.05 1.1 0.04, 0.01 1.08 0.09 thick 0.018 hair; ball 0.035 at 0 0.76 0.25 pink; repeat 2 as i { s = i*2-1; ball 0.034 at s*0.1 0.82 0.225 ink; ball 0.05 at s*0.27 0.78 0 skin; tube s*0.2 0.46 0.04, s*0.36 0.42 0.12, s*0.38 0.56 0.2 thick 0.075 0.065 0.06 m; ball 0.07 at s*0.38 0.6 0.22 skin; tube s*0.12 0.14 0.05, s*0.2 0.1 0.3 thick 0.09 0.08 m; ball 0.08 0.1 0.07 at s*0.21 0.13 0.38 skin }; tube -0.05 0.7 0.24, 0 0.68 0.25, 0.05 0.7 0.24 thick 0.01 ink
+
+@ zebra | 2 | matte #f7f6f2 lines #1b1b1e 0.16 0.07 | zebra | zebre | eyes 0.12 1.71 0.93
+ball 0.33 0.35 0.64 at 0 1.02 0 m; tube 0 1.18 0.48, 0 1.45 0.68, 0 1.66 0.78 thick 0.22 0.17 0.14 m; ball 0.14 0.15 0.28 at 0 1.64 0.94 turn 28 0 0 m; ball 0.105 0.09 0.09 at 0 1.53 1.15 ink
+repeat 2 as i { s = i*2-1; ball 0.03 at s*0.12 1.71 0.93 ink; cone 0.05 0.16 at s*0.07 1.87 0.75 m; tube s*0.17 0.88 0.42, s*0.17 0.5 0.45, s*0.17 0.05 0.42 thick 0.11 0.07 0.065 m; tube s*0.17 0.88 -0.42, s*0.17 0.5 -0.49, s*0.17 0.05 -0.45 thick 0.13 0.07 0.065 m; cylinder 0.08 0.1 at s*0.17 0.05 0.42 ink; cylinder 0.08 0.1 at s*0.17 0.05 -0.45 ink }; repeat 9 as i { ball 0.04 0.13 0.09 at 0 1.38+i*0.06 0.38+i*0.04 turn -30 0 0 ink }; tube 0 1.15 -0.6, 0 0.8 -0.78, 0 0.55 -0.76 thick 0.025 0.03 0.05 ink
+@ deer | 1.9 | matte #a86a3a | deer, reindeer, moose, stag, elk | cerf, renne, biche, elan | eyes 0.11 1.6 0.74
+ball 0.27 0.29 0.52 at 0 0.98 0 m; tube 0 1.1 0.4, 0 1.42 0.56 thick 0.17 0.12 m; ball 0.13 0.14 0.24 at 0 1.54 0.68 turn 22 0 0 m; ball 0.045 at 0 1.48 0.91 red2; ball 0.2 0.16 0.3 at 0 0.86 0.14 cream; ball 0.08 0.1 0.06 at 0 1.12 -0.52 snow
+repeat 2 as i { s = i*2-1; ball 0.028 at s*0.11 1.6 0.74 ink; ball 0.12 0.05 0.03 at s*0.2 1.64 0.56 turn 0 0 s*24 m; tube s*0.05 1.64 0.58, s*0.2 1.86 0.5, s*0.3 2.12 0.52, s*0.24 2.3 0.56 thick 0.035 0.03 0.025 0.012 bark; tube s*0.2 1.86 0.5, s*0.12 2.02 0.6 thick 0.025 0.01 bark; tube s*0.29 2.06 0.52, s*0.44 2.2 0.54 thick 0.025 0.01 bark; tube s*0.15 0.85 0.34, s*0.15 0.4 0.36, s*0.15 0.04 0.34 thick 0.08 0.045 0.045 m; tube s*0.15 0.85 -0.34, s*0.15 0.45 -0.42, s*0.15 0.04 -0.36 thick 0.1 0.045 0.045 m }
+@ hippo | 2 | plastic #8a7f8f rough 0.6 | hippo, hippopotamus, ~rhino, ~rhinoceros | hippopotame, ~rhinoceros | eyes 0.15 0.98 1.18
+ball 0.52 0.46 0.74 at 0 0.72 0 m; ball 0.36 0.34 0.34 at 0 0.98 0.72 m; ball 0.36 0.24 0.28 at 0 0.82 1 m; repeat 2 as i { s = i*2-1; ball 0.05 at s*0.15 0.98 1.18 ink; ball 0.06 at s*0.2 1.2 0.88 snow; ball 0.034 at s*0.21 1.21 0.93 ink; ball 0.08 0.09 0.04 at s*0.26 1.3 0.64 m; box 0.06 0.1 0.05 round 0.015 at s*0.14 0.66 1.18 snow; cylinder 0.17 0.4 round 0.04 at s*0.28 0.2 0.4 m; cylinder 0.17 0.4 round 0.04 at s*0.28 0.2 -0.4 m }; tube 0 0.9 -0.7, 0 0.7 -0.82 thick 0.04 m
+@ kangaroo | 1.8 | matte #b87a45 | kangaroo, wallaby | kangourou | eyes 0.1 1.59 0.27
+ball 0.32 0.42 0.32 at 0 0.62 -0.05 m; ball 0.22 0.3 0.2 at 0 0.58 0.12 cream; ball 0.22 0.32 0.2 at 0 1.02 0.02 m; tube 0 1.2 0.02, 0 1.42 0.08 thick 0.13 0.1 m; ball 0.14 0.14 0.2 at 0 1.54 0.16 m; ball 0.04 at 0 1.52 0.35 ink; tube 0 0.4 -0.3, 0 0.12 -0.6, 0 0.08 -1.1 thick 0.16 0.12 0.05 m; repeat 2 as i { s = i*2-1; ball 0.06 0.19 0.04 at s*0.08 1.8 0.08 turn 0 0 s*-10 m; ball 0.025 at s*0.1 1.59 0.27 ink; tube s*0.18 1.08 0.1, s*0.2 0.9 0.26, s*0.12 0.86 0.34 thick 0.055 0.045 m; ball 0.17 0.24 0.26 at s*0.26 0.4 0 m; ball 0.09 0.06 0.32 at s*0.24 0.06 0.2 m }; ball 0.11 at 0 0.86 0.3 m; ball 0.03 0.08 0.02 at -0.05 0.98 0.28 m; ball 0.03 0.08 0.02 at 0.05 0.98 0.28 m; ball 0.014 at -0.04 0.88 0.4 ink; ball 0.014 at 0.04 0.88 0.4 ink
+@ koala | 1.3 | matte #9ba1a8 | koala, ~sloth, ~raccoon | koala, ~paresseux, ~raton laveur | eyes 0.14 1 0.27
+ball 0.32 0.36 0.28 at 0 0.42 0 m; ball 0.2 0.24 0.1 at 0 0.42 0.21 snow; ball 0.32 0.29 0.27 at 0 0.96 0.02 m; ball 0.08 0.12 0.07 at 0 0.93 0.28 ink; repeat 2 as i { s = i*2-1; ball 0.17 0.17 0.07 at s*0.32 1.16 -0.02 m; ball 0.11 0.11 0.04 at s*0.32 1.16 0.05 snow; ball 0.034 at s*0.14 1 0.27 ink; tube s*0.26 0.6 0.05, s*0.42 0.42 0.16, s*0.28 0.36 0.32 thick 0.1 0.09 0.08 m; ball 0.13 0.13 0.18 at s*0.22 0.13 0.18 m }
+@ camel | 2.2 | matte #cf9d5e | camel, dromedary, ~llama, ~alpaca | chameau, dromadaire, ~lama, ~alpaga | eyes 0.1 1.83 1.1
+ball 0.34 0.32 0.62 at 0 1.05 0 m; ball 0.2 0.3 0.2 at 0 1.36 0.22 m; ball 0.2 0.3 0.2 at 0 1.36 -0.26 m; tube 0 1.05 0.5, 0 1.02 0.78, 0 1.4 0.94, 0 1.72 0.96 thick 0.2 0.16 0.12 0.11 m; ball 0.12 0.12 0.23 at 0 1.78 1.08 m; repeat 2 as i { s = i*2-1; ball 0.028 at s*0.1 1.83 1.1 ink; ball 0.04 0.07 0.03 at s*0.09 1.92 0.92 m; tube s*0.18 0.95 0.42, s*0.18 0.5 0.44, s*0.18 0.05 0.42 thick 0.1 0.055 0.06 m; tube s*0.18 0.95 -0.42, s*0.18 0.5 -0.46, s*0.18 0.05 -0.42 thick 0.12 0.055 0.06 m; ball 0.09 0.05 0.11 at s*0.18 0.04 0.45 bark; ball 0.09 0.05 0.11 at s*0.18 0.04 -0.39 bark }; tube 0 1.1 -0.6, 0 0.7 -0.72 thick 0.025 m; ball 0.05 0.08 0.05 at 0 0.62 -0.72 bark
+@ goat | 1.4 | matte #e9e3d6 | goat, ~donkey, ram | chevre, bouc, ~ane, belier | eyes 0.115 1.23 0.68
+ball 0.27 0.27 0.46 at 0 0.74 0 m; tube 0 0.84 0.36, 0 1.08 0.5 thick 0.15 0.12 m; ball 0.14 0.15 0.22 at 0 1.18 0.6 turn 22 0 0 m; cone 0.05 0.2 at 0 0.94 0.72 turn 180 0 0 m; ball 0.04 0.025 0.02 at 0 1.12 0.81 pink; repeat 2 as i { s = i*2-1; ball 0.028 at s*0.115 1.23 0.68 ink; tube s*0.06 1.3 0.54, s*0.1 1.5 0.4, s*0.16 1.48 0.2 thick 0.045 0.035 0.01 stone; ball 0.13 0.05 0.03 at s*0.22 1.2 0.52 turn 0 0 s*-18 m; cylinder 0.055 0.52 at s*0.15 0.26 0.28 m; cylinder 0.055 0.52 at s*0.15 0.26 -0.28 m; cylinder 0.06 0.07 at s*0.15 0.035 0.28 ink; cylinder 0.06 0.07 at s*0.15 0.035 -0.28 ink }; ball 0.05 0.1 0.05 at 0 0.98 -0.46 m
+@ squirrel | 1.1 | matte #b5602a | squirrel, chipmunk, ~beaver | ecureuil, ~castor | eyes 0.1 0.83 0.25
+ball 0.24 0.3 0.24 at 0 0.34 0 m; ball 0.15 0.22 0.1 at 0 0.34 0.16 cream; ball 0.2 0.19 0.21 at 0 0.78 0.08 m; ball 0.11 0.08 0.09 at 0 0.73 0.25 cream; ball 0.028 at 0 0.76 0.34 ink; tube 0 0.12 -0.2, 0 0.4 -0.5, 0 0.95 -0.48, 0 1.12 -0.24, 0 0.98 -0.12 thick 0.1 0.2 0.22 0.15 0.06 m; repeat 2 as i { s = i*2-1; cone 0.06 0.17 at s*0.12 1 0.04 turn 0 0 s*-8 m; ball 0.03 at s*0.1 0.83 0.25 ink; tube s*0.18 0.5 0.1, s*0.18 0.4 0.26, s*0.05 0.44 0.33 thick 0.06 0.05 m; ball 0.1 0.08 0.17 at s*0.15 0.08 0.14 m }; ball 0.075 0.09 0.075 at 0 0.46 0.37 plastic #c98a4a rough 0.4; ball 0.085 0.045 0.085 at 0 0.52 0.37 bark
+@ hedgehog | 1 | matte #6f4c33 | hedgehog, porcupine | herisson | eyes 0.1 0.33 0.55
+ball 0.42 0.34 0.46 at 0 0.34 -0.05 m; repeat 90 as i { k = 1-i/90*1.15; a = i*2.4; q = sqrt(1-min(1,k*k)); group at cos(a)*q*0.36 0.36+k*0.28 -0.1+sin(a)*q*0.42 turn sin(a)*q*70 0 -cos(a)*q*70 { cone 0.03 0.2 at 0 0.07 0 matte #d8c3a0 } }; ball 0.22 0.2 0.24 at 0 0.24 0.38 cream; ball 0.05 at 0 0.26 0.62 ink; repeat 2 as i { s = i*2-1; ball 0.03 at s*0.1 0.33 0.55 ink; ball 0.06 0.07 0.03 at s*0.19 0.4 0.4 cream; ball 0.07 0.04 0.1 at s*0.18 0.04 0.28 cream; ball 0.07 0.04 0.1 at s*0.18 0.04 -0.2 cream }
+@ flamingo | 1.9 | matte #f57fa0 | flamingo, ~swan, ~heron, ~stork | flamant, flamant rose, ~cygne, ~heron, ~cigogne | eyes 0.09 1.91 0.6
+ball 0.24 0.24 0.4 at 0 1.05 0 m; tube 0 1.1 0.3, 0 1.35 0.52, 0 1.65 0.42, 0 1.85 0.52 thick 0.09 0.065 0.055 0.06 m; ball 0.1 0.1 0.13 at 0 1.88 0.56 m; tube 0 1.87 0.66, 0 1.83 0.78, 0 1.74 0.8 thick 0.045 0.04 0.012 ink; repeat 2 as i { s = i*2-1; ball 0.018 at s*0.09 1.91 0.6 ink; ball 0.07 0.18 0.36 at s*0.21 1.08 -0.08 turn -14 0 0 m }; tube 0.06 0.9 0, 0.06 0.45 0.03, 0.06 0.02 0 thick 0.022 m; tube -0.06 0.9 0, -0.06 0.55 0.22, 0.02 0.5 0 thick 0.022 m; ball 0.07 0.02 0.12 at 0.06 0.02 0.05 m; cone 0.12 0.3 at 0 1.1 -0.46 turn -110 0 0 m
+@ eagle | 1.8 | matte #5a3a22 | eagle, falcon, hawk, ~crow, ~raven, ~vulture, ~pigeon | aigle, faucon, ~corbeau, ~vautour, ~pigeon | eyes 0.1 1.13 0.23
+ball 0.24 0.38 0.26 at 0 0.62 0 turn 12 0 0 m; ball 0.19 0.19 0.2 at 0 1.08 0.08 snow; tube 0 1.08 0.24, 0 1.06 0.36, 0 0.97 0.4 thick 0.065 0.045 0.01 plastic #f6a72e; repeat 2 as i { s = i*2-1; ball 0.028 at s*0.1 1.13 0.23 ink; repeat 6 as j { ball 0.42-j*0.03 0.03 0.1 at s*(0.5+j*0.03) 0.92-j*0.09 -0.08-j*0.015 turn 0 0 s*(34-j*11) m }; tube s*0.1 0.3 0.05, s*0.1 0.06 0.08 thick 0.045 plastic #f6a72e; repeat 3 as j { tube s*0.1 0.05 0.08, s*0.1+(j-1)*0.07 0.015 0.22 thick 0.022 plastic #f6a72e } }; box 0.26 0.04 0.4 round 0.01 at 0 0.3 -0.28 turn -50 0 0 snow
+@ bat | 1.7 | matte #2a2433 | bat | chauve souris | eyes 0.07 1.24 0.19
+ball 0.2 0.25 0.18 at 0 0.9 0 m; ball 0.19 0.18 0.17 at 0 1.2 0.04 m; repeat 2 as i { s = i*2-1; cone 0.07 0.2 at s*0.12 1.42 0.02 turn 0 0 s*-12 m; ball 0.035 at s*0.07 1.24 0.19 glow #ffd23f 3; cone 0.015 0.06 at s*0.04 1.1 0.19 turn 180 0 0 snow; path "M0 0Q50 -26 100 6Q84 26 82 54Q62 36 50 60Q36 38 16 50Q14 22 0 0Z" height 0.56 depth 0.025 at s*0.62 0.95 -0.05 turn 0 i*180 0 m }
+@ dolphin | 2 | plastic #6f93b5 rough 0.25 | dolphin, ~seal, ~otter | dauphin, ~phoque, ~otarie, ~loutre
+tube -0.95 0.42 0, -0.5 0.72 0, 0.1 0.9 0, 0.6 0.74 0, 0.8 0.6 0 thick 0.06 0.2 0.3 0.24 0.14 m; tube 0.8 0.6 0, 1.08 0.42 0 thick 0.09 0.05 m; tube 0.6 0.62 0, 0.1 0.76 0, -0.4 0.64 0 thick 0.18 0.26 0.14 snow; path "M0 100Q20 20 90 0Q70 50 100 100Z" height 0.36 depth 0.05 bevel 0.015 at -0.02 1.24 0 turn 0 180 8 m; group at -1.02 0.36 0 turn 90 0 40 { path "M50 0Q90 10 100 50Q70 40 50 54Q30 40 0 50Q10 10 50 0Z" height 0.36 depth 0.05 bevel 0.015 turn 0 0 90 m }; repeat 2 as i { s = i*2-1; ball 0.03 at 0.72 0.7 s*0.19 ink; ball 0.12 0.04 0.22 at 0.28 0.62 s*0.34 turn s*30 0 -20 m }
+@ ant | 1.2 | plastic #7a2a1c rough 0.35 | ant, ~termite, ~scorpion | fourmi, ~scorpion | eyes 0.1 0.52 0.43
+ball 0.2 0.18 0.28 at 0 0.42 -0.42 m; ball 0.12 0.12 0.17 at 0 0.42 0 m; ball 0.17 0.16 0.17 at 0 0.46 0.3 m; repeat 2 as i { s = i*2-1; ball 0.035 at s*0.1 0.52 0.43 ink; tube s*0.06 0.58 0.38, s*0.16 0.8 0.5, s*0.2 0.74 0.72 thick 0.018 m; tube s*0.05 0.38 0.44, s*0.08 0.36 0.56, s*0.01 0.36 0.6 thick 0.022 0.01 ink; repeat 3 as j { tube s*0.08 0.42 0.1-j*0.1, s*0.34 0.6 0.26-j*0.26, s*0.56 0 0.4-j*0.4 thick 0.025 0.018 m } }
+@ ladybug | 1.1 | paint #d8232a | ladybug, ladybird, ~beetle, ~bug, ~insect | coccinelle, ~scarabee, ~insecte | eyes 0.12 0.36 0.6
+ball 0.44 0.32 0.5 at 0 0.3 -0.04 m; ball 0.24 0.21 0.2 at 0 0.28 0.44 ink; box 0.014 0.03 0.7 at 0 0.62 -0.06 turn 0 0 0 ink; repeat 2 as i { s = i*2-1; ball 0.05 at s*0.12 0.36 0.6 snow; ball 0.09 0.04 0.09 at s*0.2 0.55 0.16 turn 14 0 s*-22 ink; ball 0.08 0.04 0.08 at s*0.3 0.47 -0.12 turn 0 0 s*-40 ink; ball 0.08 0.04 0.08 at s*0.17 0.52 -0.32 turn -30 0 s*-20 ink; tube s*0.08 0.42 0.56, s*0.16 0.6 0.72 thick 0.014 ink; repeat 3 as j { tube s*0.34 0.12 0.24-j*0.24, s*0.56 0.02 0.3-j*0.28 thick 0.025 ink } }
+
+@ tomato | 0.9 | plastic #e0301e rough 0.2 | tomato, ~bell pepper | tomate, ~poivron
+ball 0.4 0.34 0.4 at 0 0.34 0 m; repeat 5 as i { group at 0 0.67 0 turn i*72 0 0 { tube 0 0 0, 0.1 0.03 0, 0.22 -0.04 0 thick 0.025 0.03 0.006 leaf } }; tube 0 0.65 0, 0.02 0.8 0 thick 0.025 leaf
+@ potato | 1 | matte #c9a063 noise #a87f47 0.2 bump 0.15 | potato, potatoes, ~onion, ~garlic | patate, pomme de terre, pommes de terre, ~oignon, ~ail
+ball 0.46 0.3 0.32 at 0 0.29 0 turn 0 20 6 m; ball 0.02 at 0.1 0.45 0.25 hair; ball 0.02 at -0.2 0.35 0.3 hair; ball 0.018 at 0.3 0.28 0.24 hair
+@ corn | 1.2 | plastic #f7c93a rough 0.35 | corn, maize | mais, epi de mais
+group at 0 0.62 0 turn 0 0 -12 { ball 0.17 0.55 0.17 m; repeat 13 as j { repeat 12 as i { k = (j-6)*0.08; ball 0.045 at cos(i*0.5236+j*0.26)*0.17*sqrt(1-(k/0.56)^2) k sin(i*0.5236+j*0.26)*0.17*sqrt(1-(k/0.56)^2) m } }; repeat 3 as i { group turn i*120 { tube 0 -0.62 0.05, 0 -0.4 0.2, 0 -0.05 0.26, 0 0.2 0.42 thick 0.06 0.1 0.08 0.01 leaf } } }
+@ chili | 1.2 | plastic #d81f1f rough 0.15 | chili, chilli, pepper, hot pepper, ~eggplant, ~zucchini, ~cucumber | piment, ~aubergine, ~courgette, ~concombre
+tube -0.42 0.42 0, -0.1 0.24 0, 0.3 0.2 0, 0.6 0.4 0 thick 0.15 0.17 0.11 0.01 m; tube -0.42 0.43 0, -0.55 0.52 0, -0.6 0.68 0 thick 0.09 0.035 0.03 leaf; torus 0.1 0.045 at -0.44 0.44 0 turn 0 0 55 leaf
+@ grapes | 1.1 | plastic #6b2f8f rough 0.2 | grapes, grape, ~blueberry, ~raspberry | raisin, raisins, ~myrtille, ~framboise
+repeat 30 as i { r = floor(sqrt(i)); ball 0.12 at cos(i*2.4+r)*(0.36-i*0.0112) 0.82-i*0.025 sin(i*2.4+r)*(0.36-i*0.0112)*0.8 m }; tube 0 0.8 0, 0.03 1.05 0, 0.12 1.12 0 thick 0.03 0.025 bark; path "M0 40Q30 0 60 30Q100 10 100 60Q60 60 40 90Q10 80 0 40Z" height 0.36 depth 0.03 at 0.24 0.98 0.06 turn -20 0 -10 leaf
+@ avocado | 1 | plastic #3f6b2f rough 0.4 | avocado, ~kiwi | avocat, ~kiwi
+group at 0 0.52 0 turn -8 0 0 { path "M50 0Q74 0 80 34Q104 58 96 92Q84 128 50 128Q16 128 4 92Q-4 58 20 34Q26 0 50 0Z" height 1 depth 0.34 bevel 0.14 m; path "M50 8Q68 8 74 38Q96 62 88 92Q78 120 50 120Q22 120 12 92Q4 62 26 38Q32 8 50 8Z" height 0.9 depth 0.03 at 0 0 0.17 matte #d9e08a; ball 0.17 0.18 0.13 at 0 -0.15 0.17 plastic #8a5a30 rough 0.25 }
+@ broccoli | 1 | matte #3f8f3a | broccoli, cauliflower, ~lettuce, ~cabbage, ~salad | brocoli, chou fleur, ~chou, ~laitue, ~salade
+tube 0 0 0, 0 0.4 0 thick 0.15 0.18 matte #9cc26a; repeat 5 as i { tube 0 0.3 0, cos(i*1.257)*0.24 0.55 sin(i*1.257)*0.24 thick 0.09 matte #9cc26a }; repeat 46 as i { k = i/45; ball 0.13 at cos(i*2.4)*sqrt(1-k*k)*0.36 0.6+k*0.28 sin(i*2.4)*sqrt(1-k*k)*0.36 m }
+@ sandwich | 1.2 | matte #d9a45b | sandwich, club sandwich, panini, ~taco, ~burrito, ~kebab | sandwich, panini, ~taco, ~tacos, ~kebab
+group at 0 0.05 0 turn -20 0 0 { repeat 2 as i { path "M0 0L100 0L50 80Z" height 0.72 depth 0.12 bevel 0.03 at 0 0.08+i*0.36 0 turn -90 0 0 matte #f3dcae }; path "M-4 -3L104 -3L50 84Z" height 0.76 depth 0.05 at 0 0.18 0 turn -90 0 0 leaf; path "M0 0L100 0L50 80Z" height 0.74 depth 0.05 at 0 0.24 0 turn -90 0 0 matte #f2a08e; path "M-2 0L102 0L50 84Z" height 0.75 depth 0.03 at 0 0.29 0 turn -90 0 0 plastic #ffc83d; path "M0 0L100 0L50 80Z" height 0.72 depth 0.04 at 0 0.33 0 turn -90 0 0 red2; cylinder 0.012 0.5 at 0 0.7 0 oak; ball 0.05 at 0 0.95 0 leaf }
+@ fries | 1.1 | paint #d8232a | fries, french fries, chips | frites
+path "M10 0Q50 26 90 0L78 100L22 100Z" height 0.72 depth 0.34 bevel 0.03 at 0 0.38 0 m; repeat 16 as i { box 0.085 0.8 0.085 round 0.012 at (i%6)*0.105-0.27 0.62+rand(i)*0.18 (floor(i/6)-1)*0.11 turn (rand(i,1)-0.5)*14 0 ((i%6)-2.5)*-4 plastic #f7cf5a rough 0.5 }
+@ popcorn | 1.1 | plastic #f7f6f2 lines #d8232a 0.16 0.08 | popcorn | popcorn, pop corn
+cylinder 0.3 0.8 top 0.42 at 0 0.42 0 m; repeat 60 as i { ball 0.09+rand(i)*0.04 at cos(i*2.4)*sqrt(i/60)*0.4 1.06-(i/60)*0.18+rand(i,1)*0.06 sin(i*2.4)*sqrt(i/60)*0.4 matte #fff3cf }; repeat 5 as i { ball 0.08 at 0.55+rand(i)*0.3 0.08 0.2+rand(i,1)*0.4 matte #fff3cf }
+@ lollipop | 1.2 | plastic #f04f8a rough 0.12 | lollipop, candy, sweet, sweets, bonbon | sucette, bonbon, bonbons
+cylinder 0.028 0.8 at 0 0.38 0 snow; cylinder 0.36 0.14 round 0.06 at 0 1.02 0 turn 90 0 0 m; repeat 44 as i { ball 0.036 at cos(i*0.36)*(0.02+i*0.0072) 1.02+sin(i*0.36)*(0.02+i*0.0072) 0.075 snow }
+@ pancakes | 1.1 | matte #d79a4b | pancake, pancakes, ~waffle, ~crepe | pancake, pancakes, crepe, crepes, ~gaufre
+cylinder 0.6 0.04 round 0.018 at 0 0.03 0 snow; repeat 5 as i { cylinder 0.4 0.095 round 0.04 at (rand(i)-0.5)*0.05 0.1+i*0.095 (rand(i,1)-0.5)*0.05 m }; cylinder 0.27 0.02 round 0.008 at 0 0.585 0 plastic #9a4a14 rough 0.06; repeat 5 as i { tube cos(i*1.3)*0.24 0.575 sin(i*1.3)*0.24, cos(i*1.3)*0.41 0.54 sin(i*1.3)*0.41, cos(i*1.3)*0.43 0.3+rand(i)*0.1 sin(i*1.3)*0.43 thick 0.045 0.045 0.05 plastic #9a4a14 rough 0.06 }; box 0.17 0.08 0.17 round 0.02 at 0 0.63 0 turn 24 plastic #ffe48a rough 0.3
+@ croissant | 1.2 | plastic #cf8a3c rough 0.45 | croissant, pastry | croissant, viennoiserie
+repeat 11 as i { a = i*0.27+0.22; k = 1-abs(i-5)*0.15; ball 0.13 0.24*k 0.26*k at cos(a)*-0.52 0.2 sin(a)*0.36-0.2 turn a*57.3-90 0 0 m }
+@ sushi | 1.2 | plastic #f58b5a lines #ffd9bf 0.13 0.03 | sushi, sashimi, ~shrimp, ~salmon, ~maki | sushi, sashimi, ~maki, ~crevette, ~saumon
+box 1.3 0.06 0.7 round 0.015 at 0 0.06 0 oak; box 0.08 0.06 0.7 at -0.45 0.03 0 oak; box 0.08 0.06 0.7 at 0.45 0.03 0 oak; repeat 2 as i { box 0.3 0.18 0.5 round 0.08 at i*0.4-0.4 0.18 0 snow; box 0.33 0.1 0.56 round 0.05 at i*0.4-0.4 0.3 0 m }; cylinder 0.17 0.24 at 0.42 0.2 0 ink; cylinder 0.145 0.25 at 0.42 0.2 0 snow; cylinder 0.06 0.255 at 0.42 0.2 0 leaf
+@ soup | 1.2 | ceramic #2f5f8a | soup, ramen, noodles, noodle, pasta, spaghetti, ~rice, ~cereal | soupe, ramen, nouilles, pates, spaghettis, ~riz, ~cereales
+lathe 0 0, 0.22 0, 0.22 0.06, 0.5 0.36, 0.52 0.5, 0.48 0.5, 0.4 0.32, 0 0.2 curve m; cylinder 0.46 0.02 at 0 0.43 0 plastic #c9762e rough 0.08; repeat 9 as i { torus 0.1+rand(i)*0.16 0.022 at (rand(i,1)-0.5)*0.3 0.44+i*0.004 (rand(i,2)-0.5)*0.3 matte #f6dd96 }; ball 0.13 0.06 0.1 at 0.2 0.46 0.12 snow; ball 0.055 0.04 0.05 at 0.2 0.5 0.12 plastic #f7a31e; repeat 6 as i { ball 0.03 0.015 0.03 at (rand(i,3)-0.5)*0.6 0.46 (rand(i,4)-0.5)*0.6 leaf }; repeat 2 as i { group at 0.24+i*0.07 0.56 -0.12 turn 0 20 72 { cylinder 0.017 1.2 top 0.012 red2 } }
+@ saucepan | 1.3 | metal #c9ccd2 rough 0.2 | cooking pot, ~pan, saucepan | casserole, marmite, faitout, ~poele
+cylinder 0.46 0.5 round 0.05 at 0 0.27 0 m; cylinder 0.47 0.05 round 0.02 at 0 0.55 0 m; ball 0.44 0.12 0.44 at 0 0.57 0 m; ball 0.06 at 0 0.72 0 ink; repeat 2 as i { torus 0.13 0.032 at i*1.04-0.52 0.42 0 turn 90 0 0 scale 0.8 0.6 1 ink }
+@ knife | 1.4 | metal #d3d7dc rough 0.15 | knife, dagger | couteau, poignard, dague
+group at 0 0.05 0 turn 0 -25 0 { path "M0 0L130 0Q170 4 180 26L0 26Z" height 0.17 depth 0.03 bevel 0.012 at 0.2 0 0 turn -90 0 0 m; box 0.62 0.075 0.14 round 0.03 at -0.68 0 0 ink; repeat 3 as i { cylinder 0.018 0.08 at i*0.17-0.85 0.002 0 steel } }
+@ fork | 1.3 | metal #dfe2e6 rough 0.14 | fork, spoon, cutlery | fourchette, cuillere, couverts
+group at -0.18 0.04 0 { tube 0 0 0.8, 0 0.03 0, 0 0.02 -0.3 thick 0.045 0.025 0.05 m; box 0.22 0.04 0.12 round 0.018 at 0 0.03 -0.36 m; repeat 4 as i { capsule 0.02 0.36 at i*0.06-0.09 0.04 -0.56 turn 90 0 0 m } }; group at 0.22 0.04 0 { tube 0 0 0.8, 0 0.03 0, 0 0.02 -0.34 thick 0.045 0.025 0.04 m; ball 0.14 0.035 0.21 at 0 0.03 -0.5 m }
+@ plate | 1.3 | ceramic #f7f5f0 | plate, dish, tray | assiette, plat, plateau
+lathe 0 0.03, 0.36 0.03, 0.42 0.06, 0.62 0.12, 0.62 0.14, 0.4 0.09, 0 0.06 curve m; torus 0.6 0.012 at 0 0.13 0 blue2
+@ basket | 1.3 | matte #c08a4a lines #8a5a2a 0.09 0.03 | basket, picnic basket, ~bucket, ~bin | panier, corbeille, ~seau, ~poubelle
+lathe 0 0, 0.36 0, 0.5 0.46, 0.44 0.46, 0.31 0.06, 0 0.05 m; torus 0.48 0.04 at 0 0.46 0 bark; tube -0.48 0.46 0, -0.42 0.9 0, 0 1.08 0, 0.42 0.9 0, 0.48 0.46 0 thick 0.035 bark
+@ broom | 1.7 | matte #e0b65a | broom, ~brush, ~mop, ~rake, ~paintbrush | balai, ~brosse, ~rateau, ~pinceau
+cylinder 0.03 1.3 at 0 0.98 0 oak; cylinder 0.1 0.12 top 0.05 at 0 0.42 0 red2; repeat 40 as i { tube (rand(i)-0.5)*0.12 0.4 (rand(i,1)-0.5)*0.1, (rand(i)-0.5)*0.55 0 (rand(i,1)-0.5)*0.26 thick 0.016 m }
+@ shovel | 1.6 | metal #8f969e rough 0.35 | shovel, spade | pelle, beche
+group at 0 0.8 0 turn 0 0 0 { cylinder 0.035 1 at 0 0.2 0 oak; box 0.3 0.05 0.06 round 0.02 at 0 0.72 0 oak; path "M8 0L72 0Q82 60 40 104Q-2 60 8 0Z" height 0.55 depth 0.04 bevel 0.015 at 0 -0.52 0 m }
+@ screwdriver | 1.3 | plastic #f47a1c rough 0.3 | screwdriver, ~drill, ~chisel | tournevis, ~perceuse
+group at 0 0.13 0 turn 0 25 90 { cylinder 0.12 0.5 round 0.05 at 0 -0.4 0 m; repeat 6 as i { group turn i*60 { capsule 0.018 0.4 at 0.118 -0.4 0 ink } }; cylinder 0.035 0.7 at 0 0.2 0 steel; box 0.09 0.1 0.018 at 0 0.58 0 steel }
+@ screw | 1 | metal #b9bdc4 rough 0.25 | screw, nail, nut | vis, boulon, clou, ecrou
+cylinder 0.3 0.16 round 0.03 at 0 1.1 0 detail 0.1 m; box 0.36 0.05 0.06 at 0 1.18 0 ink; cylinder 0.12 0.95 top 0.14 at 0 0.6 0 m; cone 0.12 0.16 at 0 0.08 0 turn 180 0 0 m; repeat 60 as i { group at 0 0.16+i*0.0145 0 turn i*36 { ball 0.05 0.025 0.05 at 0.125 0 0 m } }
+@ saw | 1.5 | metal #c9cdd3 rough 0.22 | saw, chainsaw | scie, tronconneuse
+group at 0 0.42 0 turn 0 20 0 { path "M0 0L150 24L150 48L144 58L138 48L132 58L126 48L120 58L114 48L108 58L102 48L96 58L90 48L84 58L78 48L72 58L66 48L60 58L54 48L48 58L42 48L36 58L30 48L24 58L18 48L12 58L0 48Z" height 0.46 depth 0.025 at 0.2 0 0 m; path "M0 0L46 0L50 70Q20 84 4 60ZM14 18L34 18L36 54Q22 60 14 48Z" height 0.6 depth 0.1 bevel 0.025 at -0.6 0 0 oak }
+@ scissors | 1.2 | metal #cfd3d8 rough 0.18 | scissors | ciseaux, paire de ciseaux
+group at 0 0.62 0 { repeat 2 as i { s = i*2-1; group turn 0 0 s*16 { path "M0 0Q14 4 14 90L4 90Z" height 0.76 depth 0.03 at s*0.02 0.34 s*0.016 turn 0 i*180 0 m; torus 0.14 0.045 at 0 -0.42 s*0.016 turn 90 0 0 red2; box 0.06 0.3 0.04 at 0 -0.14 s*0.016 red2 } }; cylinder 0.035 0.09 turn 90 0 0 steel }
+
+@ motorbike | 2 | paint #d8232a | motorbike, motorcycle, scooter, vespa, moped | moto, scooter, mobylette
+repeat 2 as i { s = i*2-1; torus 0.3 0.1 at s*0.72 0.38 0 turn 90 0 0 ink; cylinder 0.22 0.07 at s*0.72 0.38 0 turn 90 0 0 steel }; box 0.62 0.36 0.3 round 0.08 at 0 0.48 0 steel; ball 0.4 0.2 0.19 at 0.18 0.86 0 m; box 0.7 0.11 0.28 round 0.05 at -0.4 0.84 0 ink; box 0.36 0.14 0.24 round 0.05 at -0.78 0.86 0 m; tube 0.72 0.38 0.12, 0.5 1.02 0.1 thick 0.035 steel; tube 0.72 0.38 -0.12, 0.5 1.02 -0.1 thick 0.035 steel; tube 0.36 1.14 0.38, 0.46 1.12 0.2, 0.46 1.12 -0.2, 0.36 1.14 -0.38 thick 0.03 ink; ball 0.13 at 0.64 0.95 0 m; ball 0.1 at 0.7 0.95 0 glow #fff2cf 5; tube 0.1 0.36 0.2, -0.4 0.32 0.22, -1 0.42 0.22 thick 0.05 0.05 0.065 steel; path "M0 40Q50 0 100 40L92 44Q50 14 8 44Z" height 0.16 depth 0.2 at 0.72 0.8 0 m
+@ tractor | 2.3 | paint #2f8f3a | tractor, ~bulldozer, ~excavator, ~digger | tracteur, ~bulldozer, ~pelleteuse
+box 1.1 0.42 0.5 round 0.06 at 0.4 0.72 0 m; box 0.7 0.3 0.74 round 0.06 at -0.42 0.66 0 m; box 0.62 0.56 0.62 round 0.05 at -0.42 1.12 0 glass2; box 0.76 0.07 0.78 round 0.03 at -0.42 1.42 0 m; repeat 2 as i { s = i*2-1; group at -0.5 0.5 s*0.5 turn 90 0 0 { cylinder 0.5 0.24 round 0.06 ink; cylinder 0.27 0.27 round 0.03 plastic #ffd02e; repeat 14 as j { group turn j*25.7 { box 0.09 0.25 0.09 at 0.49 0 0 ink } } }; group at 0.68 0.3 s*0.4 turn 90 0 0 { cylinder 0.3 0.17 round 0.05 ink; cylinder 0.16 0.2 round 0.02 plastic #ffd02e }; ball 0.05 at 0.96 0.78 s*0.17 glow #fff2cf 5 }; cylinder 0.04 0.5 at 0.62 1.15 0.14 ink; repeat 4 as i { box 0.02 0.03 0.34 at 0.96 0.6+i*0.06 0 ink }
+@ ambulance | 2.4 | paint #f7f7f5 | ambulance, ~fire truck, ~firetruck, ~police car, ~camper | ambulance, ~camion de pompier, ~voiture de police, ~camping car
+box 1.6 1 0.94 round 0.07 at -0.3 0.82 0 m; box 0.7 0.68 0.9 round 0.12 at 0.78 0.66 0 m; box 0.4 0.3 0.84 round 0.06 at 0.88 0.88 0 glass2; box 2.3 0.1 0.96 at 0 0.52 0 red2; box 0.4 0.12 0.7 round 0.04 at 0.4 1.38 0 blue2; repeat 2 as i { s = i*2-1; box 0.34 0.11 0.02 at -0.4 0.98 s*0.475 red2; box 0.11 0.34 0.02 at -0.4 0.98 s*0.475 red2; ball 0.03 0.06 0.08 at 1.13 0.56 s*0.32 glow #fff2cf 5 }; repeat 4 as i { group at (i%2-0.5)*1.4 0.25 (floor(i/2)-0.5)*0.84 turn 90 0 0 { cylinder 0.25 0.18 round 0.05 ink; cylinder 0.14 0.2 round 0.02 steel } }
+@ drone | 1.5 | plastic #e9eaec rough 0.3 | drone, quadcopter | drone
+ball 0.3 0.13 0.38 at 0 0.5 0 m; ball 0.09 at 0 0.42 0.32 ink; ball 0.045 at 0 0.42 0.39 glass2; repeat 4 as i { sx = (i%2)*2-1; sz = floor(i/2)*2-1; tube sx*0.2 0.5 sz*0.16, sx*0.62 0.56 sz*0.52 thick 0.05 0.035 m; cylinder 0.06 0.14 at sx*0.62 0.6 sz*0.52 ink; group at sx*0.62 0.69 sz*0.52 turn t*900 { box 0.66 0.012 0.06 round 0.004 ink }; ball 0.03 at sx*0.62 0.5 sz*0.52 glow hsl(sz*0.17+0.17,1,0.5) 6 }; repeat 2 as i { s = i*2-1; tube s*0.16 0.42 0.1, s*0.26 0.12 0.14 thick 0.02 ink; tube s*0.27 0.1 -0.24, s*0.27 0.1 0.3 thick 0.022 ink }
+@ cannon | 1.8 | metal #3a3d43 rough 0.4 | cannon, artillery | canon, artillerie
+group at 0 0.62 0 turn 0 0 -74 { lathe 0 -0.72, 0.26 -0.66, 0.28 -0.4, 0.2 0.5, 0.24 0.66, 0.15 0.66, 0.13 0.4, 0 0.38 curve m; ball 0.1 at 0 -0.76 0 m; torus 0.27 0.03 at 0 -0.3 0 gold; torus 0.215 0.028 at 0 0.3 0 gold }; repeat 2 as i { s = i*2-1; group at -0.1 0.42 s*0.38 turn 90 0 0 { torus 0.36 0.055 oak; cylinder 0.09 0.13 ink; repeat 8 as j { group turn j*45 { box 0.35 0.05 0.05 at 0.18 0 0 oak } } }; box 1.1 0.14 0.09 round 0.02 at -0.5 0.36 s*0.24 turn 0 0 18 oak }; repeat 4 as i { ball 0.15 at 0.85+(i<3?(i%2)*0.28:0.14)-(i==2?0.0:0) (i==3?0.38:0.15) 0.55+(i==2?0.26:(i==3?0.1:0)) ink }
+@ starship | 2.6 | metal #b9bdc4 rough 0.3 | spaceship, starship, spacecraft, space shuttle, shuttle | vaisseau, vaisseau spatial, navette, navette spatiale
+group at 0 0.7 0 { path "M50 0L62 50L110 120L110 132L62 122L58 140L42 140L38 122L-10 132L-10 120L38 50Z" height 2.4 depth 0.14 bevel 0.05 turn -90 0 -90 m; ball 0.7 0.16 0.2 at -0.1 0.08 0 m; ball 0.28 0.13 0.13 at 0.32 0.16 0 glass2; repeat 2 as i { s = i*2-1; cylinder 0.11 0.7 round 0.03 at -0.75 0.08 s*0.34 turn 0 0 90 ink; cylinder 0.085 0.04 at -1.12 0.08 s*0.34 turn 0 0 90 glow #4fb8ff 14; cylinder 0.03 0.8 at 0.1 0 s*0.82 turn 0 0 90 red2 }; repeat 2 as i { box 0.5 0.012 0.05 at -0.3 0.235 i*0.1-0.05 glow #ff4f00 3 } }
+
+@ barn | 2.4 | matte #a83228 lines #8a2620 0.14 0.02 | barn, farm | grange, ferme
+path "M0 100L0 50L24 16L80 -8L136 16L160 50L160 100Z" height 1.5 depth 1.9 at 0 0.76 0 m; repeat 2 as i { s = i*2-1; group at s*0.94 1.13 0 turn 0 0 s*-54 { box 0.62 0.07 2.1 slate }; group at s*0.42 1.47 0 turn 0 0 s*-23 { box 0.94 0.07 2.1 slate } }; box 0.72 0.8 0.04 at 0 0.41 0.96 snow; box 0.62 0.74 0.05 at 0 0.38 0.965 red3; box 0.05 0.94 0.03 at 0 0.38 0.995 turn 0 0 40 snow; box 0.05 0.94 0.03 at 0 0.38 0.995 turn 0 0 -40 snow; box 0.36 0.3 0.05 at 0 1.12 0.95 ink; box 0.42 0.03 0.07 at 0 0.97 0.95 snow
+@ school | 2.6 | matte #c9794f | school, university, ~museum, ~hospital, office, ~station, ~airport, ~library, ~stadium | ecole, universite, ~musee, ~hopital, bureaux, ~gare, ~aeroport, ~bibliotheque, ~stade
+box 2.4 0.9 1 at 0 0.5 0 m; box 0.8 1.2 1.1 at 0 0.65 0.05 m; path "M0 40L50 0L100 40Z" height 0.32 depth 1.2 at 0 1.4 0.05 slate; box 2.5 0.07 1.1 at 0 0.97 0 slate; cylinder 0.15 0.03 at 0 1.36 0.655 turn 90 0 0 snow; box 0.015 0.09 0.02 at 0 1.4 0.675 ink; box 0.07 0.015 0.02 at 0.03 1.36 0.675 ink; box 0.34 0.46 0.04 at 0 0.29 0.61 oak; box 0.6 0.06 0.2 at 0 0.06 0.7 stone; repeat 12 as i { box 0.2 0.24 0.03 at ((i%3)*0.27+0.56)*(floor(i/6)*2-1) 0.3+floor((i%6)/3)*0.4 0.5 glow #ffe2a0 0.8 }; repeat 2 as i { box 0.15 0.24 0.03 at i*0.4-0.2 0.88 0.6 glow #ffe2a0 0.8 }; cylinder 0.012 0.4 at 0 1.75 0.05 steel; box 0.24 0.14 0.01 at 0.12 1.87 0.05 red2
+@ shop | 2.2 | matte #e8dcc4 | shop, store, coffee shop, restaurant, bakery, bar, market, kiosk, food truck | magasin, boutique, restaurant, boulangerie, bar, marche, kiosque, epicerie
+box 1.7 1.3 1.1 at 0 0.67 0 m; box 1.8 0.1 1.2 at 0 1.36 0 slate; box 1.4 0.24 0.05 round 0.02 at 0 1.17 0.57 ink; box 0.92 0.62 0.03 at -0.28 0.48 0.55 glow #ffe2a0 0.9; box 1 0.05 0.07 at -0.28 0.16 0.56 oak; box 0.36 0.86 0.04 at 0.5 0.45 0.55 oak; box 0.26 0.4 0.05 at 0.5 0.6 0.555 glass2; repeat 9 as i { group at i*0.18-0.72 0.92 0.72 turn 32 0 0 { box 0.18 0.03 0.44 plastic hsl(0,(i%2)*0.75,0.95-(i%2)*0.45) } }
+@ factory | 2.6 | matte #a7a29a | factory, power plant, warehouse | usine, centrale, entrepot
+box 1.7 0.8 1.1 at -0.2 0.4 0 brick; repeat 4 as i { path "M0 40L0 0L40 40Z" height 0.34 depth 1.1 at i*0.425-0.84 0.96 0 m }; repeat 2 as i { cylinder 0.17 1.7 top 0.12 at 0.95 0.85 i*0.5-0.25 m; torus 0.125 0.025 at 0.95 1.62 i*0.5-0.25 red2; repeat 4 as j { ball 0.12+j*0.05 at 0.98+j*0.13 1.85+j*0.17 i*0.5-0.25 matte #e6e6e6 } }; repeat 5 as i { box 0.2 0.22 0.03 at i*0.31-0.8 0.52 0.55 glow #ffd27a 1.2 }; box 0.4 0.4 0.04 at -0.2 0.2 0.555 steel
+@ wall | 2.2 | matte #a8553a | wall, brick wall | mur, muraille
+repeat 8 as j { repeat 7 as i { box 0.29 0.13 0.24 round 0.012 at i*0.305-0.915+(j%2)*0.07 0.07+j*0.145 0 matte hsl(0.03+rand(i,j)*0.015,0.45,0.36+rand(j,i)*0.08) } }; box 2.05 1.12 0.18 at 0.03 0.58 0 stone
+@ window | 1.4 | matte #f4f1ea | window | fenetre
+box 1 1.2 0.1 at 0 0.66 -0.02 plastic #9fd0ee rough 0.05; box 1.1 0.09 0.17 round 0.01 at 0 1.28 0 m; box 1.24 0.09 0.26 round 0.01 at 0 0.05 0.03 m; box 0.09 1.2 0.17 at -0.52 0.66 0 m; box 0.09 1.2 0.17 at 0.52 0.66 0 m; box 0.05 1.2 0.15 at 0 0.66 0 m; box 1 0.05 0.15 at 0 0.66 0 m; box 0.8 0.17 0.2 round 0.02 at 0 0.19 0.15 red3; repeat 9 as i { ball 0.06 at i*0.085-0.34 0.31+rand(i)*0.05 0.17 plastic hsl(0.9+rand(i,2)*0.2,0.8,0.6) }; repeat 9 as i { ball 0.05 at i*0.085-0.34 0.27 0.19 leaf }
+@ wardrobe | 2 | plastic #b98a55 wood #8d6033 0.6 rough 0.45 | wardrobe, cabinet, closet, dresser, drawer, cupboard | armoire, commode, placard, tiroir, penderie
+box 1.2 1.7 0.55 round 0.02 at 0 0.95 0 m; box 1.3 0.07 0.62 round 0.015 at 0 1.82 0 m; repeat 2 as i { s = i*2-1; box 0.55 1.2 0.03 round 0.01 at s*0.29 1.14 0.28 m; box 0.55 0.32 0.03 round 0.01 at s*0.29 0.32 0.28 m; ball 0.03 at s*0.07 1.1 0.32 gold; ball 0.03 at s*0.29 0.32 0.32 gold; box 0.1 0.12 0.1 at s*0.5 0.06 0.18 m; box 0.1 0.12 0.1 at s*0.5 0.06 -0.18 m }
+@ mirror | 1.6 | metal #f0b43a rough 0.2 | mirror, painting, picture frame, portrait | miroir, tableau, cadre, glace murale
+group at 0 0.86 0 turn -8 0 0 { cylinder 0.5 0.06 round 0.02 turn 90 0 0 scale 1 1 1.5 m; cylinder 0.43 0.02 at 0 0 0.032 turn 90 0 0 scale 1 1 1.55 metal #f4f6f8 rough 0.01; ball 0.07 at 0 0.79 0.02 m }; tube 0 1.1 -0.1, 0 0.02 -0.5 thick 0.03 m
+@ carpet | 2 | velvet #a8324a | carpet, rug, mat, towel, blanket | tapis, serviette, couverture, paillasson
+box 1.9 0.05 1.2 round 0.02 at 0 0.03 0 m; box 1.6 0.052 0.9 round 0.01 at 0 0.032 0 matte #ead9bd; box 1.5 0.054 0.8 round 0.01 at 0 0.034 0 m; group at 0 0.036 0 turn 45 { box 0.42 0.056 0.42 matte #ead9bd; box 0.3 0.06 0.3 matte #1c2f5c }; repeat 20 as i { capsule 0.014 0.12 at (floor(i/10)*2-1)*0.99 0.02 (i%10)*0.12-0.54 turn 0 0 90 cream }
+@ pillow | 1.2 | velvet #5a7fd0 | pillow, cushion | oreiller, coussin
+box 1 0.32 0.72 round 0.155 at 0 0.2 0 m; repeat 4 as i { ball 0.045 at ((i%2)*2-1)*0.47 0.2 (floor(i/2)*2-1)*0.33 gold }; ball 0.035 at 0 0.36 0 gold
+
+@ dress | 1.6 | velvet #d13f7a | dress, skirt, robe, gown | robe, jupe
+lathe 0 0.02, 0.62 0.02, 0.5 0.4, 0.2 0.86, 0.23 1.08, 0.25 1.24, 0 1.2 curve scale 1 1 0.8 m; torus 0.2 0.025 at 0 0.87 0 scale 1 1 0.8 gold; repeat 2 as i { s = i*2-1; tube s*0.16 1.2 0.08, s*0.13 1.42 0, s*0.16 1.2 -0.1 thick 0.03 m }; repeat 9 as i { ball 0.028 at cos(i*0.698)*0.5 0.28 sin(i*0.698)*0.42 gold }
+@ pants | 1.5 | matte #2f4f86 | pants, trousers, jeans, ~shorts | pantalon, jean, ~short
+path "M10 0L90 0L100 150L62 150L52 50L48 50L38 150L0 150Z" height 1.4 depth 0.24 bevel 0.09 at 0 0.72 0 m; box 0.62 0.1 0.27 round 0.03 at 0 1.36 0 matte #6b4426; box 0.1 0.09 0.03 at 0 1.36 0.14 gold
+@ scarf | 1.3 | velvet #c8323a | scarf, ~tie, ~sock, ~socks, ~glove, ~gloves | echarpe, ~cravate, ~chaussette, ~chaussettes, foulard, ~gant, ~gants
+torus 0.34 0.13 at 0 0.86 0 scale 1 0.9 0.9 m; torus 0.3 0.11 at 0.02 1 0 turn 8 0 6 m; box 0.24 0.8 0.08 round 0.035 at -0.14 0.42 0.33 turn 4 0 4 m; box 0.24 0.62 0.08 round 0.035 at 0.12 0.5 0.36 turn 6 0 -6 m; repeat 5 as i { capsule 0.016 0.12 at i*0.05-0.27 0.03 0.36 cream; box 0.245 0.03 0.085 at -0.14 0.16+i*0.06 0.335 turn 4 0 4 cream }
+@ mask | 1.2 | ceramic #f4f1ea | mask, ~face, ~head, theater mask | masque, ~visage, ~tete
+ball 0.42 0.56 0.28 at 0 0.62 0 m; repeat 2 as i { s = i*2-1; ball 0.1 0.05 0.06 at s*0.16 0.72 0.24 turn 0 0 s*-10 ink; tube s*0.06 0.85 0.26, s*0.18 0.9 0.23, s*0.29 0.85 0.17 thick 0.016 gold; ball 0.06 0.05 0.03 at s*0.24 0.5 0.21 pink }; ball 0.05 0.11 0.08 at 0 0.6 0.27 m; tube -0.14 0.4 0.22, 0 0.34 0.26, 0.14 0.4 0.22 thick 0.026 red2
+@ necklace | 1.2 | plastic #f6f1e6 rough 0.12 coat 1 | necklace, ~bracelet, pearl, pearls, jewelry | collier, ~bracelet, perle, perles, bijou, bijoux
+repeat 34 as i { a = i/34*6.2832; ball 0.055 at sin(a)*0.46 0.62+cos(a)*0.46-(cos(a)<0?0.1*cos(a)*cos(a):0) sin(a*2)*0.03 m }; group at 0 -0.02 0.02 { path "M50 0Q100 50 50 110Q0 50 50 0Z" height 0.24 depth 0.12 bevel 0.05 ruby; torus 0.05 0.016 at 0 0.13 0 turn 90 0 0 gold }
+@ helmet | 1.2 | paint #d8232a | helmet, motorcycle helmet, ~hard hat | casque de moto, casque de chantier
+ball 0.48 0.46 0.52 at 0 0.5 0 m; ball 0.4 0.17 0.2 at 0 0.52 0.36 glass2; box 0.66 0.2 0.5 round 0.09 at 0 0.18 0.14 m; box 0.1 0.03 0.8 round 0.01 at 0 0.95 0 snow; repeat 2 as i { cylinder 0.07 0.03 at i*0.92-0.46 0.5 0.06 turn 0 0 90 steel }
+
+@ plant | 1.4 | ceramic #d9694a | plant, potted plant, houseplant, bonsai, succulent, monstera | plante, plante verte, bonsai
+lathe 0 0, 0.26 0, 0.36 0.42, 0.31 0.42, 0.29 0.36, 0 0.36 m; torus 0.35 0.035 at 0 0.41 0 m; cylinder 0.3 0.02 at 0 0.38 0 bark; repeat 11 as i { a = i*2.4; k = 0.35+rand(i)*0.3; tube 0 0.38 0, cos(a)*k*0.35 0.85+rand(i,1)*0.3 sin(a)*k*0.35, cos(a)*k 0.95+rand(i,1)*0.4 sin(a)*k thick 0.02 0.02 0.012 leaf2; group at cos(a)*k 0.95+rand(i,1)*0.4 sin(a)*k turn 0-a*57.3 0 -30 { ball 0.24 0.02 0.12 at 0.14 0 0 leaf } }
+@ bush | 1.6 | matte #4c9a3f noise #3a7a30 0.2 bump 0.3 | bush, shrub, hedge, ~weed, ~bamboo | buisson, haie, arbuste, ~bambou
+repeat 16 as i { ball 0.24+rand(i)*0.14 at (rand(i,1)-0.5)*1.1 0.26+rand(i,2)*0.36 (rand(i,3)-0.5)*0.7 m }; repeat 9 as i { ball 0.05 at (rand(i,4)-0.5)*1.2 0.4+rand(i,5)*0.35 0.38+rand(i,6)*0.12 plastic #e0304a rough 0.3 }
+@ waterfall | 2.4 | matte #8a857c noise #6b665e 0.3 bump 0.4 | waterfall, cliff, ~river, ~lake, ~pond | cascade, falaise, ~riviere, ~lac, ~etang, chute d eau
+repeat 2 as i { s = i*2-1; repeat 5 as j { box 0.7-j*0.06 0.44 0.8-j*0.06 round 0.09 at s*(0.76-j*0.05) 0.2+j*0.38 -0.3-j*0.05 turn rand(i,j)*24-12 0 0 m } }; box 1 1.9 0.4 round 0.08 at 0 0.95 -0.55 m; box 0.76 0.12 0.5 round 0.05 at 0 1.92 -0.5 plastic #7fd0ea rough 0.06; repeat 14 as i { tube i*0.05-0.33 1.96 -0.36, i*0.05-0.33 1.86 -0.24, i*0.05-0.34 0.1 -0.14+rand(i)*0.05 thick 0.045 0.045 0.055 plastic #d8f2fb rough 0.1 }; ball 0.95 0.06 0.6 at 0 0.05 0.26 plastic #5fbfe0 rough 0.06; repeat 18 as i { ball 0.09+rand(i)*0.05 at (rand(i,1)-0.5)*0.84 0.1 rand(i,2)*0.2-0.1 snow }; ball 0.24 at -0.85 1.95 -0.4 leaf; ball 0.2 at -0.66 2.02 -0.3 leaf; ball 0.24 at 0.86 1.96 -0.4 leaf
+@ iceberg | 2 | wax #a9dcf2 0.35 | iceberg, ~ice, ice cube, crystal, crystals, quartz | iceberg, glacon, glace pilee, cristal, cristaux, quartz
+repeat 9 as i { a = i*2.4; k = (i==0?0:0.2+i*0.035); group at cos(a)*k 0 sin(a)*k turn sin(a)*-k*46 0 cos(a)*k*-46 { lathe 0 0, 0.2-i*0.012 0, 0.22-i*0.013 1.35-i*0.12, 0 1.7-i*0.14 detail 0.12 m } }
+@ wave | 2 | plastic #2f8fc4 rough 0.12 | wave, tsunami, surf | vague, tsunami
+repeat 22 as i { z = i*0.07-0.77; tube -0.95 0.1 z, -0.3 0.3 z, 0.12 0.95+sin(i*0.4)*0.05 z, 0.55 1.1+sin(i*0.4)*0.05 z, 0.78 0.84 z, 0.62 0.66 z thick 0.09 0.15 0.12 0.09 0.06 0.02 m; ball 0.08+rand(i)*0.05 at 0.74 0.84+rand(i,1)*0.16 z snow; ball 0.07+rand(i,2)*0.05 at 0.5 1.13+rand(i,3)*0.07 z snow }; box 2 0.14 1.7 round 0.06 at 0 0.06 0 m
+@ tornado | 2 | matte #9a9ea6 | tornado, hurricane, cyclone, whirlwind, storm | tornade, ouragan, cyclone, tempete, orage
+group turn t*120 { repeat 26 as i { torus 0.07+i*i*0.00125 0.04+i*0.0016 at sin(i*0.5)*0.1 0.05+i*0.07 cos(i*0.4)*0.07 turn 0 0 sin(i*1.3)*7 matte hsl(0.6,0.05,0.45+(i%3)*0.09) }; repeat 14 as i { box 0.07 0.05 0.03 at cos(i*2.4)*(0.35+i*0.03) 0.2+i*0.1 sin(i*2.4)*(0.35+i*0.03) turn i*50 i*30 0 oak } }
+@ meteor | 1.7 | matte #5a4a42 noise #3a2f2a 0.25 bump 0.5 | meteor, asteroid, comet, shooting star, fireball | meteore, meteorite, asteroide, comete, etoile filante, boule de feu
+ball 0.42 at 0.4 0.55 0 m; repeat 6 as i { ball 0.09 at 0.4+cos(i*2.4)*0.36 0.55+sin(i*1.9)*0.3 0.25 ink }; repeat 26 as i { k = i/26; ball 0.36*(1-k)+0.03 at 0.25-k*1.4+(rand(i)-0.5)*0.18 0.65+k*0.95+(rand(i,1)-0.5)*0.18 (rand(i,2)-0.5)*0.3-0.1 glow hsl(0.02+k*0.1,1,0.5) 2.4 }
+
+@ hand | 1.2 | matte #f0c4a0 | hand, thumbs up, thumb, finger, like, ~fist, ~foot, ~ear, ~nose, ~mouth, ~lips | main, pouce, doigt, ~poing, ~pied, ~oreille, ~nez, ~bouche
+box 0.5 0.46 0.3 round 0.13 at 0 0.5 0 m; repeat 4 as i { capsule 0.085 0.36 at 0.12 0.32+i*0.125 0.14 turn 0 0 90 m; ball 0.08 at 0.24 0.32+i*0.125 0.13 m }; tube -0.12 0.62 0.05, -0.08 0.86 0.08, -0.05 1.14 0.04 thick 0.11 0.1 0.085 m; box 0.26 0.4 0.32 round 0.06 at -0.4 0.48 0 blue2; box 0.07 0.44 0.35 round 0.025 at -0.28 0.48 0 snow
+@ letter | 1.3 | matte #f4efe2 | envelope, letter, mail, email, message, paper, document, contract | enveloppe, lettre, courrier, mail, message, papier, document, contrat
+group at 0 0.5 0 turn -10 0 0 { box 1.2 0.8 0.05 round 0.015 m; path "M0 0L120 0L60 46Z" height 0.42 depth 0.025 bevel 0.008 at 0 0.18 0.035 cream; cylinder 0.09 0.03 round 0.01 at 0 0.02 0.06 turn 90 0 0 red2 }
+@ map | 1.5 | matte #ead9a8 | map, treasure map, ~calendar, ~newspaper, ~poster, scroll, ~card, ~cards | carte, plan, carte au tresor, ~calendrier, ~journal, ~affiche, parchemin, ~cartes
+repeat 4 as i { group at i*0.36-0.54 0.12 0 turn 0 0 (i%2==0?18:-18) { box 0.38 0.02 1 m; box 0.16 0.022 0.3 at 0.02 0.002 (i%2)*0.4-0.2 matte #a9c27a } }; repeat 7 as i { ball 0.03 0.02 0.03 at i*0.17-0.55 0.17+abs(i%2)*0.02 sin(i*0.9)*0.25 red2 }; repeat 2 as i { box 0.2 0.03 0.045 at 0.62 0.2 0.22 turn i*90+45 0 0 red2 }
+@ kite | 1.7 | matte #e0356a | kite | cerf volant
+group at 0 1.1 0 turn 0 0 28 { path "M50 0L100 50L50 150L0 50Z" height 1.1 depth 0.03 m; box 0.02 1.1 0.04 oak; box 0.72 0.02 0.04 at 0 0.18 0 oak; path "M50 0L100 50L50 50Z" height 0.36 depth 0.034 at 0.18 0.365 0 plastic #ffd02e; path "M50 50L50 150L0 50Z" height 0.73 depth 0.034 at -0.18 -0.18 0 plastic #ffd02e; tube 0 -0.55 0, 0.1 -0.75 0, -0.08 -0.95 0, 0.08 -1.15 0 thick 0.012 ink; repeat 3 as i { ball 0.1 0.045 0.02 at 0.08-(i%2)*0.14 -0.72-i*0.18 0 blue2 } }
+@ violin | 1.7 | plastic #a3541f rough 0.15 coat 1 | violin, cello, viola, ~harp, ~ukulele, ~banjo | violon, violoncelle, alto, ~harpe, ~ukulele, ~banjo
+group at 0 0.75 0 turn -8 0 10 { path "M50 0Q84 0 82 34Q78 52 88 62Q104 84 92 112Q76 134 50 134Q24 134 8 112Q-4 84 12 62Q22 52 18 34Q16 0 50 0Z" height 0.95 depth 0.14 bevel 0.03 at 0 -0.2 0 m; box 0.07 0.9 0.04 round 0.01 at 0 0.46 0.09 ink; box 0.06 0.5 0.07 at 0 0.5 0.03 m; ball 0.06 at 0 0.94 0.04 m; box 0.18 0.03 0.08 at 0 -0.2 0.1 oak; box 0.08 0.26 0.03 at 0 -0.42 0.1 ink; repeat 2 as i { s = i*2-1; tube s*0.13 -0.1 0.075, s*0.16 -0.2 0.075, s*0.13 -0.32 0.075 thick 0.012 ink; cylinder 0.018 0.14 at s*0.08 0.84 0.04 turn 0 0 90 ink }; repeat 4 as i { cylinder 0.003 1 at i*0.013-0.02 0.32 0.125 steel } }; group at 0.55 0.72 0.1 turn 0 0 -8 { cylinder 0.014 1.4 bark; cylinder 0.006 1.3 at -0.05 0 0 snow }
+@ wheel | 1.2 | metal #c9ccd2 rough 0.25 | wheel, tire, tyre, steering wheel | roue, pneu, volant
+torus 0.44 0.15 at 0 0.6 0 turn 90 0 0 ink; cylinder 0.34 0.16 at 0 0.6 0 turn 90 0 0 steel; cylinder 0.09 0.24 round 0.02 at 0 0.6 0 turn 90 0 0 m; repeat 5 as i { group at 0 0.6 0.08 turn 0 0 i*72 { box 0.09 0.3 0.06 round 0.02 at 0 0.18 0 m } }; repeat 24 as i { group at 0 0.6 0 turn 0 0 i*15 { box 0.05 0.03 0.24 at 0 0.59 0 ink } }
+@ target | 1.3 | matte #f7f6f2 | target, bullseye, dartboard, ~bow and arrow, ~bow | cible, flechette, ~arc
+group at 0 0.75 0 turn -8 0 0 { repeat 5 as i { cylinder 0.6-i*0.12 0.08+i*0.006 turn 90 0 0 matte hsl(0.99,(i%2==0?0.75:0),(i%2==0?0.45:0.95)) }; group at 0.03 0.02 0.36 turn 80 0 10 { cylinder 0.018 0.66 oak; cone 0.04 0.1 at 0 -0.32 0 turn 180 0 0 steel; repeat 3 as i { group turn i*120 { box 0.1 0.16 0.008 at 0.05 0.28 0 blue2 } } } }; repeat 2 as i { tube i*0.6-0.3 0.8 -0.1, i*0.9-0.45 0 -0.3 thick 0.03 oak }; tube 0 1 -0.1, 0 0 -0.55 thick 0.03 oak
+@ safe | 1.4 | metal #5a6068 rough 0.4 | safe, vault, strongbox | coffre fort, coffre
+box 1.1 1.1 0.85 round 0.05 at 0 0.62 0 m; box 0.9 0.9 0.05 round 0.03 at 0 0.62 0.43 steel; cylinder 0.19 0.06 round 0.02 at 0.12 0.66 0.48 turn 90 0 0 ink; repeat 12 as i { group at 0.12 0.66 0.512 turn 0 0 i*30 { box 0.012 0.045 0.01 at 0 0.15 0 snow } }; repeat 3 as i { group at -0.24 0.66 0.5 turn 0 0 i*60 { cylinder 0.018 0.32 gold } }; ball 0.045 at -0.24 0.66 0.52 gold; repeat 4 as i { cylinder 0.08 0.1 at (i%2-0.5)*0.84 0.04 (floor(i/2)-0.5)*0.56 ink }
+@ triangle | 1.2 | plastic #2fa552 rough 0.25 | triangle, prism | triangle, prisme
+path "M60 0L120 104L0 104Z" height 1.05 depth 0.3 bevel 0.03 at 0 0.55 0 m
+@ spiral | 1.3 | metal #f0b43a rough 0.16 | spiral, spring, coil, swirl, slinky | spirale, ressort
+repeat 3 as j { repeat 24 as i { q = j*24+i; tube cos(q*0.2618)*0.4 0.08+q*0.0165 sin(q*0.2618)*0.4, cos((q+0.5)*0.2618)*0.4 0.08+(q+0.5)*0.0165 sin((q+0.5)*0.2618)*0.4, cos((q+1)*0.2618)*0.4 0.08+(q+1)*0.0165 sin((q+1)*0.2618)*0.4 thick 0.05 m } }
+@ knot | 1.3 | plastic #7d4be0 rough 0.15 coat 1 | knot, torus knot, trefoil, infinity, abstract, sculpture abstract, art, modern art | noeud, infini, abstrait, art, oeuvre
+group at 0 0.72 0 turn 0 t*0 0 { repeat 48 as i { a = i*0.1309; b = a+0.1309; c = a+0.0655; tube (sin(a)+2*sin(2*a))*0.2 (cos(a)-2*cos(2*a))*0.2 sin(3*a)*-0.2, (sin(c)+2*sin(2*c))*0.2 (cos(c)-2*cos(2*c))*0.2 sin(3*c)*-0.2, (sin(b)+2*sin(2*b))*0.2 (cos(b)-2*cos(2*b))*0.2 sin(3*b)*-0.2 thick 0.1 m } }
+@ fish bowl | 1.5 | glass #e6f6fb | fish bowl, fishbowl, aquarium, fish tank, terrarium | bocal, bocal a poisson, aquarium, terrarium
+lathe 0 0, 0.34 0, 0.62 0.3, 0.66 0.62, 0.46 1.06, 0.5 1.12, 0.44 1.1, 0.4 1.06, 0.6 0.62, 0.56 0.32, 0.3 0.05, 0 0.05 curve m; repeat 40 as i { ball 0.05 at cos(i*2.4)*sqrt(i/40)*0.36 0.09+rand(i)*0.03 sin(i*2.4)*sqrt(i/40)*0.36 plastic hsl(0.52+rand(i,1)*0.12,0.7,0.5) }; tube 0.3 0.1 -0.2, 0.36 0.35 -0.24, 0.28 0.6 -0.2 thick 0.03 0.03 0.008 leaf; tube 0.2 0.1 -0.28, 0.16 0.3 -0.32, 0.22 0.5 -0.28 thick 0.028 0.028 0.008 leaf
+@ chessboard | 2.2 | plastic #efe3cc rough 0.3 | chessboard, chess board, chess, checkerboard | echiquier, echecs, jeu d echecs, damier
+box 2 0.1 2 round 0.02 at 0 0.05 0 oak; repeat 64 as i { box 0.225 0.02 0.225 at (i%8)*0.225-0.7875 0.105 floor(i/8)*0.225-0.7875 plastic hsl(0.09,(((i%8)+floor(i/8))%2==0?0.5:0.35),(((i%8)+floor(i/8))%2==0?0.84:0.16)) rough 0.3 }
+shape cp q { cylinder 0.075 0.04 round 0.012 at 0 0.02 0 q; lathe 0 0.02, 0.055 0.04, 0.03 0.14, 0 0.17 curve q; ball 0.042 at 0 0.18 0 q }; repeat 8 as i { cp cream at i*0.225-0.7875 0.115 0.5625; cp ink at i*0.225-0.7875 0.115 -0.5625; cylinder 0.07 0.2+abs(i-3.5)*0.0+(i==3 or i==4?0.12:0.02) top 0.045 round 0.012 at i*0.225-0.7875 0.22+(i==3 or i==4?0.05:0) 0.7875 cream; cylinder 0.07 0.2+(i==3 or i==4?0.12:0.02) top 0.045 round 0.012 at i*0.225-0.7875 0.22+(i==3 or i==4?0.05:0) -0.7875 ink; ball 0.052 at i*0.225-0.7875 0.34+(i==3 or i==4?0.11:0) 0.7875 cream; ball 0.052 at i*0.225-0.7875 0.34+(i==3 or i==4?0.11:0) -0.7875 ink }
+@ bull | 1.9 | matte #6b4128 | bull, ox, buffalo, bison, bull run | taureau, buffle, bison | eyes 0.13 1.2 1
+ball 0.4 0.42 0.5 at 0 1 0.3 m; ball 0.34 0.34 0.5 at 0 0.92 -0.3 m; ball 0.3 0.3 0.3 at 0 1.24 0.42 m; ball 0.23 0.26 0.27 at 0 1.12 0.82 m; ball 0.17 0.14 0.13 at 0 0.97 1.03 cream; torus 0.055 0.014 at 0 0.9 1.15 turn 90 0 0 gold; tube 0 0.96 -0.76, 0.05 0.7 -0.92, 0.08 0.42 -0.86 thick 0.03 0.022 m; ball 0.055 0.1 0.055 at 0.08 0.38 -0.86 ink
+repeat 2 as i { s = i*2-1; ball 0.034 at s*0.13 1.2 1 ink; ball 0.026 at s*0.07 0.99 1.15 ink; ball 0.14 0.06 0.04 at s*0.32 1.18 0.76 turn 0 0 s*-14 m; tube s*0.14 1.32 0.78, s*0.36 1.4 0.8, s*0.5 1.56 0.88, s*0.46 1.76 0.92 thick 0.065 0.06 0.045 0.012 cream; cylinder 0.12 0.62 top 0.14 at s*0.2 0.36 0.42 m; cylinder 0.11 0.62 top 0.13 at s*0.19 0.36 -0.44 m; cylinder 0.125 0.1 at s*0.2 0.05 0.42 ink; cylinder 0.115 0.1 at s*0.19 0.05 -0.44 ink; tube s*0.05 1.26 1.03, s*0.2 1.3 0.96 thick 0.018 ink }

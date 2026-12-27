@@ -39,3 +39,9 @@ fn with<R>(f: impl FnOnce(&mut Web) -> R) -> R { S.with(|s| f(&mut s.borrow_mut(
 
 /// The scene as a graphics card wants it: lists of numbers one after the other, and in the message where each of them starts.
 #[no_mangle] pub extern "C" fn card(all: u32) -> u32 { with(|s| { if all != 0 { s.sent = (u32::MAX, 0) } let age = s.w.as_ref().map_or(0, |w| w.age); let Some(q) = s.w.as_ref().and_then(|w| w.scene.as_ref()) else { return 0 }; let (b, m) = crate::card::pack(q, s.t, s.f.w, s.f.h, s.sent == (age, q.shapes.tris.len())); s.sent = (age, q.shapes.tris.len()); s.out = b; let l = s.w.as_ref().unwrap().look; s.msg = format!("{{{},\"exposure\":{},\"bloom\":{}}}", m.iter().map(|x| format!("\"{}\":[{},{}]", x.0, x.1, x.2)).collect::<Vec<_>>().join(","), l.exposure, l.bloom); 1 }) }
+
+/// Sentences, one on each line, into the text of a scene. The message says what was understood.
+#[no_mangle] pub unsafe extern "C" fn say(p: *const u8, n: usize) -> u32 {
+    let t = String::from_utf8_lossy(std::slice::from_raw_parts(p, n)).into_owned(); let l: Vec<&str> = t.lines().collect(); let q = |t: &str| format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"").replace(|c: char| c.is_control(), " ")); let list = |v: Vec<String>| format!("[{}]", v.join(","));
+    with(|s| match crate::say::say(&l) { Ok(a) => { s.msg = format!("{{\"french\":{},\"kept\":{},\"moves\":{},\"things\":{},\"unknown\":{},\"near\":{}}}", a.french, a.kept, a.moves, list(a.things.iter().map(|x| q(x)).collect()), list(a.unknown.iter().map(|x| q(x)).collect()), list(a.near.iter().map(|x| format!("[{},{}]", q(&x.0), q(&x.1))).collect())); s.out = a.text.into_bytes(); 1 } Err(e) => { s.msg = e; 0 } })
+}
