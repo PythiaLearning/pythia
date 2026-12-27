@@ -1,0 +1,31 @@
+# a dragon on a castle at sunset
+size 1920 1080
+seconds 4
+camera 0.0000+16.5167*sin(0.2776+0.34*t) 6.6016 0.0000+16.5167*cos(0.2776+0.34*t) look 0 1.72838 0 lens 50
+sky #7d6fae #ffb27a #8a5a50 strength 1.25
+sun -1 0.42 0.8 #ffb070 strength 4 size 4
+back #7d78b8 #f7b58c
+floor matte #d9c2bb fade 30.885
+ink = plastic #17181b rough 0.4
+cream = matte #efe3cc
+oak = plastic #b98a55 wood #8d6033 0.5 rough 0.45
+gold = metal #f0b43a rough 0.18
+red3 = matte #b5482f
+m1 = plastic #b5232e rough 0.3
+m2 = matte #b9b2a4 noise #a39b8c 0.3 bump 0.1
+shape Dragon m {
+  tube -1.5 0.25 0.3, -1 0.35 0.1, -0.5 0.75 0, 0.1 0.95 0, 0.5 1.4 0, 0.62 1.9 0 thick 0.02 0.12 0.34 0.36 0.2 0.14 m; ball 0.32 0.2 0.2 at 0.82 2.05 0 m; ball 0.2 0.1 0.15 at 1.08 2 0 m; cone 0.1 0.24 at -1.56 0.25 0.32 turn 0 0 90 m
+  repeat 2 as i { s = i*2-1; tube 0.68 2.18 s*0.1, 0.46 2.36 s*0.17, 0.3 2.42 s*0.2 thick 0.05 0.015 cream; ball 0.045 at 0.9 2.14 s*0.155 glow #ffc23d 4; ball 0.2 0.28 0.15 at -0.2 0.6 s*0.3 m; tube -0.2 0.4 s*0.34, -0.1 0.05 s*0.36 thick 0.1 0.08 m; ball 0.19 0.06 0.12 at -0.02 0.05 s*0.36 m; tube 0.24 0.8 s*0.24, 0.34 0.05 s*0.3 thick 0.1 0.07 m; ball 0.16 0.05 0.11 at 0.4 0.05 s*0.3 m
+  group at -0.05 1.1 s*0.22 turn 0 s*-135 24 { path "M0 100Q20 20 160 0Q140 40 150 75Q115 55 100 92Q75 62 55 100Q35 78 0 100Z" height 1.05 depth 0.03 bevel 0.01 at 0.9 0.5 0 plastic #f0872e rough 0.5 } }
+  repeat 10 as i { k = i/9; cone 0.06 0.17 at -0.95+k*1.4 0.55+k*0.98+sin(k*3.1)*0.2 0 turn 0 0 25-k*20 cream }; cone 0.12 0.4 at 1.42 1.96 0 turn 0 0 90 glow #ff7a1c 6
+}
+shape Castle m {
+  box 1.9 0.9 0.18 at 0 0.45 0.95 m; box 1.9 0.9 0.18 at 0 0.45 -0.95 m; box 0.18 0.9 1.9 at -0.95 0.45 0 m; box 0.18 0.9 1.9 at 0.95 0.45 0 m
+  repeat 9 as i { box 0.12 0.14 0.18 at i*0.21-0.84 0.97 0.95 m; box 0.18 0.14 0.12 at -0.95 0.97 i*0.21-0.84 m; box 0.18 0.14 0.12 at 0.95 0.97 i*0.21-0.84 m }
+  repeat 4 as i { group at (i%2-0.5)*1.9 0 (floor(i/2)-0.5)*1.9 { cylinder 0.3 1.4 at 0 0.7 0 m; cylinder 0.36 0.14 at 0 1.45 0 m; cone 0.4 0.7 at 0 1.87 0 red3; box 0.07 0.24 0.02 at 0 1 0.3 ink } }
+  box 0.9 1.5 0.9 at 0 0.75 -0.1 m; cone 0.66 0.8 at 0 1.9 -0.1 red3; box 0.09 0.3 0.02 at 0 1.1 0.36 ink
+  path "M0 100V40Q0 0 35 0Q70 0 70 40V100Z" height 0.62 depth 0.1 at 0 0.31 1.03 oak
+  tube 0 2.25 -0.1, 0 2.6 -0.1 thick 0.012 ink; box 0.3 0.18 0.01 at 0.16 2.5 -0.1 gold
+}
+Dragon m1 at 0.026 2.078 0 scale 0.879
+Castle m2 at 0 0 0 scale 1.111

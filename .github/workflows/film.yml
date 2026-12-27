@@ -1,4 +1,4 @@
-# Draws a film in slices, on several machines at once, and puts them in the draft of the lab.
+# Draws a film in slices, on several machines at once. Each puts its pictures on a branch of its own, taken away afterwards.
 name: Film
 on:
   push:
@@ -7,14 +7,14 @@ permissions: { contents: write }
 jobs:
   slice:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
-      matrix: { n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
-    env: { GH_TOKEN: "${{ github.token }}", N: "${{ matrix.n }}" }
+      matrix: { n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] }
+    env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v5
       - run: cargo build --release -p phidias --no-default-features --features parallel
+      - run: pip install pillow --break-system-packages -q
+      - run: python3 film/draw.py $N 16
       - run: |
-          a=$(python3 -c "print(($N*14+.5)/30)"); b=$(python3 -c "print((($N+1)*14+.5)/30)")
-          ./target/release/phidias film film/box.phi -o f/%04d.png --size 1920x1080 --samples 20 --from $a --to $b
-          tar cf slice-$N.tar f && gh release upload teach-me-lab slice-$N.tar --clobber -R $GITHUB_REPOSITORY
+          cd f && git init -q -b slice-$N . && git add . && git -c user.name=PythiaLearning -c user.email=PythiaLearning@users.noreply.github.com commit -qm "film slice $N" && git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" slice-$N

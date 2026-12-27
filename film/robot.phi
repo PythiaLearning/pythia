@@ -1,0 +1,25 @@
+# a robot holding a flower
+size 1920 1080
+seconds 4
+camera 0.0100+5.5407*sin(0.2776+0.34*t) 2.3131 0.0900+5.5407*cos(0.2776+0.34*t) look 0.01 0.678698 0.09 lens 50
+sky studio 0.95
+panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
+back #d8d1c5
+floor matte #dcd5c8 fade 10.314
+ink = plastic #17181b rough 0.4
+steel = metal #b9bcc2 rough 0.3
+leaf = matte #4c9a3f
+m1 = paint #e9e6df
+m2 = plastic #f04e7a rough 0.4
+shape Robot m {
+  box 0.7 0.68 0.46 round 0.08 at 0 0.84 0 m; box 0.56 0.44 0.44 round 0.1 at 0 1.46 0 m; cylinder 0.09 0.1 at 0 1.2 0 steel; box 0.44 0.26 0.04 round 0.02 at 0 1.47 0.22 ink; cylinder 0.018 0.2 at 0 1.76 0 steel; ball 0.05 at 0 1.88 0 glow #ff4f00 6
+  repeat 2 as i { s = i*2-1; ball 0.05 at s*0.1 1.49 0.235 glow #4fd8ff 5; cylinder 0.07 0.06 at s*0.31 1.46 0 turn 0 0 90 steel; ball 0.1 at s*0.4 1.08 0 steel; capsule 0.075 0.5 at s*0.45 0.82 0 m; ball 0.09 at s*0.45 0.54 0 steel; capsule 0.1 0.46 at s*0.18 0.33 0 steel; box 0.24 0.13 0.34 round 0.05 at s*0.18 0.07 0.05 m }
+  box 0.36 0.24 0.03 round 0.01 at 0 0.88 0.23 steel; repeat 3 as i { ball 0.028 at i*0.1-0.1 0.92 0.255 glow hsl(i*0.3,1,0.5) 3 }
+}
+shape Flower m {
+  tube 0 0 0, 0.05 0.4 0, -0.02 0.8 0, 0 1.1 0 thick 0.03 leaf
+  ball 0.2 0.035 0.08 at 0.2 0.4 0 turn 0 20 35 leaf; ball 0.2 0.035 0.08 at -0.18 0.55 0 turn 0 -20 -35 leaf
+  group at 0 1.12 0.03 turn 62 0 0 { repeat 10 as i { group turn i*36 { ball 0.19 0.035 0.095 at 0.28 0.02 0 turn 0 0 12 m } }; ball 0.15 0.08 0.15 at 0 0.03 0 plastic #f6b52e rough 0.7 }
+}
+Robot m1 at 0 0 -0.024 scale 0.883
+Flower m2 at 0.286 0.375 0.259 scale 0.445

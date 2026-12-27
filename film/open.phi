@@ -1,0 +1,15 @@
+# "OPEN" in neon
+size 1920 1080
+seconds 4
+camera 0.0000+5.6020*sin(0.3177+0.5*t) 1.8772 0.0000+5.6020*cos(0.3177+0.5*t) look 0 0.224782 0 lens 50
+sky #0d0820 #160d30 #05040a
+panel -1 0.5 0.6 size 0.5 0.9 #ff2fb0 strength 9
+panel 1 0.5 0.5 size 0.5 0.9 #1fd0ff strength 9
+panel 0 1 0.2 size 0.6 0.2 #ffffff strength 3
+back #0a0616 #23104a
+floor plastic #14121f rough 0.18 fade 15.478
+m1 = paint #ff4f00
+shape Letters0 m {
+  text "OPEN" height 1 depth 0.32 bevel 0.035 m
+}
+Letters0 m1 at 0 0 0 scale 0.782

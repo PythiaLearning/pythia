@@ -1,16 +1,10 @@
-size 1280 720
-seconds 5.6
-fps 30
-k = ease(t,2.5,4.9)
-el = mix(27,89.95,k)*pi/180
-az = mix(34-t*1.5,0,ease(t,2.5,4.5))*pi/180
-kd = ease(t,2.2,3.8)
-up = 52+ease(t,0.5,2.2)*36
-d = mix(650+ease(t,0.6,2.2)*190,1222.2,kd)
-camera d*cos(el)*sin(az) mix(up,0,k)+d*sin(el) d*cos(el)*cos(az) look 0 mix(up,0,k) 0 lens 50
-sky studio 0.9
+# a 30 x 30 cm box with a lid
+size 1920 1080
+seconds 4
+camera -6.5627+1047.3580*sin(0.4050+0.2*t) 507.2792 19.3977+1047.3580*cos(0.4050+0.2*t) look -6.56273 17.6953 19.3977 lens 50
+sky studio 0.95
 panel -1 0.9 0.6 size 0.8 0.5 #fff0dc strength 3
-back #e6e0d5 #d9d2c5
+back #d8d1c5
 floor matte #dcd5c8 fade 1500
-sheet 3 size 800 450 kerf 0.15 apart ease(t,1.2,2.2)*40*(1-ease(t,2.6,3.6)) laid clamp((t-2.45)/2.5,0,1)
-case 240 90 150 lid ease(t,0.5,1.4)*62*(1-ease(t,2.6,3.6)) cells 3 2 sit
+sheet 3
+case 300 120 300 lid 42 sit

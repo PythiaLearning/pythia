@@ -1,0 +1,30 @@
+# a red car in the city
+size 1920 1080
+seconds 4
+camera 0.0000+4.9577*sin(0.3177+0.5*t) 1.7837 0.0000+4.9577*cos(0.3177+0.5*t) look 0 0.32093 0 lens 50
+sky day 0.9
+sun 1 1.6 1.2 strength 2.4 size 3
+back #9dc3e2 #e4ebf0
+floor matte #75787d fade 27.152
+ink = plastic #17181b rough 0.4
+steel = metal #b9bcc2 rough 0.3
+glass2 = plastic #1c2c3c rough 0.05 coat 1
+m1 = paint #e0252b
+around = plastic #2b3a4d rough 0.15 coat 1
+shape Car m {
+  box 2.2 0.34 0.96 round 0.13 at 0 0.42 0 m; box 1.2 0.4 0.82 round 0.17 at -0.1 0.72 0 m; box 1.06 0.26 0.84 round 0.1 at -0.1 0.74 0 glass2; box 0.98 0.24 0.7 round 0.1 at -0.1 0.735 0 ink; box 1.26 0.26 0.62 round 0.11 at -0.1 0.735 0 glass2
+  repeat 4 as i { group at (i%2-0.5)*1.36 0.24 (floor(i/2)-0.5)*0.86 turn 90 0 0 { cylinder 0.24 0.17 round 0.05 ink; cylinder 0.14 0.19 round 0.02 steel } }
+  repeat 2 as i { s = i*2-1; ball 0.04 0.07 0.1 at 1.08 0.47 s*0.32 glow #fff2cf 6; box 0.03 0.07 0.2 round 0.01 at -1.09 0.48 s*0.32 glow #ff2a1c 3 }; box 0.03 0.07 0.4 at 1.095 0.36 0 ink
+}
+shape Skyscraper m {
+  box 1 2.8 1 at 0 1.4 0 m; box 0.7 0.3 0.7 at 0 2.95 0 m; cylinder 0.02 0.6 at 0 3.4 0 steel
+  repeat 14 as j { repeat 5 as i { if rand(i,j) > 0.3 { box 0.13 0.11 0.02 at i*0.18-0.36 0.24+j*0.19 0.5 glow #ffdf9e 2 } else { box 0.13 0.11 0.02 at i*0.18-0.36 0.24+j*0.19 0.5 ink }; if rand(i,j,3) > 0.3 { box 0.02 0.11 0.13 at 0.5 0.24+j*0.19 i*0.18-0.36 glow #ffdf9e 2 } else { box 0.02 0.11 0.13 at 0.5 0.24+j*0.19 i*0.18-0.36 ink } } }
+}
+Car m1 at -0.008 0 0 scale 1.034
+Skyscraper around at -3.2 0 -3.817 scale 1.1
+Skyscraper around at -1.6 0 -4.617 scale 1.4
+Skyscraper around at 0.1 0 -4.217 scale 1
+Skyscraper around at 1.7 0 -4.817 scale 1.5
+Skyscraper around at 3.3 0 -3.917 scale 1.15
+Skyscraper around at -4.9 0 -5.017 scale 1.3
+Skyscraper around at 5 0 -5.217 scale 1.3

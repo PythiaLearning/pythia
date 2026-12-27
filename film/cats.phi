@@ -1,0 +1,29 @@
+# three bouncing cats with hats
+size 1920 1080
+seconds 4
+camera -0.0020+9.8186*sin(0.3176+0.5*t) 3.9927 0.0040+9.8186*cos(0.3176+0.5*t) look -0.002 1.09589 0.004 lens 50
+sky studio 0.95
+panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
+back #d8d1c5
+floor matte #dcd5c8 fade 22.569
+ink = plastic #17181b rough 0.4
+snow = matte #f7f6f2
+cream = matte #efe3cc
+red2 = plastic #d8232a rough 0.35
+pink = matte #f2a0b0
+m1 = matte #e08a3c
+m2 = velvet #1c1d22
+shape Cat m {
+  lathe 0 0, 0.34 0.02, 0.38 0.26, 0.24 0.66, 0.15 0.86, 0 0.9 curve m
+  ball 0.32 0.28 0.28 at 0 1.02 0.05 m; repeat 2 as i { s = i*2-1; cone 0.12 0.24 at s*0.19 1.31 0.04 turn 0 0 s*-14 m; cone 0.07 0.16 at s*0.188 1.29 0.075 turn 0 0 s*-14 pink; ball 0.045 0.06 0.03 at s*0.12 1.07 0.3 ink; ball 0.014 at s*0.12+0.015 1.095 0.328 snow; ball 0.09 0.065 0.06 at s*0.055 0.95 0.29 cream; capsule 0.09 0.5 at s*0.15 0.24 0.24 m; ball 0.1 0.07 0.13 at s*0.15 0.06 0.3 m; repeat 3 as j { tube s*0.09 0.95 0.33, s*0.42 0.91+j*0.045 0.3 thick 0.005 snow } }
+  ball 0.03 0.022 0.02 at 0 0.995 0.345 pink; tube 0.2 0.08 -0.2, 0.52 0.1 -0.1, 0.56 0.4 -0.05, 0.42 0.62 -0.05 thick 0.07 0.065 0.05 m
+}
+shape Hat m {
+  cylinder 0.56 0.05 round 0.02 at 0 0.03 0 m; cylinder 0.33 0.62 top 0.36 round 0.02 at 0 0.35 0 m; cylinder 0.345 0.12 at 0 0.13 0 red2
+}
+Cat m1 at -1.311 0+abs(sin((t+0)*pi))*1.12 -0.018 scale 0.955
+Cat m1 at -0.099 0+abs(sin((t+0.23)*pi))*1.12 -0.018 scale 0.955
+Cat m1 at 1.113 0+abs(sin((t+0.46)*pi))*1.12 -0.018 scale 0.955
+Hat m2 at -1.311 1.201+abs(sin((t+0)*pi))*1.12 0.004 scale 0.734
+Hat m2 at -0.099 1.201+abs(sin((t+0.23)*pi))*1.12 0.004 scale 0.734
+Hat m2 at 1.113 1.201+abs(sin((t+0.46)*pi))*1.12 0.004 scale 0.734

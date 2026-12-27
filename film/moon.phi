@@ -1,0 +1,33 @@
+# an astronaut riding a horse on the moon
+size 1920 1080
+seconds 4
+camera 0.0000+10.9470*sin(0.2776+0.34*t) 4.4328 0.0000+10.9470*cos(0.2776+0.34*t) look 0 1.2036 0 lens 50
+sky #0a0d18 #0a0d18 #15151a
+sun -1 0.9 0.8 strength 5 size 1
+panel 1 0.4 0.5 size 0.3 #8fb0ff strength 2
+back #04050a #0a0d18
+floor matte #a5a29c noise #7f7c76 1.2 bump 0.5 fade 35.282
+repeat 140 as i { ball 0.02+rand(i)*0.03 at (rand(i,1)-0.5)*27.442 (rand(i,2)-0.35)*17.249 -8.625-rand(i,3)*6 glow #ffffff 4 }
+ink = plastic #17181b rough 0.4
+snow = matte #f7f6f2
+cream = matte #efe3cc
+steel = metal #b9bcc2 rough 0.3
+red2 = plastic #d8232a rough 0.35
+m1 = matte #f1f0ed
+m2 = matte #8a5230
+around = plastic #1f62c4 noise #3f9a4a 0.42 rough 0.35
+shape Astronaut m {
+  box 0.6 0.62 0.42 round 0.16 at 0 0.88 0 m; ball 0.33 at 0 1.5 0 m; ball 0.27 0.23 0.2 at 0 1.51 0.17 metal #d99a2b rough 0.05; box 0.5 0.6 0.2 round 0.06 at 0 0.98 -0.28 snow; box 0.26 0.16 0.05 round 0.02 at 0 0.92 0.22 steel; ball 0.02 at -0.06 0.94 0.25 glow #ff3020 4; ball 0.02 at 0.05 0.94 0.25 glow #4fd8ff 4
+  repeat 2 as i { s = i*2-1; capsule 0.12 0.62 at s*0.4 0.88 0.05 turn -14 0 s*16 m; ball 0.11 at s*0.48 0.6 0.12 steel; capsule 0.15 0.6 at s*0.17 0.38 0 m; box 0.27 0.16 0.38 round 0.07 at s*0.17 0.08 0.05 steel; box 0.05 0.12 0.03 at s*0.24 1.12 0.2 red2 }
+}
+shape Horse m {
+  ball 0.34 0.36 0.68 at 0 1.05 0 m; tube 0 1.2 0.5, 0 1.5 0.72, 0 1.75 0.82 thick 0.24 0.19 0.15 m; ball 0.14 0.15 0.3 at 0 1.72 1 turn 28 0 0 m; ball 0.105 0.09 0.09 at 0 1.6 1.22 cream
+  repeat 2 as i { s = i*2-1; ball 0.03 at s*0.12 1.8 0.98 ink; cone 0.05 0.16 at s*0.07 1.96 0.8 m; tube s*0.18 0.9 0.45, s*0.18 0.5 0.48, s*0.18 0.05 0.45 thick 0.11 0.07 0.065 m; tube s*0.18 0.9 -0.45, s*0.18 0.5 -0.52, s*0.18 0.05 -0.48 thick 0.13 0.07 0.065 m; cylinder 0.08 0.1 at s*0.18 0.05 0.45 ink; cylinder 0.08 0.1 at s*0.18 0.05 -0.48 ink }
+  repeat 9 as i { ball 0.05 0.12 0.1 at 0 1.4+i*0.065 0.42+i*0.04 turn -30 0 0 ink }; tube 0 1.2 -0.64, 0 1 -0.86, 0 0.55 -0.84 thick 0.05 0.09 0.03 ink
+}
+shape Earth m {
+  ball 0.8 at 0 0.8 0 turn 0 40 20 m
+}
+Astronaut m1 at 0 1.292 0.005 scale 0.984
+Horse m2 at 0 0 -0.174 scale 0.917
+Earth around at 2.6 3.992 -7.42 scale 0.96
