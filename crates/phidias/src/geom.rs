@@ -17,6 +17,7 @@ impl Mesh {
     /// Drop triangles without a surface, which only cost time.
     pub fn clean(mut self) -> Mesh { let p = &self.p; self.tri.retain(|t| { let (a, b, c) = (p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]); let x = (b - a).cross(c - a); x.dot(x) > 1e-20 }); self }
     /// Volume inside a closed mesh; negative when its triangles face inwards.
+    pub fn area(&self) -> f32 { self.tri.iter().map(|t| { let (a, b, c) = (self.p[t[0] as usize], self.p[t[1] as usize], self.p[t[2] as usize]); (b - a).cross(c - a).len() * 0.5 }).sum() }
     pub fn volume(&self) -> f32 { self.tri.iter().map(|t| { let (a, b, c) = (self.p[t[0] as usize], self.p[t[1] as usize], self.p[t[2] as usize]); a.dot(b.cross(c)) }).sum::<f32>() / 6.0 }
     /// Is every edge shared by exactly two triangles, once in each direction? Points at the same place count as one.
     pub fn closed(&self) -> bool {
@@ -158,7 +159,11 @@ pub fn extrude(rings: &[Vec<P2>], d: f32, bev: f32, steps: usize) -> Mesh {
 /// A surface where `f` is zero, inside where it is below, sampled on a grid of cells of size `c` (surface nets).
 pub fn skin(f: &(dyn Fn(V3) -> f32 + Sync), b: Aabb, c: f32) -> Mesh {
     let lo = b.lo - V3::all(c * 1.5); let d = b.hi + V3::all(c * 1.5) - lo; let n = [(d.x / c).ceil() as usize + 1, (d.y / c).ceil() as usize + 1, (d.z / c).ceil() as usize + 1]; let at = |i: usize, j: usize, k: usize| lo + v3(i as f32, j as f32, k as f32) * c; let id = |i: usize, j: usize, k: usize| (k * n[1] + j) * n[0] + i;
-    let row = |k: usize| -> Vec<f32> { let mut v = Vec::with_capacity(n[0] * n[1]); for j in 0..n[1] { for i in 0..n[0] { v.push(f(at(i, j, k))) } } v };
+    let w = 6; let nb = n.map(|x| x.div_ceil(w)); let reach = c * w as f32 * 0.5 * 1.7321 * 1.35 + c * 2.0; let mid = |i: usize, j: usize, k: usize| lo + (v3(i as f32, j as f32, k as f32) * w as f32 + V3::all(w as f32 * 0.5 - 0.5)) * c;
+    let slab = |k: usize| -> Vec<f32> { let mut v = Vec::with_capacity(nb[0] * nb[1]); for j in 0..nb[1] { for i in 0..nb[0] { v.push(f(mid(i, j, k))) } } v };
+    #[cfg(feature = "parallel")] let rough: Vec<f32> = { use rayon::prelude::*; (0..nb[2]).into_par_iter().flat_map_iter(slab).collect() };
+    #[cfg(not(feature = "parallel"))] let rough: Vec<f32> = (0..nb[2]).flat_map(slab).collect();
+    let row = |k: usize| -> Vec<f32> { let mut v = Vec::with_capacity(n[0] * n[1]); for j in 0..n[1] { for i in 0..n[0] { let r = rough[(k / w * nb[1] + j / w) * nb[0] + i / w]; v.push(if r.abs() > reach { r } else { f(at(i, j, k)) }) } } v };
     #[cfg(feature = "parallel")] let g: Vec<f32> = { use rayon::prelude::*; (0..n[2]).into_par_iter().flat_map_iter(|k| row(k)).collect() };
     #[cfg(not(feature = "parallel"))] let g: Vec<f32> = (0..n[2]).flat_map(row).collect();
     let mut m = Mesh::default(); let mut vid = vec![u32::MAX; g.len()];

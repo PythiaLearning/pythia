@@ -31,7 +31,7 @@ pub fn noise(p: V3) -> f32 {
     l(l(l(lattice(x, y, z), lattice(x + 1, y, z), k.x), l(lattice(x, y + 1, z), lattice(x + 1, y + 1, z), k.x), k.y), l(l(lattice(x, y, z + 1), lattice(x + 1, y, z + 1), k.x), l(lattice(x, y + 1, z + 1), lattice(x + 1, y + 1, z + 1), k.x), k.y), k.z)
 }
 pub fn fbm(mut p: V3, n: usize) -> f32 { let (mut s, mut a, mut t) = (0.0, 0.5, 0.0); for _ in 0..n { s += a * noise(p); t += a; a *= 0.5; p = v3(p.y + 17.3, p.z - 4.1, p.x + 9.7) * 2.03 } s / t }
-fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 fn paint(m: &Mat, p: V3) -> V3 {
     match m.pat {
         Pattern::None => m.color,

@@ -8,6 +8,7 @@ pub mod trace;
 pub mod post;
 pub mod font;
 pub mod flat;
+pub mod melt;
 pub mod forms;
 pub mod file;
 pub mod lang;
