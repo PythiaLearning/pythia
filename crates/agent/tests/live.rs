@@ -8,7 +8,7 @@ use std::time::Instant;
 #[test]
 #[ignore]
 fn real_tokens_add_up() {
-    let net = Http::new(""); let head = chain::now(&net).unwrap(); let days = |d: u64| head - d * 86_400 * 7; let all = chain::graduates(&net, days(9), days(1)).unwrap(); println!("{} tokens left the launch curve between nine days ago and yesterday", all.len()); assert!(all.len() > 5);
+    let net = Http::new(""); let head = chain::now(&net).unwrap(); let days = |d: u64| head - d * 86_400 * 7; let all = chain::graduates(&net, days(45), days(1)).unwrap(); println!("{} tokens left the launch curve in the last 45 days, {} were launched yesterday", all.len(), chain::launches(&net, days(1), head).unwrap().len()); assert!(all.len() > 5);
     let (mut read, mut slow) = (0, 0.0f64);
     for k in 0..6 {
         let (token, block) = &all[(k * 37 + head as usize % 31) % all.len()]; let at = block + 25_200; let t = Instant::now(); let r = chain::check_at(&net, token, &Rules::default(), Some(at), &mut |_| {}).unwrap(); let s = t.elapsed().as_secs_f64(); slow = slow.max(s);

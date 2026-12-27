@@ -174,6 +174,8 @@ pub fn since(net: &dyn Net, facts: &J) -> Res<Option<f64>> {
 }
 /// The tokens of Pons that left the launch curve between two blocks, with the block it happened in.
 pub fn graduates(net: &dyn Net, from: u64, to: u64) -> Res<Vec<(String, u64)>> { Ok(logs(net, FACTORY, json!([GRADUATED]), from.max(SINCE), to)?.iter().map(|l| (who(&topic(l, 1)), block(&l["blockNumber"]))).collect()) }
+/// Every token launched on Pons between two blocks.
+pub fn launches(net: &dyn Net, from: u64, to: u64) -> Res<Vec<(String, u64)>> { Ok(logs(net, FACTORY, json!([LAUNCHED]), from.max(SINCE), to)?.iter().map(|l| (who(&topic(l, 1)), block(&l["blockNumber"]))).collect()) }
 /// The last block of the chain.
 pub fn now(net: &dyn Net) -> Res<u64> { Ok(block(&net.rpc("eth_blockNumber", json!([]))?)) }
 
@@ -245,7 +247,8 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     // what the same wallet launched before
     let mut past: Vec<(String, u64)> = vec![]; let mut grown = 0;
     if pons { on("what the deployer launched before"); for l in logs(net, FACTORY, json!([LAUNCHED, J::Null, J::Null, pad(&deployer)]), SINCE, head)? { let a = who(&topic(&l, 1)); if a != token { past.push((a, block(&l["blockNumber"]))) } }
-        let list = json!(past.iter().rev().take(200).map(|p| pad(&p.0)).collect::<Vec<_>>()); if !past.is_empty() { grown = logs(net, FACTORY, json!([GRADUATED, list]), past.iter().map(|p| p.1).min().unwrap_or(0), head)?.len() } }
+        // the node takes one token at a time over a long stretch, so all the graduates are read and matched here
+        if let Some(a) = past.iter().map(|p| p.1).min() { let all: BTreeSet<String> = graduates(net, a, head)?.into_iter().map(|g| g.0).collect(); grown = past.iter().filter(|p| all.contains(&p.0)).count() } }
 
     // ---------- the checks ----------
     let mut vals = serde_json::Map::new(); macro_rules! val { ($k:expr, $v:expr) => { { vals.insert($k.to_string(), json!($v)); } } }

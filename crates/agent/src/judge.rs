@@ -89,6 +89,10 @@ impl Desk {
     pub fn seen(&self) -> Vec<J> {
         let mut v: Vec<J> = fs::read_dir(self.dir.join("tokens")).into_iter().flatten().flatten().map(|e| read(&e.path())).filter(|j| j["address"].is_string()).map(|j| json!({"address": j["address"], "name": j["name"], "symbol": j["symbol"], "flags": j["flags"], "at": j["at"], "keep": self.called(j["address"].as_str().unwrap_or("")).map(|c| c.keep)})).collect(); v.sort_by_key(|j| -j["at"].as_i64().unwrap_or(0)); v
     }
+    pub fn dir(&self) -> &Path { &self.dir }
+    /// Worth waking the user for: they would keep it, or, while they never judged anything, no rule is broken.
+    /// What could not be read does not count as good.
+    pub fn wants(&self, r: &Report) -> bool { let read = ["wallet", "top", "launch"].iter().all(|k| r.facts["values"][*k].is_number()); read && match self.guess(&r.facts) { Some(g) => g.keep == Some(true), None => r.flags() == 0 } }
     pub fn forget(&self, address: &str) -> Res<()> { let a = find_address(address).ok_or("not a token")?; fs::remove_file(self.dir.join("tokens").join(format!("{a}.json"))).map_err(|e| e.to_string()) }
 }
 
