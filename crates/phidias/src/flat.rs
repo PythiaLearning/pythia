@@ -8,10 +8,10 @@ pub type P = [f64; 2];
 /// An outline and its holes: the outline turns left, the holes turn right.
 pub type Part = Vec<Vec<P>>;
 
-/// What the boards are cut from, and how.
+/// What the boards are cut from, and how. A width of 0 stands for the smallest usual sheet that holds everything.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet { /** how thick */ pub t: f64, pub w: f64, pub h: f64, /** the width of the line that the laser burns */ pub kerf: f64, /** how long a tab is, or 0 to choose */ pub tabs: f64, /** between two parts on the sheet */ pub margin: f64, /** room left around a tab */ pub play: f64, /** how far the boards are pulled away from each other */ pub apart: f64, /** 0 put together, 1 flat on the sheet */ pub laid: f64 }
-impl Default for Sheet { fn default() -> Sheet { Sheet { t: 3.0, w: 600.0, h: 400.0, kerf: 0.15, tabs: 0.0, margin: 4.0, play: 0.0, apart: 0.0, laid: 0.0 } } }
+impl Default for Sheet { fn default() -> Sheet { Sheet { t: 3.0, w: 0.0, h: 0.0, kerf: 0.15, tabs: 0.0, margin: 4.0, play: 0.0, apart: 0.0, laid: 0.0 } } }
 
 #[derive(Clone, Debug, Default)]
 pub struct Board { /** the outline as it was asked for, then as it is cut */ pub parts: Vec<Part>, /** what is only engraved */ pub marks: Vec<Part>, /** its middle, with its face towards z */ pub m: M34, /** holds to nothing */ pub loose: bool, pub hidden: bool, pub line: u32, pub key: u64, pub mat: Option<crate::scene::Mat> }
@@ -124,6 +124,10 @@ pub fn clash(a: &Board, b: &Board, t: f64) -> f64 {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spot { pub sheet: usize, /** where the middle of the board goes */ pub x: f64, pub y: f64, /** a quarter turn */ pub turned: bool }
+/// The sheets that laser cutters and shops usually take, then a whole panel of plywood.
+const USUAL: [(f64, f64); 7] = [(300.0, 200.0), (400.0, 300.0), (600.0, 400.0), (900.0, 600.0), (1300.0, 900.0), (1600.0, 1000.0), (2440.0, 1220.0)];
+/// Choose the sheet when the text does not: the smallest that holds everything, or the one that takes the fewest.
+pub fn choose(boards: &[Board], sh: &Sheet) -> Sheet { if sh.w > 0.0 { return *sh } let mut best: Option<(usize, Sheet)> = None; for (w, h) in USUAL { let s = Sheet { w, h, ..*sh }; if let Ok(p) = pack(boards, &s) { let n = p.iter().map(|x| x.sheet + 1).max().unwrap_or(1); if best.is_none_or(|b| n < b.0) { best = Some((n, s)) } if n == 1 { break } } } best.map_or(Sheet { w: 2440.0, h: 1220.0, ..*sh }, |b| b.1) }
 /// A place for each board, the largest first, as low and as far left as it fits.
 pub fn pack(boards: &[Board], sh: &Sheet) -> Res<Vec<Spot>> {
     let size: Vec<(P, P)> = boards.iter().map(|b| bounds(&b.parts)).collect(); let g = sh.margin.max(sh.kerf); let (sw, shh) = (sh.w - g, sh.h - g); let mut o = vec![Spot { sheet: 0, x: 0.0, y: 0.0, turned: false }; boards.len()]; let mut order: Vec<usize> = (0..boards.len()).collect(); let wh = |i: usize| (size[i].1[0] - size[i].0[0] + g, size[i].1[1] - size[i].0[1] + g); order.sort_by(|&a, &b| { let (p, q) = (wh(a), wh(b)); (q.0.max(q.1)).total_cmp(&p.0.max(p.1)).then(a.cmp(&b)) });
@@ -169,14 +173,23 @@ pub enum Line { Circle(P, f64), Path(P, Vec<Step>) }
 pub fn trace(r: &[P]) -> Line {
     let tol = 0.012; let n = r.len(); let circle = |a: P, b: P, c: P| -> Option<(P, f64)> { let (bx, by, cx, cy) = (b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]); let d = 2.0 * (bx * cy - by * cx); if d.abs() < 1e-9 { return None } let (e, f) = (bx * bx + by * by, cx * cx + cy * cy); let u = [(cy * e - by * f) / d, (bx * f - cx * e) / d]; Some(([a[0] + u[0], a[1] + u[1]], u[0].hypot(u[1]))) };
     let on = |c: &(P, f64), p: P| ((p[0] - c.0[0]).hypot(p[1] - c.0[1]) - c.1).abs() < tol; let mid = |c: &(P, f64), a: P, b: P| on(c, [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5]);
-    if n >= 12 { if let Some(c) = circle(r[0], r[n / 3], r[2 * n / 3]) { if r.iter().all(|&p| on(&c, p)) && (0..n).all(|i| mid(&c, r[i], r[(i + 1) % n])) { return Line::Circle(c.0, c.1) } } }
+    if n >= 12 { if let Some(c) = circle(r[0], r[n / 3], r[2 * n / 3]) { let round: f64 = (0..n).map(|i| { let (a, b) = (r[i], r[(i + 1) % n]); let (u, v) = ([a[0] - c.0[0], a[1] - c.0[1]], [b[0] - c.0[0], b[1] - c.0[1]]); (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]) }).sum(); /* once around, or it is only a sliver that a large circle would touch */ if round.abs() > 6.2 && r.iter().all(|&p| on(&c, p)) && (0..n).all(|i| mid(&c, r[i], r[(i + 1) % n])) { return Line::Circle(c.0, c.1) } } }
     // start at a corner, so that no arc is cut in two
     let ang = |i: usize| { let (a, b, c) = (r[(i + n - 1) % n], r[i], r[(i + 1) % n]); let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]); (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]).abs() }; let long = |i: usize| (r[(i + 1) % n][0] - r[i][0]).hypot(r[(i + 1) % n][1] - r[i][1]); let sharp = |i: usize| { let a = ang(i); if a > 0.4 { a } else { 0.0 } }; let from = (0..n).max_by(|&a, &b| sharp(a).total_cmp(&sharp(b)).then(long(a).total_cmp(&long(b)))).unwrap_or(0); let q = |i: usize| r[(from + i) % n];
     let mut o = vec![]; let mut i = 0; while i < n {
-        let mut j = i + 1; let mut arc = None; if i + 3 <= n { if let Some(c) = circle(q(i), q(i + 1), q(i + 2)) { if c.1 < 5000.0 && mid(&c, q(i), q(i + 1)) && mid(&c, q(i + 1), q(i + 2)) { let way = |k: usize| { let (a, b) = (q(k), q(k + 1)); (a[0] - c.0[0]) * (b[1] - c.0[1]) - (a[1] - c.0[1]) * (b[0] - c.0[0]) }; let s = way(i).signum(); let mut k = i + 2; let mut fit = c; while k < n { let Some(f) = circle(q(i), q((i + k + 1) / 2), q(k + 1)) else { break }; if way(k).signum() != s || !(i..=k + 1).all(|m| on(&f, q(m))) || !(i..=k).all(|m| mid(&f, q(m), q(m + 1))) { break } k += 1; fit = f } if k - i >= 4 { let a = |p: P| (p[1] - fit.0[1]).atan2(p[0] - fit.0[0]); let mut w = (a(q(k)) - a(q(i))) * s; while w <= 0.0 { w += std::f64::consts::TAU } arc = Some(s * (w * 0.25).tan()); j = k } } } }
+        let mut j = i + 1; let mut arc = None; if i + 4 <= n {
+            // the angle from one point to the next around a centre: all of them turn the same way, and their sum is the arc
+            let step = |c: &(P, f64), k: usize| { let (a, b) = (q(k), q(k + 1)); let (u, v) = ([a[0] - c.0[0], a[1] - c.0[1]], [b[0] - c.0[0], b[1] - c.0[1]]); (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]) };
+            let fits = |k: usize| -> Option<f64> { let c = circle(q(i), q((i + k) / 2), q(k))?; if c.1 > 5000.0 { return None } let mut sum = 0.0; let first = step(&c, i).signum(); for m in i..k { let w = step(&c, m); if w * first <= 0.0 || !on(&c, q(m)) || !mid(&c, q(m), q(m + 1)) { return None } sum += w } (sum.abs() < 6.0).then_some(sum) };
+            let mut k = i + 4; while k <= n { match fits(k) { Some(w) => { arc = Some((w * 0.25).tan()); j = k; k += 1 } None => break } }
+        }
         o.push(Step { to: q(j), bulge: arc.unwrap_or(0.0) }); i = j;
-    } Line::Path(q(0), o)
+    } let l = Line::Path(q(0), o); if n > 6000 || apart(&l, r) < 0.05 { l } else { Line::Path(q(0), (1..=n).map(|i| Step { to: q(i), bulge: 0.0 }).collect()) }
 }
+/// The points of a line of the drawing, close enough together to follow its arcs.
+pub fn walk(l: &Line) -> Vec<P> { match l { Line::Circle(c, r) => (0..720).map(|i| { let q = i as f64 / 720.0 * std::f64::consts::TAU; [c[0] + r * q.cos(), c[1] + r * q.sin()] }).collect(), Line::Path(a, s) => { let mut at = *a; let mut o = vec![]; for k in s { let w = 4.0 * k.bulge.atan(); let n = if k.bulge == 0.0 { 1 } else { ((w.abs() / 0.02).ceil() as usize).max(2) }; let (dx, dy) = (k.to[0] - at[0], k.to[1] - at[1]); let h = if k.bulge == 0.0 { 0.0 } else { (1.0 - k.bulge * k.bulge) / (4.0 * k.bulge) }; let c = [at[0] + dx * 0.5 - dy * h, at[1] + dy * 0.5 + dx * h]; for i in 0..n { if n == 1 { o.push(at) } else { let (z, y) = (w * i as f64 / n as f64).sin_cos(); let u = [at[0] - c[0], at[1] - c[1]]; o.push([c[0] + u[0] * y - u[1] * z, c[1] + u[0] * z + u[1] * y]) } } at = k.to } o } } }
+/// How far a line of the drawing goes from the outline it stands for, at most: the surface between them for the length of the outline, and the farthest point.
+pub fn apart(l: &Line, r: &[P]) -> f64 { let w = walk(l); let far = |a: &[P], b: &[P]| a.iter().map(|p| (0..b.len()).map(|i| { let (u, v) = (b[i], b[(i + 1) % b.len()]); let d = [v[0] - u[0], v[1] - u[1]]; let k = (((p[0] - u[0]) * d[0] + (p[1] - u[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-18)).clamp(0.0, 1.0); (p[0] - u[0] - d[0] * k).hypot(p[1] - u[1] - d[1] * k) }).fold(f64::MAX, f64::min)).fold(0.0, f64::max); far(&w, r).max(far(r, &w)) }
 /// One sheet: what is engraved, then what is cut, the holes before the outlines that let the part fall.
 #[derive(Clone, Debug, Default)]
 pub struct Page { pub marks: Vec<Line>, pub cuts: Vec<Line> }
@@ -249,8 +262,17 @@ mod tests {
     }
     #[test] fn holes_and_marks() {
         let st = fits("sheet 3\ncase 200 100 80 open {\n front { hole 10 at 50 0\n repeat 3 as i { hole 4 6 at i*20-60 20 turn 45 } }\n left { engrave \"OK\" height 20 } }"); assert_eq!(st.boards[0].parts[0].len(), 5); assert!(st.boards[0].parts[0].iter().any(|r| (turn(r) + 24.0).abs() < 1e-2)); let ink: f64 = st.boards[2].marks.iter().map(area).sum(); assert!(ink > 100.0 && ink < 600.0, "{ink}");
-        for (s, want) in [("case 8 200 30", "too small"), ("board 200 100\nboard 200 100 at 0 0 1", "same place"), ("hole 10", "between the { } of a board"), ("case 100 100 100 { hole 5 }", "say on which side"), ("case 100 100 100 open { top { hole 5 } }", "this case is open"), ("board 100 100 { ball 2 }", "only takes hole, engrave and add"), ("board 100 100 scale 2", "real size"), ("board 100 100 { hole 100 }", "leave nothing"), ("board 100 100\nsheet 3", "before the boards"), ("sheet 3 laid 1\nboard 900 900", "does not fit on a sheet"), ("sheet 3 kref .1", "Did you mean kerf")] { let e = match World::new(s) { Err(e) => e, Ok(_) => panic!("{s} plays") }; assert!(e.contains(want), "{s}: {e}") }
+        for (s, want) in [("case 8 200 30", "too small"), ("board 200 100\nboard 200 100 at 0 0 1", "same place"), ("hole 10", "between the { } of a board"), ("case 100 100 100 { hole 5 }", "say on which side"), ("case 100 100 100 open { top { hole 5 } }", "this case is open"), ("board 100 100 { ball 2 }", "only takes hole, engrave and add"), ("board 100 100 scale 2", "real size"), ("board 100 100 { hole 100 }", "leave nothing"), ("board 100 100\nsheet 3", "before the boards"), ("sheet 3 size 600 400 laid 1\nboard 900 900", "does not fit on a sheet"), ("sheet 3 laid 1\nboard 4000 90", "does not fit on a sheet"), ("sheet 3 kref .1", "Did you mean kerf")] { let e = match World::new(s) { Err(e) => e, Ok(_) => panic!("{s} plays") }; assert!(e.contains(want), "{s}: {e}") }
     }
+    /// Every line of every plan is the outline it stands for, whatever its curves: the scenes, letters, ovals, waves and hooks.
+    #[test] fn curves_are_followed() {
+        let mut all: Vec<Vec<P>> = vec![]; let mut take = |s: &str| for b in stage(s).boards.iter() { for p in b.parts.iter().chain(&b.marks) { all.extend(p.iter().cloned()); all.extend(p.clone().outline(&OutlineStyle::new(0.075).line_join(LineJoin::Miter(0.2))).into_iter().flatten()) } };
+        take(include_str!("../scenes/stand.phi")); take(include_str!("../scenes/plates.phi")); take(include_str!("../scenes/box.phi")); take("board 400 100 { engrave \"Sphinx 0123456789 & Qg@\" height 30 }"); take("board \"M0 40C0 0 60 0 60 40S120 80 120 40L120 120Q60 90 0 120Z\""); take("board \"M10 0A40 25 20 1 1 9 0Z\" height 77"); take("board \"M0 0H50Q55 0 55 5V30Q55 35 50 35H30Q25 35 25 40T20 45H5Q0 45 0 40Z\"");
+        for k in 0..60 { let f = k as f64; all.push((0..200).map(|i| { let a = i as f64 / 200.0 * std::f64::consts::TAU; let r = 30.0 + f * 0.4 * (a * (2 + k % 5) as f64).sin(); [snap(r * a.cos()), snap(r * a.sin() * (0.3 + f / 60.0))] }).collect()) }
+        for k in 1..40 { let (w, f) = (0.001 * (k * k) as f64, k as f64); let mut v: Vec<P> = (0..12 + k).map(|i| [snap(i as f64 * 0.1 * f), snap(w * (i as f64 * 0.7).sin())]).collect(); v.push([snap(f), 5.0 * w + 0.001]); all.push(v) } // slivers, nearly flat
+        let mut arcs = 0; for r in &all { for r in [r.clone(), r.iter().rev().cloned().collect()] { let l = trace(&r); let d = apart(&l, &r); assert!(d < 0.05, "{d} away: {l:?}"); let w = walk(&l); let (a, b) = if matches!(l, Line::Circle(..)) { (turn(&w).abs(), turn(&r).abs()) } else { (turn(&w), turn(&r)) }; assert!((a - b).abs() < 0.03 * r.windows(2).map(|p| (p[0][0] - p[1][0]).hypot(p[0][1] - p[1][1])).sum::<f64>().max(1.0), "{a} for {b}"); if let Line::Path(_, s) = l { arcs += s.iter().filter(|s| s.bulge != 0.0).count() } } } assert!(all.len() > 150 && arcs > 1000, "{} {arcs}", all.len());
+    }
+    #[test] fn a_sheet_is_chosen() { for (s, w) in [("case 300 300 300", 1300.0), ("board 40", 300.0), ("sheet 3\ncase 100 60 80 open", 300.0), ("sheet 3\ncase 160 90 110 open", 400.0), ("sheet 3 size 600 400\ncase 300 300 300", 600.0)] { let st = stage(s); let sh = st.sheet.unwrap(); assert_eq!(sh.w, w, "{s}"); assert!(plan(&st).unwrap().sheets.len() == if w == 600.0 { 6 } else { 1 }, "{s}") } }
     /// The parts stay on the sheet, apart from each other, and the line of the laser is outside of them by half its width.
     #[test] fn the_sheet_is_right() {
         let st = stage("sheet 3 size 500 420 kerf 0.2 margin 5\ncase 240 80 160 lid cells 4 3"); let sh = st.sheet.unwrap(); let p = pack(&st.boards, &sh).unwrap(); let boxes: Vec<(usize, P, P)> = st.boards.iter().zip(&p).map(|(b, s)| { let (lo, hi) = bounds(&b.parts); let (lo, hi) = if s.turned { ([-hi[1], lo[0]], [-lo[1], hi[0]]) } else { (lo, hi) }; (s.sheet, [lo[0] + s.x, lo[1] + s.y], [hi[0] + s.x, hi[1] + s.y]) }).collect();

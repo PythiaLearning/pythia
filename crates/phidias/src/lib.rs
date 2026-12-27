@@ -11,6 +11,7 @@ pub mod flat;
 pub mod forms;
 pub mod file;
 pub mod lang;
+pub mod say;
 pub mod world;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
