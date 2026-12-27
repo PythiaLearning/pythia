@@ -32,7 +32,7 @@ T.event.listen('deck', e => { if (e.payload.error) $('dkMsg').textContent = e.pa
 /** The first time the app opens, he introduces himself. One answer, and this is gone for good. */
 function meet() {
   const box = $('meet'); if (!box.hidden) return; box.hidden = false; box.classList.add('asleep');
-  $('meetSvg').innerHTML = PYTH.map((r, j) => [...r].map((k, i) => k === ' ' ? '' : `<rect class="${k === 'o' ? 'e' : 'b'}" x="${i + .05}" y="${j + .05}" width=".88" height=".88" rx=".14"/>`).join('')).join('') + PYTH.map((r, j) => [...r].map((k, i) => k === 'o' && j < 7 && (PYTH[j + 1] || '')[i] !== 'o' ? `<rect class="l" x="${i - .06}" y="${j + .3}" width="1.12" height=".34"/>` : '').join('')).join('');
+  $('meetSvg').innerHTML = pythSvg(SKIN, true);
   $('meetNo').onclick = async () => { await setPyth(); box.hidden = true; };
   $('meetYes').onclick = async () => {
     $('pyCopy').checked = true; await setPyth(); box.classList.remove('asleep'); $('meetH').textContent = 'He is in the corner. Copy a contract to wake him.'; $('meetP').textContent = 'He can also read every new launch on Pons, and call you for the ones you would keep.'; $('meetS').textContent = 'Both can be changed on the page Check a token. He learns faster if you train his eye first.';
@@ -47,7 +47,7 @@ T.event.listen('watch', e => watchText(e.payload)); T.event.listen('tokens-chang
 // ---------- the film, before it is saved ----------
 let filmOn = 0;
 function playFilm(rep) {
-  const dlg = $('filmBox'), c = $('filmCanvas'), x = c.getContext('2d'); c.width = FILM.w; c.height = FILM.h; const draw = tokenFilm(rep), id = ++filmOn, t0 = performance.now(); dlg.hidden = false; $('filmMsg').textContent = '';
+  const dlg = $('filmBox'), c = $('filmCanvas'), x = c.getContext('2d'); c.width = FILM.w; c.height = FILM.h; const draw = tokenFilm(rep, null, SKIN), id = ++filmOn, t0 = performance.now(); dlg.hidden = false; $('filmMsg').textContent = '';
   const step = n => { if (id !== filmOn) return; draw(x, Math.min(((n - t0) / 1000) % (FILM.secs + 1.2), FILM.secs - .01)); requestAnimationFrame(step); }; document.fonts.load('600 40px Geist').then(() => requestAnimationFrame(step));
   $('filmSave').onclick = async () => {
     if (!(await filmCodec())) { $('filmMsg').textContent = 'This system has no video encoder that X accepts. Save the image instead.'; return; }
@@ -56,3 +56,21 @@ function playFilm(rep) {
   };
 }
 const closeFilm = () => { filmOn++; $('filmBox').hidden = true; }; $('filmClose').onclick = closeFilm; $('filmBox').onclick = e => { if (e.target === $('filmBox')) closeFilm(); }; document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('filmBox').hidden) closeFilm(); });
+
+// ---------- what he wears ----------
+const holding = v => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+let WARD = { skin: 'pyth', wallet: '', need: 1e5 };
+function wear(id) { SKIN = skinOf(id); WARD.skin = SKIN.id; $('meetSvg').innerHTML = pythSvg(SKIN, true); drawSkins(); }
+function drawSkins() {
+  $('skins').innerHTML = SKINS.map(s => `<button type="button" data-s="${s.id}" aria-pressed="${s === SKIN}" class="${s.free || WARD.wallet ? '' : 'shut'}"><svg viewBox="1 0 18 22" aria-hidden="true">${pythSvg(s)}</svg><span>${s.name}</span></button>`).join('');
+  $('skins').querySelectorAll('button').forEach(b => b.onclick = async () => { const s = skinOf(b.dataset.s); if (!s.free && !WARD.wallet) { $('skMsg').textContent = `${s.name} opens with ${holding(WARD.need)} $PYTHIA. Paste your wallet address.`; $('skAdr').focus(); return; } const r = await invoke('skin_set', { skin: s.id }).catch(fail); if (r) wear(r.skin); });
+  $('skForm').hidden = !!WARD.wallet; $('skOut').hidden = !WARD.wallet; $('skText').textContent = WARD.wallet ? `Open for ${shortAdr(WARD.wallet)}.` : `The first one is for everyone. Hold ${holding(WARD.need)} $PYTHIA and the others are yours.`;
+}
+$('skForm').onsubmit = async e => {
+  e.preventDefault(); const a = $('skAdr').value.trim(); if (!/^0x[0-9a-f]{40}$/i.test(a)) { $('skMsg').textContent = 'A wallet address starts with 0x and has 42 characters.'; return; }
+  $('skGo').disabled = true; $('skMsg').textContent = 'Reading the chain…'; const r = await invoke('skin_wallet', { address: a }).catch(e => { $('skMsg').textContent = String(e); return null; }); $('skGo').disabled = false; if (!r) return;
+  if (!r.ok) { $('skMsg').textContent = `This wallet holds ${holding(r.held)} $PYTHIA. The skins open at ${holding(r.need)}.`; return; } WARD.wallet = r.wallet; $('skMsg').textContent = `This wallet holds ${holding(r.held)} $PYTHIA. All of them are yours.`; $('skAdr').value = ''; drawSkins();
+};
+$('skOut').onclick = async () => { const r = await invoke('skin_set', { skin: 'pyth' }).catch(fail); if (r) wear(r.skin); WARD.wallet = ''; $('skMsg').textContent = ''; drawSkins(); };
+T.event.listen('skin', e => { if (e.payload !== WARD.skin) wear(e.payload); }); T.event.listen('skin-back', () => { WARD.wallet = ''; drawSkins(); $('skMsg').textContent = `Your wallet holds less than ${holding(WARD.need)} $PYTHIA now, so Pyth is back to his first skin.`; });
+invoke('skin_get').then(r => { WARD = r; wear(r.skin); }, () => drawSkins());

@@ -24,6 +24,7 @@
       <label>GPU weights</label>
       <div class="seg" id="wfmt" role="group" aria-label="GPU weight format"><button data-w="auto" aria-pressed="true">Auto</button><button data-w="f16" aria-pressed="false">16</button><button data-w="q8" aria-pressed="false">8</button><button data-w="q4" aria-pressed="false">4</button></div>
       <div class="hw" id="hw">Looking for a GPU…</div>
+      <button type="button" class="btn ghost" id="pcOpen">Can my PC train AI?</button>
     </div>
   </aside>
 
@@ -174,6 +175,9 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
             <label class="sw"><input type="checkbox" id="pyCopy"><span><b>Wake up when I copy a contract</b><small>Anywhere on this computer. Anything else you copy is ignored.</small></span></label>
             <label class="sw"><input type="checkbox" id="pyWatch"><span><b>Watch every new launch on Pons</b><small>He calls you for the ones you would keep.</small></span></label>
             <p class="msg" id="pySeen" role="status"></p></div>
+          <div class="card"><h2>What he wears</h2><p class="mid" id="skText"></p><div class="skins" id="skins"></div>
+            <form class="row" id="skForm"><input class="field mono" id="skAdr" placeholder="0x… your wallet" spellcheck="false" autocomplete="off" aria-label="Your wallet address"><button class="btn" id="skGo">Open them</button></form>
+            <p class="msg" id="skMsg" role="status"></p><p class="mid small">Only the address is read, on the public node of the chain. Nothing to sign or connect.<button type="button" class="lnk" id="skOut" hidden>Forget my wallet</button></p></div>
           <div class="card" id="tkSeenCard" hidden><h2>Checked</h2><div class="mlist" id="tkSeen" style="margin:0"></div></div>
         </div>
       </div>
@@ -192,13 +196,18 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
   </main>
   <div class="film" id="filmBox" hidden><div class="filmin" role="dialog" aria-label="The film of this token"><canvas id="filmCanvas"></canvas><div class="row"><button class="btn hot" id="filmSave">Save the video…</button><button class="btn ghost" id="filmClose">Close</button><p class="msg" id="filmMsg" role="status"></p></div></div></div>
 </div>
+<div class="film" id="pcBox" hidden><div class="filmin" role="dialog" aria-label="Can my PC train AI?">
+  <div class="pcrun" id="pcRun"><h1>Can my PC train AI?</h1><p id="pcStage" role="status"></p><div class="pcbar"><i id="pcBar"></i></div><p class="mid">Pythia trains a model of 135M weights for a few seconds. Everything stays on this computer.</p><div class="row"><button class="btn hot" id="pcGo" hidden>Try again</button><button class="btn ghost" id="pcClose2">Close</button></div></div>
+  <div id="pcDone" hidden><canvas id="pcCanvas"></canvas><div class="row"><button class="btn hot" id="pcPost">Post on X</button><button class="btn" id="pcSave">Save the picture…</button><button class="btn ghost" id="pcAgain">Test again</button><button class="btn ghost" id="pcClose">Close</button></div><p class="msg" id="pcMsg" role="status"></p></div></div></div>
 <div id="toast" role="status"></div>
 <script src="card.js"></script>
+<script src="skins.js"></script>
 <script src="app.js"></script>
 <script src="chat.js"></script>
 <script src="supply.js"></script>
 <script src="film.js"></script>
 <script src="tokens.js"></script>
 <script src="deck.js"></script>
+<script src="pc.js"></script>
 </body>
 </html>

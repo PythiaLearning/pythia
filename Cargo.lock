@@ -3000,6 +3000,7 @@ dependencies = [
  "bytemuck",
  "pollster",
  "pythia-core",
+ "serde_json",
  "wgpu",
 ]
 

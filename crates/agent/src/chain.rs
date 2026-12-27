@@ -177,6 +177,11 @@ pub fn graduates(net: &dyn Net, from: u64, to: u64) -> Res<Vec<(String, u64)>> {
 /// Every token launched on Pons between two blocks.
 pub fn launches(net: &dyn Net, from: u64, to: u64) -> Res<Vec<(String, u64)>> { Ok(logs(net, FACTORY, json!([LAUNCHED]), from.max(SINCE), to)?.iter().map(|l| (who(&topic(l, 1)), block(&l["blockNumber"]))).collect()) }
 /// The last block of the chain.
+/// How much of a token of 18 decimals a wallet holds.
+pub fn held(net: &dyn Net, token: &str, wallet: &str) -> Res<f64> {
+    if !is_address(wallet) { return Err("This is not a wallet address: it starts with 0x and has 42 characters".into()) }
+    let r = net.rpc("eth_call", json!([{"to": token, "data": format!("0x70a08231{:0>64}", wallet[2..].to_lowercase())}, "latest"]))?; let s = r.as_str().unwrap_or(""); if s.len() < 66 { return Err("The chain did not say what this wallet holds".into()) } Ok(hex(&s[2..66]) / 1e18)
+}
 pub fn now(net: &dyn Net) -> Res<u64> { Ok(block(&net.rpc("eth_blockNumber", json!([]))?)) }
 
 /// Read a token and check it. `on` hears what is being read.

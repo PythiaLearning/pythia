@@ -44,6 +44,7 @@ def one(q):
     elif m=='eth_call':
         d=p[0]['data']; t=p[0]['to'].lower()
         if d=='0x0dfe1681': return {'jsonrpc':'2.0','id':q['id'],'error':{'message':'execution reverted'}}
+        if d.startswith('0x70a08231'): return {'jsonrpc':'2.0','id':q['id'],'result':'0x'+w(250_000e18 if d.endswith('5a'*20) else 1_200e18)}
         r={'0x06fdde03':st(name(t)),'0x95d89b41':st(''.join(c for c in name(t).upper() if c.isalpha())[:6]),'0x313ce567':'0x'+w(18),'0x18160ddd':'0x'+w(1e27)}.get(d,'0x'+w(1))
     return {'jsonrpc':'2.0','id':q['id'],'result':r}
 def launch(i):

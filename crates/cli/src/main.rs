@@ -30,6 +30,7 @@ USAGE
   pythia predict <model> [--adapter DIR] --prompt TEXT [--top 10]   next-token probabilities
   pythia bench <model> [--seq 256] [--batch 4] [--lora 16] [--steps 5] [--full]
   pythia gpu-info
+  pythia pc [--json]                   can this computer train an AI, and how large a one? about fifteen seconds
 
 GPU (NVIDIA, AMD, Intel through Vulkan or DirectX 12; Apple through Metal)
   add --gpu to train (LoRA), generate and eval; --weights f16 (default) | q8 | q4 | f32
@@ -274,6 +275,7 @@ fn main() {
             println!("after {:?} ({} tokens), the model expects:", prompt, ids.len());
             for &i in idx.iter().take(a.u("top", 10)) { let p = ((lg[i] - mx) as f64).exp() / z; println!("  {:>6.2}%  {:<16} {}", p * 100.0, format!("{:?}", tok.token_label(i as u32)), "#".repeat((p * 60.0).round() as usize)) }
         }
+        "pc" => pc(&a),
         "bench" => bench(&a),
         // ---- developer commands used by the test suite ----
         "dbg-loss" => {
@@ -450,6 +452,20 @@ fn agent(a: &Args) {
 }
 
 fn evaluate_gpu(g: &mut GpuModel, ids: &[u32], mask: &[bool], t: usize, b: usize) -> f32 { g.evaluate(ids, mask, t, b) }
+
+/// Can this computer train a model? A short real training run, then the answer in squares.
+fn pc(a: &Args) {
+    let tty = std::io::IsTerminal::is_terminal(&std::io::stderr()); let mut last = String::new();
+    let r = ok(pythia_gpu::pc::measure(&mut |s, _| if s != last { if tty { eprint!("\r\x1b[K  {s}…") } last = s.into() })); if tty { eprint!("\r\x1b[K") }
+    if a.has("json") { println!("{r}"); return }
+    let out = std::io::IsTerminal::is_terminal(&std::io::stdout()) && std::env::var_os("NO_COLOR").is_none(); let c = |k: &str, s: &str| if out { format!("\x1b[{k}m{s}\x1b[0m") } else { s.to_string() }; let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
+    println!("\n  {}\n", c("1", &match r["most"].as_str() { Some(m) => format!("Yes. This computer has room to train a model of {m}."), None => "It can run small models, but it lacks the memory to train one.".into() }));
+    println!("  {}", r["sizes"].as_array().unwrap().iter().map(|x| { let f = x["fits"] == true; format!("{} {}", c(if f { "38;5;202" } else { "38;5;240" }, if f { "■" } else { "□" }), c(if f { "0" } else { "38;5;240" }, x["name"].as_str().unwrap_or(""))) }).collect::<Vec<_>>().join("   "));
+    println!("\n  {}  {}{}", c("38;5;245", "measured  "), c("1", &format!("{:.0} tokens a second", r["tok_s"].as_f64().unwrap_or(0.0))), ", training a model of 135M");
+    println!("  {}  {}, while learning from it", c("38;5;245", "a book    "), pythia_gpu::pc::time(r["book_s"].as_f64().unwrap_or(0.0)));
+    if r["gpu"].is_string() { println!("  {}  {}{}", c("38;5;245", "graphics  "), s("gpu"), r["gpu_gb"].as_f64().map_or(String::new(), |g| format!(", {g:.0} GB"))) }
+    println!("  {}  {}, {} threads, {:.0} GB of memory\n", c("38;5;245", "processor "), r["cpu"].as_str().unwrap_or("CPU"), r["threads"], r["ram_gb"].as_f64().unwrap_or(0.0));
+}
 
 fn bench(a: &Args) {
     let dir = &resolve(a.p(1, "model")); let (mut m, _) = load(dir, a.has("scratch"), 0);
