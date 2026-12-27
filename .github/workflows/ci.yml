@@ -52,6 +52,21 @@ jobs:
           name: app-check
           path: app-check
 
+  # the one-line installers, on the latest release
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: sh install.sh && ~/.local/bin/pythia --help | head -3
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-Content -Raw install.ps1 | iex; Get-Content -Raw install.ps1 | iex; pythia --help | Select-Object -First 3
+
   wasm:
     runs-on: ubuntu-latest
     steps:

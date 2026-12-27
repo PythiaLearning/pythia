@@ -18,6 +18,7 @@ USAGE
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
+  pythia update                        get the latest version
   pythia watch [--all]                 read every new launch on Pons, and print the ones you would keep
   pythia tools | pythia tool <name> <args.json>   list the agent's tools, or run one
   pythia remember <text> [--rule | --verdict] [--memory FILE]                      add to the agent's memory
@@ -205,6 +206,7 @@ fn main() {
         }
         "check" => check(&a),
         "watch" => watch(&a),
+        "update" => update(),
         "agent" => agent(&a),
         "dbg-chat" => {
             // render a conversation with a template file, for comparing with Transformers
@@ -395,6 +397,15 @@ fn check(a: &Args) {
     let at = a.s("block").map(|b| b.replace(',', "").parse::<u64>().unwrap_or_else(|_| die("--block needs the number of a block")));
     let r = ok(chain::check_at(&chain::Http::new(&brain::desk().key()), a.p(1, "token"), &rules, at, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
     if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { print!("\n{}\n{}\n\nRead at block {n}. Anybody gets the same: pythia check {} --block {n}\n", r.text(), r.verdict(), r.address, n = r.facts["block"]) }
+}
+
+/// The latest release, through the same script that installs it.
+fn update() {
+    let r = ureq::get("https://api.github.com/repos/PythiaLearning/pythia/releases/latest").set("User-Agent", "pythia").call().map_err(|_| "GitHub does not answer. Try again in a minute".to_string()).and_then(|r| r.into_string().map_err(|e| e.to_string())); let v: serde_json::Value = serde_json::from_str(&ok(r)).unwrap_or_default(); let (tag, mine) = (v["tag_name"].as_str().unwrap_or(""), concat!("v", env!("CARGO_PKG_VERSION")));
+    if tag.is_empty() { die("no release found") } if tag == mine { println!("{mine} is the latest version."); return } println!("{mine} here, {tag} on GitHub.");
+    let raw = "https://raw.githubusercontent.com/PythiaLearning/pythia/main"; let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let mut c = if cfg!(windows) { let mut c = std::process::Command::new("powershell"); c.args(["-NoProfile", "-Command", &format!("irm {raw}/install.ps1 | iex")]); c } else { let mut c = std::process::Command::new("sh"); c.args(["-c", &format!("curl -fsSL {raw}/install.sh | sh")]); c };
+    if let Some(d) = dir { c.env("PYTHIA_BIN", d); } if !c.status().map_or(false, |s| s.success()) { die("the update did not go through") }
 }
 
 /// Every new launch of Pons, one line for each token the user would keep, or for all of them.
