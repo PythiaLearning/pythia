@@ -37,7 +37,7 @@ mod tests {
     use super::*;
     /// Every scene of the guide, and every line of its tables, plays.
     #[test] fn the_guide_is_true() {
-        let g = include_str!("../WORDS.md"); let mut n = 0; for p in g.split("```phi\n").skip(1) { let s = p.split("```").next().unwrap(); let mut w = World::new(s).unwrap_or_else(|e| panic!("{e}\n{s}")); for t in [0.0, 1.1, 2.9] { let q = w.stage(t).unwrap_or_else(|e| panic!("{e}\n{s}")); assert!(q.things.len() > 2) } n += 1 } assert_eq!(n, 4);
+        let g = crate::cli::words(); let mut n = 0; for p in g.split("```phi\n").skip(1) { let s = p.split("```").next().unwrap(); let mut w = World::new(s).unwrap_or_else(|e| panic!("{e}\n{s}")); for t in [0.0, 1.1, 2.9] { let q = w.stage(t).unwrap_or_else(|e| panic!("{e}\n{s}")); assert!(q.things.len() > 2) } n += 1 } assert_eq!(n, 4);
         let words = ["box", "ball", "cylinder", "cone", "capsule", "torus", "plane", "text", "path", "tube", "lathe", "group", "repeat", "pixels", "camera", "sky", "panel", "sun", "light", "back", "film", "seconds", "shape"]; let mut m = 0; for (i, c) in g.split('`').enumerate() { if i % 2 == 0 || c.contains('\n') || c.contains('…') { continue } let h = c.split(' ').next().unwrap(); if !words.contains(&h) || h == c { continue } let c = c.replace("\\|", "|"); World::new(&format!("leaf = matte green\nname = leaf\n{c}")).unwrap_or_else(|e| panic!("{e}\n{c}")); m += 1 } assert!(m > 25, "{m}");
     }
 }

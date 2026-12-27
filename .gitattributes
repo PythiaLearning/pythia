@@ -1,0 +1,4 @@
+# the texts of the 3D engine are read by the program: the same bytes on every system
+crates/phidias/WORDS.md text eol=lf
+*.phi text eol=lf
+*.wgsl text eol=lf

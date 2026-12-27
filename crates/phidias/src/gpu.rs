@@ -13,8 +13,9 @@ pub struct Card {
 const STORE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE.union(wgpu::BufferUsages::COPY_DST).union(wgpu::BufferUsages::COPY_SRC);
 impl Card {
     pub fn open() -> Res<Card> {
-        let inst = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let ad = pollster::block_on(inst.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() })).map_err(|e| format!("no graphics card: {e}"))?;
+        // Vulkan or Metal first: DirectX takes much longer to get ready
+        let find = |b: wgpu::Backends| { let mut d = wgpu::InstanceDescriptor::new_without_display_handle(); d.backends &= b; pollster::block_on(wgpu::Instance::new(d).request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() })) };
+        let ad = find(wgpu::Backends::VULKAN | wgpu::Backends::METAL).ok().filter(|a| a.get_info().device_type != wgpu::DeviceType::Cpu).map_or_else(|| find(wgpu::Backends::all()), Ok).map_err(|e| format!("no graphics card: {e}"))?;
         let (info, l) = (ad.get_info(), ad.limits());
         let limits = wgpu::Limits { max_storage_buffer_binding_size: l.max_storage_buffer_binding_size, max_buffer_size: l.max_buffer_size, ..wgpu::Limits::default().using_resolution(l) };
         let (dev, queue) = pollster::block_on(ad.request_device(&wgpu::DeviceDescriptor { label: Some("phidias"), required_limits: limits, ..Default::default() })).map_err(|e| format!("graphics card: {e}"))?;

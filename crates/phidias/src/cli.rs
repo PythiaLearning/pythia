@@ -16,6 +16,8 @@ const HELP: &str = "Phidias, a 3D engine in one small program: a scene is a text
   --clear       a see-through background
   --cpu         leave the graphics card alone
   -o frames/%04d.png   a film as pictures";
+/// The guide of the language, the same whatever a copy of the sources did to the ends of its lines.
+pub fn words() -> String { include_str!("../WORDS.md").replace('\r', "") }
 fn die(s: &str) -> ! { eprintln!("{s}"); std::process::exit(1) }
 struct Args(Vec<String>);
 impl Args { fn s(&self, k: &str) -> Option<&str> { self.0.iter().position(|x| x == k).and_then(|i| self.0.get(i + 1)).map(|x| x.as_str()) } fn f(&self, k: &str, d: f32) -> f32 { self.s(k).map_or(d, |v| v.parse().unwrap_or_else(|_| die(&format!("{k} needs a number, not {v}")))) } fn has(&self, k: &str) -> bool { self.0.iter().any(|x| x == k) } }
@@ -33,8 +35,8 @@ impl Hand {
 }
 
 pub fn run(me: &str, args: Vec<String>) {
-    let a = Args(args); let help = HELP.replace("ME", me); let cmd = a.0.first().map(|x| x.as_str()).unwrap_or(""); if cmd == "words" { println!("{}", include_str!("../WORDS.md")); return } if !["render", "film", "check", "export", "new"].contains(&cmd) { println!("{help}"); return }
-    let Some(file) = a.0.get(1) else { die(&help) }; if cmd == "new" { if Path::new(file).exists() { die(&format!("{file} is already there")) } let first = include_str!("../WORDS.md").split("```phi\n").nth(1).and_then(|x| x.split("```").next()).unwrap_or(""); std::fs::write(file, first).unwrap_or_else(|e| die(&format!("{file}: {e}"))); println!("{file} is ready. Now: {me} render {file}"); return } let text = std::fs::read_to_string(file).unwrap_or_else(|e| die(&format!("{file}: {e}"))); let mut w = World::open(&text, Path::new(file).parent().unwrap_or(Path::new("."))).unwrap_or_else(|e| die(&e));
+    let a = Args(args); let help = HELP.replace("ME", me); let cmd = a.0.first().map(|x| x.as_str()).unwrap_or(""); if cmd == "words" { println!("{}", words()); return } if !["render", "film", "check", "export", "new"].contains(&cmd) { println!("{help}"); return }
+    let Some(file) = a.0.get(1) else { die(&help) }; if cmd == "new" { if Path::new(file).exists() { die(&format!("{file} is already there")) } let w = words(); let first = w.split("```phi\n").nth(1).and_then(|x| x.split("```").next()).unwrap_or("ball 1\n"); std::fs::write(file, first).unwrap_or_else(|e| die(&format!("{file}: {e}"))); println!("{file} is ready. Now: {me} render {file}"); return } let text = std::fs::read_to_string(file).unwrap_or_else(|e| die(&format!("{file}: {e}"))); let mut w = World::open(&text, Path::new(file).parent().unwrap_or(Path::new("."))).unwrap_or_else(|e| die(&e));
     if cmd == "check" { let s = w.stage(0.0).unwrap_or_else(|e| die(&e)); let n: usize = s.things.iter().map(|t| { let (x, y) = w.maker.shapes.span[t.shape]; (y - x) as usize }).sum(); println!("{} things, {} shapes, {} triangles{}", s.things.len(), w.maker.shapes.roots.len(), n, if w.look.secs > 0.0 { format!(", {} seconds, {} frames", w.look.secs, w.frames()) } else { String::new() }); return }
     if cmd == "export" { let o = a.s("-o").map(|x| x.to_string()).unwrap_or(Path::new(file).with_extension("glb").to_string_lossy().into()); let b = crate::file::glb(&mut w).unwrap_or_else(|e| die(&e)); std::fs::write(&o, &b).unwrap_or_else(|e| die(&format!("{o}: {e}"))); eprintln!("{o}: {:.1} MB", b.len() as f64 / 1e6); return }
     let (mut wd, mut hd) = (w.look.w, w.look.h); if let Some(s) = a.s("--size") { let v: Vec<usize> = s.split('x').filter_map(|x| x.parse().ok()).collect(); if v.len() != 2 { die("--size is written 1280x720") } (wd, hd) = (v[0], v[1]) }
