@@ -505,6 +505,8 @@ mod selftest {
     use tauri::{AppHandle, Manager};
     fn dir() -> std::path::PathBuf { std::env::var("PYTHIA_SELFTEST_DIR").map(Into::into).unwrap_or_else(|_| std::env::temp_dir().join("pythia-selftest")) }
     fn note(line: &str) { use std::io::Write; println!("[selftest] {line}"); std::fs::create_dir_all(dir()).ok(); if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("log.txt")) { writeln!(f, "{line}").ok(); } }
+    /// Where Pyth stands: his window in logical pixels, and the screen.
+    #[tauri::command] pub fn selftest_pyth(app: AppHandle) -> Option<[f64; 6]> { let w = app.get_webview_window("pyth")?; let k = w.scale_factor().ok()?; let (p, s, m) = (w.outer_position().ok()?.to_logical::<f64>(k), w.inner_size().ok()?.to_logical::<f64>(k), w.primary_monitor().ok()??.size().to_logical::<f64>(k)); w.is_visible().ok()?.then_some([p.x, p.y, s.width, s.height, m.width, m.height]) }
     #[tauri::command] pub fn selftest_log(line: String) { note(&line) }
     /// Copy something, the way another program would. On Linux the text lives as long as its owner.
     #[tauri::command] pub fn selftest_copy(text: String) { std::thread::spawn(move || if let Ok(mut c) = arboard::Clipboard::new() { c.set_text(text).ok(); std::thread::sleep(std::time::Duration::from_secs(20)); }); }
@@ -563,7 +565,7 @@ fn main() {
     let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
     let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
-        selftest::selftest_log, selftest::selftest_copy, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
+        selftest::selftest_log, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");
 }
