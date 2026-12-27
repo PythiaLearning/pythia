@@ -78,6 +78,9 @@ jobs:
       - run: cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown
         env:
           RUSTFLAGS: -C target-feature=+simd128
+      - run: cargo build --release --locked --lib -p phidias --no-default-features --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
 
   # the token reader against the real chain: it prints how the reading went, never what it says of a token
   live:

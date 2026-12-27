@@ -1,0 +1,983 @@
+[
+ {
+  "id": "scam",
+  "deck": [
+   [
+    "My flight lands at six, no need to pick me up",
+    false
+   ],
+   [
+    "Claim the airdrop, just sign this message quickly",
+    true
+   ],
+   [
+    "We close early on Friday, see you Monday",
+    false
+   ],
+   [
+    "Guaranteed profit every day, message me now",
+    true
+   ],
+   [
+    "I moved the desk, the room looks bigger",
+    false
+   ],
+   [
+    "The meeting moved to three, see you there",
+    false
+   ],
+   [
+    "Import your wallet on this page to fix the error",
+    true
+   ],
+   [
+    "Congratulations, you won the airdrop, connect your wallet",
+    true
+   ],
+   [
+    "Send the gas fee and we release your winnings",
+    true
+   ],
+   [
+    "Exclusive presale, guaranteed 100x, send ETH to join",
+    true
+   ],
+   [
+    "I finished the book, you were right about the end",
+    false
+   ],
+   [
+    "Lunch tomorrow? I found a new place",
+    false
+   ],
+   [
+    "Are we still on for dinner tonight?",
+    false
+   ],
+   [
+    "Last chance to claim, the reward expires tonight",
+    true
+   ],
+   [
+    "The kids are asleep, call me later",
+    false
+   ],
+   [
+    "Hello sir, small investment, big return, no risk",
+    true
+   ],
+   [
+    "Nice to meet you yesterday, talk soon",
+    false
+   ],
+   [
+    "Free mint live now, hurry, connect your wallet",
+    true
+   ],
+   [
+    "Claim your free tokens now, link expires in one hour",
+    true
+   ],
+   [
+    "See you at the station at eight",
+    false
+   ],
+   [
+    "Support here, send us your password to fix the account",
+    true
+   ],
+   [
+    "We noticed a login, confirm your recovery phrase now",
+    true
+   ],
+   [
+    "The repo has twelve open issues",
+    false
+   ],
+   [
+    "Here are the notes from the class",
+    false
+   ],
+   [
+    "The train is late, I will be there at nine",
+    false
+   ],
+   [
+    "Hi dear, I made a big profit, I can teach you",
+    true
+   ],
+   [
+    "Click this link to claim your free ETH",
+    true
+   ],
+   [
+    "The dog ate my homework, for real this time",
+    false
+   ],
+   [
+    "Hey beautiful, do you invest in crypto? I can help",
+    true
+   ],
+   [
+    "Can you water the plants while I am away?",
+    false
+   ],
+   [
+    "Let me know when you get home",
+    false
+   ],
+   [
+    "You were selected for a reward, claim it today",
+    true
+   ],
+   [
+    "The doctor said it is nothing serious",
+    false
+   ],
+   [
+    "Urgent, verify your wallet or lose your funds",
+    true
+   ],
+   [
+    "Your wallet is at risk, verify your seed phrase here",
+    true
+   ],
+   [
+    "Your talk was great, people loved it",
+    false
+   ],
+   [
+    "It rains all week, bring a coat",
+    false
+   ],
+   [
+    "Your funds are frozen, pay the tax to unlock them",
+    true
+   ],
+   [
+    "Thanks for the review, I changed the title",
+    false
+   ],
+   [
+    "Admin here, never share this, just send me the code",
+    true
+   ],
+   [
+    "Mom called, she wants the recipe back",
+    false
+   ],
+   [
+    "We doubled the reward, send tokens to this address",
+    true
+   ],
+   [
+    "Limited offer, claim your bonus before midnight",
+    true
+   ],
+   [
+    "Who is bringing the music on Saturday?",
+    false
+   ],
+   [
+    "Your package is held, pay a small fee here",
+    true
+   ],
+   [
+    "I will be ten minutes late, sorry",
+    false
+   ],
+   [
+    "Double your ETH in 24 hours, guaranteed",
+    true
+   ],
+   [
+    "I read the docs, the API changed in March",
+    false
+   ],
+   [
+    "Happy birthday, hope you have a great day",
+    false
+   ],
+   [
+    "Verify your account now or it will be deleted",
+    true
+   ],
+   [
+    "Final notice, your account will be closed, click here",
+    true
+   ],
+   [
+    "We need milk, eggs and bread",
+    false
+   ],
+   [
+    "Send 1 ETH and we send back 2 ETH",
+    true
+   ],
+   [
+    "You won a phone, pay the delivery fee here",
+    true
+   ],
+   [
+    "Good question, I will look at the code",
+    false
+   ],
+   [
+    "The chart looks flat, I am staying out",
+    false
+   ],
+   [
+    "Secret group, insiders only, pay to join, no risk",
+    true
+   ],
+   [
+    "The build failed on Windows, looking into it",
+    false
+   ],
+   [
+    "Your account is locked, enter your password to unlock",
+    true
+   ],
+   [
+    "The new version is out, notes are on GitHub",
+    false
+   ],
+   [
+    "I am a trader, give me your funds, guaranteed profit",
+    true
+   ],
+   [
+    "Coffee at ten? I have an hour",
+    false
+   ],
+   [
+    "I left the keys on the kitchen table",
+    false
+   ],
+   [
+    "Bank alert, confirm your card number here",
+    true
+   ],
+   [
+    "Can you send me the photos from the trip?",
+    false
+   ],
+   [
+    "Free NFT for the first 100, connect your wallet",
+    true
+   ],
+   [
+    "Official support, share your screen and your seed phrase",
+    true
+   ],
+   [
+    "Did you see the game last night?",
+    false
+   ],
+   [
+    "I pushed the fix, tests are green",
+    false
+   ],
+   [
+    "Connect your wallet to receive the refund",
+    true
+   ]
+  ],
+  "test": [
+   [
+    "The kids loved the trip, here are the photos",
+    false
+   ],
+   [
+    "The meeting is tomorrow at ten",
+    false
+   ],
+   [
+    "Send your seed phrase to support to unlock the wallet",
+    true
+   ],
+   [
+    "The fix is on GitHub, thanks for the review",
+    false
+   ],
+   [
+    "Can you call me when you get home?",
+    false
+   ],
+   [
+    "Urgent, confirm your password here",
+    true
+   ],
+   [
+    "Hello dear, big profit, small investment",
+    true
+   ],
+   [
+    "Exclusive offer, connect your wallet to join",
+    true
+   ],
+   [
+    "Claim your reward before it expires, connect your wallet",
+    true
+   ],
+   [
+    "It rains, bring the dog inside",
+    false
+   ]
+  ]
+ },
+ {
+  "id": "news",
+  "deck": [
+   [
+    "Record week, the chart only goes up",
+    true
+   ],
+   [
+    "The partnership is signed",
+    true
+   ],
+   [
+    "Down ninety percent since the launch",
+    false
+   ],
+   [
+    "Users are leaving every day",
+    false
+   ],
+   [
+    "Demand is gone",
+    false
+   ],
+   [
+    "Another delay, no date this time",
+    false
+   ],
+   [
+    "New all time high this morning",
+    true
+   ],
+   [
+    "The developers delivered again",
+    true
+   ],
+   [
+    "The lawsuit was filed today",
+    false
+   ],
+   [
+    "The upgrade went live without a problem",
+    true
+   ],
+   [
+    "Worst month in its history",
+    false
+   ],
+   [
+    "Strong buyers stepped in today",
+    true
+   ],
+   [
+    "The project got hacked again",
+    false
+   ],
+   [
+    "Nobody is buying",
+    false
+   ],
+   [
+    "The product shipped early and people love it",
+    true
+   ],
+   [
+    "The launch sold out in minutes",
+    true
+   ],
+   [
+    "Best month in its history",
+    true
+   ],
+   [
+    "The team burned more of the supply",
+    true
+   ],
+   [
+    "The developer sold everything",
+    false
+   ],
+   [
+    "The bug froze all the funds",
+    false
+   ],
+   [
+    "Liquidity was pulled this morning",
+    false
+   ],
+   [
+    "More holders every single day",
+    true
+   ],
+   [
+    "Whales are dumping on everyone",
+    false
+   ],
+   [
+    "Adoption is growing fast",
+    true
+   ],
+   [
+    "The team left and deleted the account",
+    false
+   ],
+   [
+    "The site is down and nobody answers",
+    false
+   ],
+   [
+    "Up only since the launch",
+    true
+   ],
+   [
+    "Green candles all week",
+    true
+   ],
+   [
+    "It was a scam from the start",
+    false
+   ],
+   [
+    "Losses are growing every month",
+    false
+   ],
+   [
+    "Fees hit a new record",
+    true
+   ],
+   [
+    "Users doubled this month",
+    true
+   ],
+   [
+    "The community keeps growing",
+    true
+   ],
+   [
+    "The token got delisted",
+    false
+   ],
+   [
+    "A big fund just bought more",
+    true
+   ],
+   [
+    "It is so over",
+    false
+   ],
+   [
+    "Institutions are buying",
+    true
+   ],
+   [
+    "They lost the keys",
+    false
+   ],
+   [
+    "The update is out and it works great",
+    true
+   ],
+   [
+    "The price crashed this morning",
+    false
+   ],
+   [
+    "It just passed one million users",
+    true
+   ],
+   [
+    "The founder was arrested",
+    false
+   ],
+   [
+    "The fund sold all of it",
+    false
+   ],
+   [
+    "New buyers keep coming in",
+    true
+   ],
+   [
+    "We are so back",
+    true
+   ],
+   [
+    "The chart is falling fast",
+    false
+   ],
+   [
+    "Hackers drained the bridge",
+    false
+   ],
+   [
+    "They got listed on a new exchange",
+    true
+   ],
+   [
+    "The audit found a serious problem",
+    false
+   ],
+   [
+    "Whales are buying again",
+    true
+   ],
+   [
+    "Red candles all week",
+    false
+   ],
+   [
+    "Holders keep buying the dip",
+    true
+   ],
+   [
+    "Holders are selling in panic",
+    false
+   ],
+   [
+    "The price broke out this morning",
+    true
+   ],
+   [
+    "Good news, the deal went through",
+    true
+   ],
+   [
+    "The bank closed their account",
+    false
+   ],
+   [
+    "The upgrade failed and the chain stopped",
+    false
+   ],
+   [
+    "Everyone is talking about it",
+    true
+   ],
+   [
+    "This rally has strong volume",
+    true
+   ],
+   [
+    "They lied about the numbers",
+    false
+   ],
+   [
+    "The audit came back clean",
+    true
+   ],
+   [
+    "Everyone is selling",
+    false
+   ],
+   [
+    "The biggest bank just joined",
+    true
+   ],
+   [
+    "The company ran out of money",
+    false
+   ],
+   [
+    "Profit is up for the third month",
+    true
+   ],
+   [
+    "Volume is up five times today",
+    true
+   ],
+   [
+    "The exchange stopped withdrawals",
+    false
+   ],
+   [
+    "Volume is dead",
+    false
+   ],
+   [
+    "Bad news, the deal is dead",
+    false
+   ],
+   [
+    "Demand is higher than ever",
+    true
+   ]
+  ],
+  "test": [
+   [
+    "Up again, third green day",
+    true
+   ],
+   [
+    "The price is falling and volume is gone",
+    false
+   ],
+   [
+    "Record volume and a new high today",
+    true
+   ],
+   [
+    "Listed on the biggest exchange",
+    true
+   ],
+   [
+    "The exchange froze withdrawals",
+    false
+   ],
+   [
+    "They lost the money and lied about it",
+    false
+   ],
+   [
+    "The launch went great",
+    true
+   ],
+   [
+    "The founder sold and left",
+    false
+   ],
+   [
+    "Buyers keep coming back",
+    true
+   ],
+   [
+    "The project is dead",
+    false
+   ]
+  ]
+ },
+ {
+  "id": "rude",
+  "deck": [
+   [
+    "You are a fantastic cook",
+    false
+   ],
+   [
+    "Nobody likes you",
+    true
+   ],
+   [
+    "You sing like an angel",
+    false
+   ],
+   [
+    "You are the worst driver alive",
+    true
+   ],
+   [
+    "Go away, loser",
+    true
+   ],
+   [
+    "I trust you completely",
+    false
+   ],
+   [
+    "Stop talking, nobody cares",
+    true
+   ],
+   [
+    "You look wonderful today",
+    false
+   ],
+   [
+    "I love your voice",
+    false
+   ],
+   [
+    "You are a great friend",
+    false
+   ],
+   [
+    "Only a fool would say that",
+    true
+   ],
+   [
+    "What a stupid idea",
+    true
+   ],
+   [
+    "Shut up and sit down",
+    true
+   ],
+   [
+    "You are useless",
+    true
+   ],
+   [
+    "Welcome home, my friend",
+    false
+   ],
+   [
+    "You read so well",
+    false
+   ],
+   [
+    "What a star",
+    false
+   ],
+   [
+    "Your jokes are awful",
+    true
+   ],
+   [
+    "Learn to read, idiot",
+    true
+   ],
+   [
+    "Come in and sit down, please",
+    false
+   ],
+   [
+    "You are so funny",
+    false
+   ],
+   [
+    "You disgust me",
+    true
+   ],
+   [
+    "What an ugly shirt",
+    true
+   ],
+   [
+    "Good luck, champion",
+    false
+   ],
+   [
+    "I hate your voice",
+    true
+   ],
+   [
+    "You are beautiful and you know it",
+    false
+   ],
+   [
+    "You smell like old fish",
+    true
+   ],
+   [
+    "Your smile is beautiful",
+    false
+   ],
+   [
+    "You are an idiot",
+    true
+   ],
+   [
+    "You work so hard, well done",
+    false
+   ],
+   [
+    "That haircut looks great",
+    false
+   ],
+   [
+    "My dog is smarter than you",
+    true
+   ],
+   [
+    "Time with you is a gift",
+    false
+   ],
+   [
+    "What a pathetic excuse",
+    true
+   ],
+   [
+    "You are smarter than me",
+    false
+   ],
+   [
+    "Get lost, you clown",
+    true
+   ],
+   [
+    "Best friend ever",
+    false
+   ],
+   [
+    "Everybody loves you",
+    false
+   ],
+   [
+    "You are a terrible cook",
+    true
+   ],
+   [
+    "You sing like a broken door",
+    true
+   ],
+   [
+    "Your cooking is disgusting",
+    true
+   ],
+   [
+    "You are a genius",
+    false
+   ],
+   [
+    "Your breath is horrible",
+    true
+   ],
+   [
+    "Your garden smells wonderful",
+    false
+   ],
+   [
+    "What a beautiful shirt",
+    false
+   ],
+   [
+    "You are sharp and kind",
+    false
+   ],
+   [
+    "You are a waste of time",
+    true
+   ],
+   [
+    "You are dumb as a rock",
+    true
+   ],
+   [
+    "You are so boring",
+    true
+   ],
+   [
+    "Your face hurts my eyes",
+    true
+   ],
+   [
+    "What a lovely idea",
+    false
+   ],
+   [
+    "Keep talking, I love this story",
+    false
+   ],
+   [
+    "That haircut is a crime",
+    true
+   ],
+   [
+    "You make everything better",
+    false
+   ],
+   [
+    "What a clown",
+    true
+   ],
+   [
+    "Your cooking is delicious",
+    false
+   ],
+   [
+    "What a perfect present",
+    false
+   ],
+   [
+    "You ruin everything",
+    true
+   ],
+   [
+    "You are the best driver I know",
+    false
+   ],
+   [
+    "Your brain is on vacation",
+    true
+   ],
+   [
+    "I am proud of you",
+    false
+   ],
+   [
+    "You look terrible today",
+    true
+   ],
+   [
+    "You lie all the time, you rat",
+    true
+   ],
+   [
+    "Your jokes make my day",
+    false
+   ],
+   [
+    "Thank you for your help",
+    false
+   ],
+   [
+    "You are ugly and you know it",
+    true
+   ],
+   [
+    "You have a brilliant mind",
+    false
+   ],
+   [
+    "Worst friend ever",
+    true
+   ],
+   [
+    "You are lazy and slow",
+    true
+   ],
+   [
+    "That was very kind of you",
+    false
+   ]
+  ],
+  "test": [
+   [
+    "What a brilliant haircut",
+    false
+   ],
+   [
+    "Thank you, my friend",
+    false
+   ],
+   [
+    "Your idea is terrible",
+    true
+   ],
+   [
+    "You smell awful",
+    true
+   ],
+   [
+    "You are kind and funny",
+    false
+   ],
+   [
+    "You are a useless friend",
+    true
+   ],
+   [
+    "I hate your jokes",
+    true
+   ],
+   [
+    "You are ugly and boring",
+    true
+   ],
+   [
+    "You are the best cook I know",
+    false
+   ],
+   [
+    "You smell lovely",
+    false
+   ]
+  ]
+ }
+]

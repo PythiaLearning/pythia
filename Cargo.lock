@@ -2814,6 +2814,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "phidias"
+version = "1.1.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "pollster",
+ "rayon",
+ "wgpu",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2953,6 +2963,7 @@ version = "1.1.0"
 dependencies = [
  "crossterm",
  "getrandom 0.3.4",
+ "phidias",
  "pythia-agent",
  "pythia-core",
  "pythia-gpu",

@@ -1,0 +1,146 @@
+# The words of Phidias
+
+A scene is a text. One line makes one thing. Distances are in any unit you like, `y` goes up, the floor is at `y` = 0, and the camera usually stands on the side of positive `z`.
+
+```phi
+size 1280 720
+camera 3 2 6 look 0 0.6 0 lens 45
+sky studio
+floor matte #8d8a84 fade 25
+gold = metal #f0b43a rough 0.15
+box 1 round 0.08 at -0.8 0 0 sit turn 20 paint #ff4f00
+ball 0.6 at 0.8 0 0.4 sit gold
+```
+
+## How to write a line
+
+- A line starts with a word (`box`, `camera`, `sky`), then its numbers, then more words with their own numbers: `box 2 1 1 round 0.1 at 0 1 0 plastic red`.
+- **A space ends a number.** Write a sum without spaces, `at i*2 1+t 0`, or between brackets, `at (i * 2) (1 + t) 0`.
+- `name = 3`, `name = #ff4f00` and `name = metal #f3b52c rough 0.2` give a name to a number, a colour or a matter. Write that name alone after a shape to use the matter: `ball 1 name`. A name is written above the lines that use it.
+- Colours are `#rrggbb` or `#rgb`, or white, black, grey, red, orange, yellow, green, blue, purple, pink, brown, cream, bone.
+- `#` followed by anything else is a note, up to the end of the line. `;` starts a new line without going to the next.
+
+## Shapes
+
+| Line | What it makes |
+| --- | --- |
+| `box 1 2 0.5 round 0.05` | width, height, depth, around its middle; one number makes a cube; `round` softens the edges |
+| `ball 0.5` | its radius; three numbers make an egg |
+| `cylinder 0.5 2 top 0.3 round 0.05` | radius, height, the radius at the top |
+| `cone 0.5 1` | radius, height |
+| `capsule 0.2 1` | radius, height |
+| `torus 0.5 0.1` | radius of the ring, radius of its thickness; it lies flat |
+| `plane 4 2` | a flat rectangle, facing up |
+| `floor` | a very large plane at height 0; `fade 30` makes it vanish into the back after 30 |
+| `text "HELLO" height 1 depth 0.3 bevel 0.03 spacing 0.05` | letters standing at height 0, centred; a sign \| in the text starts a new line |
+| `path "M0 0L10 0L5 8Z" height 1 depth 0.2 bevel 0.02` | the `d` of any SVG path, so any logo, centred |
+| `tube 0 0 0, 1 2 0, 3 2 1 thick 0.1 0.02` | goes smoothly through the points; `thick` can change on the way; `closed`; `flat` for straight pieces |
+| `lathe 0 0, 1 0, 0.6 1, 0.7 2 curve` | a profile turned around, as pairs: distance from the middle, height; `curve` makes it smooth |
+| `mesh "chair.obj" height 1` | a file .obj or .stl beside the scene |
+
+`detail 2` after a round shape gives it more faces.
+
+## Where
+
+- `at x y z` puts the middle there. `sit` rests the lowest point on that height instead, which is what you want for things on a table: `ball 0.5 at 2 0 0 sit`.
+- `turn 45` turns around the upright line. `turn 90 0 0` tips it forward. The three numbers are degrees around x, y and z.
+- `scale 2`, or `scale 1 2 1`.
+- `group at 2 0 0 turn 30 { … }` moves several things as one.
+- `repeat 10 as i { box 1 at i*1.2 0 0 }` counts i from 0 to 9. Repeats go inside each other.
+- `shape tree h m { cylinder 0.1 h at 0 h/2 0 brown; ball h/4 at 0 h 0 m }` makes a word of your own, with its numbers and matters: `tree 3 leaf at 1 0 0`.
+- `if i % 2 == 0 { … } else { … }`
+- `pixels at 0 0 0 { "#.#" ".#." "#" { box 0.9 } "." { ball 0.2 } }` builds a drawing made of signs, each one a shape. Inside, `col`, `row` and `n` say which one it is.
+
+## Matter
+
+Write one after a shape, with its colour. The first number after it is how rough it is, when it has one.
+
+`matte` `plastic` `paint` (lacquer) `ceramic` `clay` `velvet` `wax` `metal` `mirror` `glass` and `glow #ff4f00 5`, which is a lamp of any shape, with its strength.
+
+To go further: `rough 0.3`, `coat 1` (a varnish), `ior 1.5` and `deep 2` for glass (how light bends, how far it goes before it takes the colour), `soft 0.2` (light goes a little inside, as in milk), `bump 0.2`.
+
+Patterns take a second colour and a size: `plastic white checker black 1`, `plastic #b98a55 wood #5a3818 0.5`, `plastic white marble #333 1`, `matte grey noise #333 2`, `matte white lines #ccc 1 0.02`.
+
+## Light and camera
+
+- `camera 5 3 8 look 0 1 0 lens 50` stands there and looks there. A lens of 24 is wide, 85 is for portraits. `blur 0.1 focus 0 1 0` keeps that point sharp and blurs the rest.
+- `sky studio` is the easy one. `sky day`, or your own colours for above, around and below: `sky #334 #223 #111`. `strength` changes any of them.
+- `panel -1 1 0.5 size 0.6 0.3 #ffe0c0 strength 5` is a large soft lamp far away, given by its direction. Metal and lacquer need two or three of them to look good.
+- `sun 1 2 1 strength 3`
+- `light 0 5 0 look 0 0 0 size 2 strength 20` is a lamp inside the scene.
+- `back #101116 #0b0b0d` is what is seen behind, from top to bottom, without changing the light.
+- `film exposure 0.3 bloom 0.1` makes everything brighter, and makes lamps shine more.
+
+## Time
+
+`seconds 4` makes the scene a film, and `fps 30` says how many pictures each second has. Then `t` is the number of seconds so far, and `T` goes from 0 to 1 over the film. Any number can use them. For a loop, use `T*2*pi`.
+
+| | |
+| --- | --- |
+| `ease(t, 0, 1)` | 0 before 0 s, 1 after 1 s, gently in between |
+| `pop(t, 0, 1)` `spring(t, 0, 1)` | the same, going a little too far, or swinging |
+| `drop(t, 0, 1)` | from 1 down to 0, with bounces: `at 0 drop(t,0,1)*5 0` |
+| `smooth(2, 3, t)` | from 0 to 1 while t goes from 2 to 3 |
+| `pulse(t, 1, 0.5)` | up and back down, starting at 1 s, for half a second |
+| `rand(i)` `rand(i, 2)` | a number from 0 to 1, always the same for the same i |
+| `noise(x)` | a soft wander between -1 and 1 |
+| `mix(a, b, k)` | between two numbers or two colours |
+
+And `sin cos tan atan abs min max floor ceil fract sqrt exp log sign step clamp mod len tri hsl rgb`.
+
+## Three whole scenes
+
+A product on a table:
+
+```phi
+size 1600 1000
+camera 1.8 2.2 7 look 0 0.9 0 lens 60 focus 0 1 0.5 blur 0.08
+sky studio 0.9
+panel -1 0.6 0.5 size 0.4 0.8 #ffe6cc strength 5
+back #d8d3ca #c2bcb1
+floor matte #cfc9be fade 30
+shell = paint #1c2b4a
+trim = metal #d9b36c rough 0.2
+cylinder 0.55 1.7 round 0.08 sit shell
+cylinder 0.57 0.12 at 0 1.1 0 trim
+cylinder 0.3 0.35 at 0 1.7 0 sit round 0.04 trim
+ball 0.3 at 1.4 0 0.9 sit glass #dff3ea
+```
+
+A logo that arrives:
+
+```phi
+size 1280 720
+seconds 3
+camera 0 1.4 9-ease(t,0,3) look 0 1 0 lens 50
+sky studio
+panel -0.5 1 1 size 0.9 0.5 #fff1e0 strength 3
+back #0b0b0d
+floor plastic #131316 rough 0.2 fade 25
+gold = metal #f0b43a rough 0.16
+repeat 5 as i {
+  k = pop(t, i*0.15, i*0.15+0.8)
+  box 0.8 0.8*k+0.01 0.8 at i-2 0 0 sit gold
+}
+text "HELLO" height 0.9 depth 0.2 bevel 0.02 at 0 1.1+drop(t,0.8,1.8)*4 0 paint #ff4f00
+```
+
+A room with a lamp:
+
+```phi
+size 1280 720
+camera 5 2.6 7 look 0 1.2 0 lens 38
+sky dark
+wall = matte #d8cfc2
+oak = plastic #b98a55 wood #5a3818 0.5 rough 0.4
+box 14 0.1 14 at 0 -0.05 3 plastic #a98c6c lines #6d5339 0.5 0.012 rough 0.5
+box 14 5 0.1 at 0 2.5 -3 wall
+box 0.1 5 14 at -4 2.5 3 wall
+shape table w {
+  box w 0.08 w*0.6 round 0.02 at 0 1 0 oak
+  repeat 4 as i { cylinder 0.04 1 at (i%2-0.5)*w*0.9 0.5 (floor(i/2)-0.5)*w*0.5 metal #333 }
+}
+table 2.4
+ball 0.3 at 0.5 1.04 0 sit glow #ffd9a0 12
+light 2 4.6 3 look 0 0 0 size 1.6 strength 60 #fff0dd
+```

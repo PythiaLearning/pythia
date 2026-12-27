@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent", "desktop"]
+members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent", "crates/phidias", "desktop"]
 # the desktop app pulls in a webview toolkit; build it on purpose with `cargo build -p pythia-desktop`
-default-members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent"]
+default-members = ["crates/core", "crates/cli", "crates/wasm", "crates/gpu", "crates/agent", "crates/phidias"]
 
 [workspace.package]
 version = "1.1.0"

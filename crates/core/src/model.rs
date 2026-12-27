@@ -559,6 +559,46 @@ impl Model {
     /// The same as `forward_backward` for a model whose layers under `from` are frozen; `h` comes from `lower`.
     pub fn upper(&self, h: &[f32], from: usize, tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) { self.pass(&[], Some((from, h)), tgt, b, t, ws, g) }
 
+    /// The loss of a choice between two words.
+    fn head_two(&self, x: &[f32], tgt: &[i32], n: usize, two: [u32; 2], ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) {
+        let d = self.cfg.dim; rms_fwd(x, &self.p[self.norm], n, d, self.cfg.eps, &mut ws.hxh, &mut ws.hrs, &mut ws.hy); let e = &self.p[self.head_w()]; let w = two.map(|t| &e[t as usize * d..t as usize * d + d]); let back = g.is_some(); if back { ensure(&mut ws.hdy, n * d) } let mut sum = 0f64;
+        for i in 0..n { let y = &ws.hy[i * d..i * d + d]; let first = tgt[i] == two[0] as i32; let z = vdot(y, w[0]) - vdot(y, w[1]); let p = 1.0 / (1.0 + (-z).exp()); sum -= (if first { p } else { 1.0 - p }).max(1e-30).ln() as f64; if back { let k = (p - if first { 1.0 } else { 0.0 }) / n as f32; for (o, (a, b)) in ws.hdy[i * d..i * d + d].iter_mut().zip(w[0].iter().zip(w[1])) { *o = k * (a - b) } } }
+        if let Some(g) = g { ensure(&mut ws.dx, n * d); ws.dx[..n * d].fill(0.0); rms_bwd(&ws.hxh, &ws.hrs, &self.p[self.norm], &ws.hdy, n, d, &mut ws.dx, &mut g.g[self.norm]) } (sum, n)
+    }
+    /// Can the last layer learn through `tail`? Only plain Llama layers, for now.
+    pub fn has_tail(&self) -> bool { let l = &self.layers[self.cfg.layers - 1]; l.qn.is_none() && l.kn.is_none() && l.pa.is_none() && l.pf.is_none() && self.cfg.window(self.cfg.layers - 1) == 0 && self.cfg.gemma.is_none() }
+    /// Teach the last layer one token at the end of each text. Nobody reads what this layer says about the tokens before
+    /// it, so they are only looked at, never worked out: a step costs a small part of one through `upper`.
+    /// `h`: the texts on their way into the last layer, one after the other without padding; `len`: their lengths.
+    /// `two`: choose between these two words alone, instead of the whole vocabulary.
+    pub fn tail(&self, h: &[f32], len: &[usize], tgt: &[i32], two: Option<[u32; 2]>, ws: &mut Ws, mut g: Option<&mut Grads>) -> (f64, usize) {
+        assert!(self.has_tail()); let cfg = &self.cfg; let ly = &self.layers[cfg.layers - 1]; let (d, m, n, f) = (cfg.dim, len.len(), len.iter().sum::<usize>(), cfg.ffn); let (hd, nh, rep, qd, kd, sc) = (cfg.head_dim, cfg.heads, cfg.heads / cfg.kv_heads, cfg.qdim(), cfg.kdim(), cfg.attn_scale());
+        let at: Vec<usize> = len.iter().scan(0, |a, &l| { let s = *a; *a += l; Some(s) }).collect(); let mut lc = std::mem::take(&mut ws.lc); let c = &mut lc; let mut x = std::mem::take(&mut ws.x); ensure(&mut x, m * d); let mut last = vec![0f32; m * d];
+        rms_fwd(h, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
+        for r in 0..m { let e = at[r] + len[r] - 1; last[r * d..r * d + d].copy_from_slice(&c.y1[e * d..e * d + d]); x[r * d..r * d + d].copy_from_slice(&h[e * d..e * d + d]) }
+        self.lin_fwd(&ly.q, &last, m, &mut c.q, false, &mut c.uq); self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk); self.lin_fwd(&ly.v, &c.y1, n, &mut c.v, false, &mut c.uv);
+        for r in 0..m { self.rope(false, &mut c.k[at[r] * kd..(at[r] + len[r]) * kd], len[r], len[r], cfg.kv_heads, 0, false); self.rope(false, &mut c.q[r * qd..r * qd + qd], 1, 1, nh, len[r] - 1, false) }
+        ensure(&mut c.o, m * qd); c.o[..m * qd].fill(0.0); let mut pr = vec![0f32; n * nh]; // how much each last token looks at each token of its text
+        for r in 0..m { for q in 0..nh { let (a, l) = (at[r], len[r]); let p = &mut pr[a * nh + q * l..a * nh + q * l + l]; let qq = &c.q[r * qd + q * hd..r * qd + q * hd + hd]; let kv = |j: usize| (a + j) * kd + q / rep * hd;
+            for j in 0..l { p[j] = vdot(qq, &c.k[kv(j)..kv(j) + hd]) * sc } let mx = vmax(p); let iz = 1.0 / exp_sub_sum(p, mx); let o = &mut c.o[r * qd + q * hd..r * qd + q * hd + hd]; for j in 0..l { p[j] *= iz; let w = p[j]; for (o, v) in o.iter_mut().zip(&c.v[kv(j)..kv(j) + hd]) { *o += w * v } } } }
+        self.attn_out(ly, c, m, &mut x); rms_fwd(&x, &self.p[ly.n2], m, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2); self.lin_fwd(&ly.g, &c.y2, m, &mut c.gt, false, &mut c.ug); self.lin_fwd(&ly.u, &c.y2, m, &mut c.up, false, &mut c.uu); swiglu_fwd(&c.gt, &c.up, m * f, false, &mut c.s, &mut c.sg); self.mlp_out(ly, c, m, &mut x);
+        let out = match two { Some(t) => self.head_two(&x, tgt, m, t, ws, g.as_deref_mut()), None => self.head_loss(&x, tgt, m, ws, g.as_deref_mut()) };
+        if let Some(g) = g {
+            let mut dx = std::mem::take(&mut ws.dx); let mut bw = std::mem::take(&mut ws.bw); let b = &mut bw;
+            self.lin_bwd(&ly.d, &c.s, &dx, m, &mut b.ds, false, &c.ud, g, &mut b.du); ensure(&mut b.dgt, m * f); ensure(&mut b.dup, m * f);
+            for i in 0..m * f { let (gv, sg) = (c.gt[i], c.sg[i]); b.dgt[i] = b.ds[i] * c.up[i] * sg * (1.0 + gv * (1.0 - sg)); b.dup[i] = b.ds[i] * gv * sg }
+            self.lin_bwd(&ly.g, &c.y2, &b.dgt, m, &mut b.dyn_, false, &c.ug, g, &mut b.du); self.lin_bwd(&ly.u, &c.y2, &b.dup, m, &mut b.dyn_, true, &c.uu, g, &mut b.du); rms_bwd(&c.xh2, &c.rs2, &self.p[ly.n2], &b.dyn_, m, d, &mut dx, &mut g.g[ly.n2]);
+            self.lin_bwd(&ly.o, &c.o, &dx, m, &mut b.do_, false, &c.uo, g, &mut b.du); for (v, k) in [(&mut b.dq, m * qd), (&mut b.dk, n * kd), (&mut b.dv, n * kd)] { ensure(v, k); v[..k].fill(0.0) }
+            for r in 0..m { for q in 0..nh { let (a, l) = (at[r], len[r]); let p = &pr[a * nh + q * l..a * nh + q * l + l]; let w = r * qd + q * hd..r * qd + q * hd + hd; let (dd, qq) = (&b.do_[w.clone()], &c.q[w.clone()]); let di = vdot(dd, &c.o[w.clone()]);
+                for j in 0..l { let k = (a + j) * kd + q / rep * hd; let e = p[j] * (vdot(dd, &c.v[k..k + hd]) - di) * sc; for i in 0..hd { b.dq[w.start + i] += e * c.k[k + i]; b.dk[k + i] += e * qq[i]; b.dv[k + i] += p[j] * dd[i] } } } }
+            for r in 0..m { self.rope(false, &mut b.dk[at[r] * kd..(at[r] + len[r]) * kd], len[r], len[r], cfg.kv_heads, 0, true); self.rope(false, &mut b.dq[r * qd..r * qd + qd], 1, 1, nh, len[r] - 1, true) }
+            self.lin_bwd(&ly.q, &last, &b.dq, m, &mut b.dn, false, &c.uq, g, &mut b.du); self.lin_bwd(&ly.k, &c.y1, &b.dk, n, &mut b.dyn_, false, &c.uk, g, &mut b.du); self.lin_bwd(&ly.v, &c.y1, &b.dv, n, &mut b.dyn_, true, &c.uv, g, &mut b.du);
+            for r in 0..m { let e = at[r] + len[r] - 1; for i in 0..d { b.dyn_[e * d + i] += b.dn[r * d + i] } } if self.train[ly.n1] { ensure(&mut b.dp, n * d); rms_bwd(&c.xh1, &c.rs1, &self.p[ly.n1], &b.dyn_, n, d, &mut b.dp, &mut g.g[ly.n1]) }
+            ws.dx = dx; ws.bw = bw;
+        }
+        ws.x = x; ws.lc = lc; out
+    }
+
     fn pass(&self, ids: &[u32], h: Option<(usize, &[f32])>, tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) {
         let (d, nl) = (self.cfg.dim, self.cfg.layers); let n = b * t; let nd = n * d; let l0 = h.map_or(0, |x| x.0);
         assert!((h.is_some() || ids.len() >= n) && tgt.len() >= n);

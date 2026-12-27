@@ -1,0 +1,14 @@
+# A still life: one profile turned around, a few round things
+size 1600 1000
+camera 0.6 2.9 10.5 look 0.1 1.35 0 lens 55 focus 0 1.2 0.8 blur 0.16
+sky studio 0.9
+panel -1 0.5 0.6 size 0.35 0.6 #ffe2c4 strength 5
+back #8f8a83 #6b665f
+
+floor matte #a9a39a fade 40
+milk = ceramic #f3efe6
+lathe 0 0, 0.75 0, 1.25 0.75, 0.95 1.8, 0.42 2.5, 0.5 3.05, 0.44 3.05, 0.36 2.5, 0.85 1.75, 0 0.2 curve milk
+ball 0.62 at 1.75 0 1.1 sit paint #ff4f00
+ball 0.36 at 0.75 0 2 sit glass #d7efe6 deep 2
+torus 0.6 0.17 at -1.95 0 1.05 sit metal #d9a860 rough 0.3
+cylinder 0.5 1.25 round 0.05 at -1.6 0 -1 sit plastic #ece7dc marble #3a3d44 0.9 rough 0.15
