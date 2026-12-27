@@ -8,10 +8,10 @@ pub type P = [f64; 2];
 /// An outline and its holes: the outline turns left, the holes turn right.
 pub type Part = Vec<Vec<P>>;
 
-/// What the boards are cut from, and how.
+/// What the boards are cut from, and how. A width of 0 stands for the smallest usual sheet that holds everything.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet { /** how thick */ pub t: f64, pub w: f64, pub h: f64, /** the width of the line that the laser burns */ pub kerf: f64, /** how long a tab is, or 0 to choose */ pub tabs: f64, /** between two parts on the sheet */ pub margin: f64, /** room left around a tab */ pub play: f64, /** how far the boards are pulled away from each other */ pub apart: f64, /** 0 put together, 1 flat on the sheet */ pub laid: f64 }
-impl Default for Sheet { fn default() -> Sheet { Sheet { t: 3.0, w: 600.0, h: 400.0, kerf: 0.15, tabs: 0.0, margin: 4.0, play: 0.0, apart: 0.0, laid: 0.0 } } }
+impl Default for Sheet { fn default() -> Sheet { Sheet { t: 3.0, w: 0.0, h: 0.0, kerf: 0.15, tabs: 0.0, margin: 4.0, play: 0.0, apart: 0.0, laid: 0.0 } } }
 
 #[derive(Clone, Debug, Default)]
 pub struct Board { /** the outline as it was asked for, then as it is cut */ pub parts: Vec<Part>, /** what is only engraved */ pub marks: Vec<Part>, /** its middle, with its face towards z */ pub m: M34, /** holds to nothing */ pub loose: bool, pub hidden: bool, pub line: u32, pub key: u64, pub mat: Option<crate::scene::Mat> }
@@ -124,6 +124,10 @@ pub fn clash(a: &Board, b: &Board, t: f64) -> f64 {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spot { pub sheet: usize, /** where the middle of the board goes */ pub x: f64, pub y: f64, /** a quarter turn */ pub turned: bool }
+/// The sheets that laser cutters and shops usually take, then a whole panel of plywood.
+const USUAL: [(f64, f64); 7] = [(300.0, 200.0), (400.0, 300.0), (600.0, 400.0), (900.0, 600.0), (1300.0, 900.0), (1600.0, 1000.0), (2440.0, 1220.0)];
+/// Choose the sheet when the text does not: the smallest that holds everything, or the one that takes the fewest.
+pub fn choose(boards: &[Board], sh: &Sheet) -> Sheet { if sh.w > 0.0 { return *sh } let mut best: Option<(usize, Sheet)> = None; for (w, h) in USUAL { let s = Sheet { w, h, ..*sh }; if let Ok(p) = pack(boards, &s) { let n = p.iter().map(|x| x.sheet + 1).max().unwrap_or(1); if best.is_none_or(|b| n < b.0) { best = Some((n, s)) } if n == 1 { break } } } best.map_or(Sheet { w: 2440.0, h: 1220.0, ..*sh }, |b| b.1) }
 /// A place for each board, the largest first, as low and as far left as it fits.
 pub fn pack(boards: &[Board], sh: &Sheet) -> Res<Vec<Spot>> {
     let size: Vec<(P, P)> = boards.iter().map(|b| bounds(&b.parts)).collect(); let g = sh.margin.max(sh.kerf); let (sw, shh) = (sh.w - g, sh.h - g); let mut o = vec![Spot { sheet: 0, x: 0.0, y: 0.0, turned: false }; boards.len()]; let mut order: Vec<usize> = (0..boards.len()).collect(); let wh = |i: usize| (size[i].1[0] - size[i].0[0] + g, size[i].1[1] - size[i].0[1] + g); order.sort_by(|&a, &b| { let (p, q) = (wh(a), wh(b)); (q.0.max(q.1)).total_cmp(&p.0.max(p.1)).then(a.cmp(&b)) });
@@ -249,8 +253,9 @@ mod tests {
     }
     #[test] fn holes_and_marks() {
         let st = fits("sheet 3\ncase 200 100 80 open {\n front { hole 10 at 50 0\n repeat 3 as i { hole 4 6 at i*20-60 20 turn 45 } }\n left { engrave \"OK\" height 20 } }"); assert_eq!(st.boards[0].parts[0].len(), 5); assert!(st.boards[0].parts[0].iter().any(|r| (turn(r) + 24.0).abs() < 1e-2)); let ink: f64 = st.boards[2].marks.iter().map(area).sum(); assert!(ink > 100.0 && ink < 600.0, "{ink}");
-        for (s, want) in [("case 8 200 30", "too small"), ("board 200 100\nboard 200 100 at 0 0 1", "same place"), ("hole 10", "between the { } of a board"), ("case 100 100 100 { hole 5 }", "say on which side"), ("case 100 100 100 open { top { hole 5 } }", "this case is open"), ("board 100 100 { ball 2 }", "only takes hole, engrave and add"), ("board 100 100 scale 2", "real size"), ("board 100 100 { hole 100 }", "leave nothing"), ("board 100 100\nsheet 3", "before the boards"), ("sheet 3 laid 1\nboard 900 900", "does not fit on a sheet"), ("sheet 3 kref .1", "Did you mean kerf")] { let e = match World::new(s) { Err(e) => e, Ok(_) => panic!("{s} plays") }; assert!(e.contains(want), "{s}: {e}") }
+        for (s, want) in [("case 8 200 30", "too small"), ("board 200 100\nboard 200 100 at 0 0 1", "same place"), ("hole 10", "between the { } of a board"), ("case 100 100 100 { hole 5 }", "say on which side"), ("case 100 100 100 open { top { hole 5 } }", "this case is open"), ("board 100 100 { ball 2 }", "only takes hole, engrave and add"), ("board 100 100 scale 2", "real size"), ("board 100 100 { hole 100 }", "leave nothing"), ("board 100 100\nsheet 3", "before the boards"), ("sheet 3 size 600 400 laid 1\nboard 900 900", "does not fit on a sheet"), ("sheet 3 laid 1\nboard 4000 90", "does not fit on a sheet"), ("sheet 3 kref .1", "Did you mean kerf")] { let e = match World::new(s) { Err(e) => e, Ok(_) => panic!("{s} plays") }; assert!(e.contains(want), "{s}: {e}") }
     }
+    #[test] fn a_sheet_is_chosen() { for (s, w) in [("case 300 300 300", 1300.0), ("board 40", 300.0), ("sheet 3\ncase 100 60 80 open", 300.0), ("sheet 3\ncase 160 90 110 open", 400.0), ("sheet 3 size 600 400\ncase 300 300 300", 600.0)] { let st = stage(s); let sh = st.sheet.unwrap(); assert_eq!(sh.w, w, "{s}"); assert!(plan(&st).unwrap().sheets.len() == if w == 600.0 { 6 } else { 1 }, "{s}") } }
     /// The parts stay on the sheet, apart from each other, and the line of the laser is outside of them by half its width.
     #[test] fn the_sheet_is_right() {
         let st = stage("sheet 3 size 500 420 kerf 0.2 margin 5\ncase 240 80 160 lid cells 4 3"); let sh = st.sheet.unwrap(); let p = pack(&st.boards, &sh).unwrap(); let boxes: Vec<(usize, P, P)> = st.boards.iter().zip(&p).map(|(b, s)| { let (lo, hi) = bounds(&b.parts); let (lo, hi) = if s.turned { ([-hi[1], lo[0]], [-lo[1], hi[0]]) } else { (lo, hi) }; (s.sheet, [lo[0] + s.x, lo[1] + s.y], [hi[0] + s.x, hi[1] + s.y]) }).collect();

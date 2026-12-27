@@ -36,7 +36,7 @@ All the words are in [WORDS.md](WORDS.md), and `pythia 3d words` prints them.
 
 ## Things to cut
 
-A scene can be made of boards. You say where they go; wherever two of them meet, Phidias works out the tabs and the slots, lays the parts on sheets and writes the drawing, in millimetres.
+A scene can be made of boards. You say where they go; wherever two of them meet, Phidias works out the tabs and the slots, lays the parts on sheets, of your size or of the smallest usual one, and writes the drawing, in millimetres.
 
 <p align="center"><img src="../../docs/phidias-cut.webp" alt="On the left, a wooden box with a lid, pulled apart, in 3D. On the right, its cutting plan: ten parts on two sheets, with their tabs and slots" width="100%"></p>
 

@@ -62,10 +62,10 @@ fn hash(h: &mut u64, v: u64) { *h = (*h ^ v).wrapping_mul(0x100000001b3); *h ^= 
 fn hash_of(p: &[Part], h: &mut u64) { for r in p.iter().flatten() { hash(h, r.len() as u64); for q in r { hash(h, q[0].to_bits()); hash(h, q[1].to_bits()) } } }
 /// Work out the joints of all the boards, and show them.
 pub fn boards(st: &mut Stage, boards: Vec<flat::Board>, mk: &mut Maker) -> Res<()> {
-    if boards.is_empty() { return Ok(()) } let sh = st.sheet.unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for v in [sh.t, sh.tabs, sh.play] { hash(&mut h, v.to_bits()) }
+    if boards.is_empty() { return Ok(()) } let mut sh = st.sheet.unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for v in [sh.t, sh.tabs, sh.play] { hash(&mut h, v.to_bits()) }
     for b in &boards { hash_of(&b.parts, &mut h); hash(&mut h, 7); hash_of(&b.marks, &mut h); hash(&mut h, b.loose as u64 | (b.line as u64) << 1); for x in b.m.0.iter().flatten() { hash(&mut h, (x * 1000.0).round() as i64 as u64) } }
     let done = match mk.joined.get(&h) { Some(b) => b.clone(), None => { let mut b = boards.clone(); flat::join(&mut b, &sh)?; if mk.joined.len() > 64 { mk.joined.clear() } let b = Rc::new(b); mk.joined.insert(h, b.clone()); b } };
-    let spots = if sh.laid > 0.0 { Some(flat::pack(&done, &sh)?) } else { None }; let at = flat::places(&done, &sh, spots.as_deref()); let t = sh.t as f32; let mut all = Aabb::NONE; let mut ends: Vec<V3> = vec![];
+    sh = flat::choose(&done, &sh); let spots = if sh.laid > 0.0 { Some(flat::pack(&done, &sh)?) } else { None }; let at = flat::places(&done, &sh, spots.as_deref()); let t = sh.t as f32; let mut all = Aabb::NONE; let mut ends: Vec<V3> = vec![];
     for ((b, was), m) in done.iter().zip(&boards).zip(&at) {
         // birch plywood, and the brown edge that the laser leaves
         let face = was.mat.unwrap_or(Mat { color: light(v3(0.886, 0.757, 0.576)), rough: 0.62, pat: Pattern::Wood(light(v3(0.835, 0.686, 0.494)), 14.0), ..Mat::default() }); let face = if face.glass > 0.0 && face.deep == 1.0 { Mat { deep: 4.0 * t, ..face } } else { face }; let whole = face.glass > 0.0 || face.metal > 0.0 || face.glow.lum() > 0.0; let edge = if was.mat.is_none() || !whole { Mat { color: face.color.mix(light(v3(0.24, 0.145, 0.09)), 0.72), rough: 0.8, pat: Pattern::None, coat: 0.0, ..face } } else { face }; let ink = if whole { Mat { color: light(v3(0.93, 0.93, 0.93)), rough: 0.9, ..Mat::default() } } else { Mat { color: face.color * 0.12, rough: 0.85, ..Mat::default() } };
