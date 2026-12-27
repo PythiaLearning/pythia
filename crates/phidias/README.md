@@ -42,7 +42,13 @@ A scene can be made of boards. You say where they go; wherever two of them meet,
 
 ```phi
 sheet 3 size 600 400 kerf 0.15
-case 240 90 150 lid 50 cells 3 2 sit {
+case 240 90 150 lid cells 3 2
+```
+
+That is the box above. Between braces, each side takes holes, engravings and additions:
+
+```phi
+case 240 90 150 lid cells 3 2 {
   front { engrave "SCREWS" height 12 }
   left { hole 46 16 round 8 at 0 18 }
   right { hole 46 16 round 8 at 0 18 }
