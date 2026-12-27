@@ -14,7 +14,7 @@ function shareCard({ prompt, base, yours, model, secs, times, chat, after }) {
   };
   x.fillStyle = '#0c0b0b'; x.fillRect(0, 0, 1600, 900);
   const gl = x.createRadialGradient(1220, 1010, 0, 1220, 1010, 900); gl.addColorStop(0, 'rgba(255,79,0,.42)'); gl.addColorStop(1, 'rgba(255,79,0,0)'); x.fillStyle = gl; x.fillRect(0, 0, 1600, 900);
-  PYTH.forEach((r, j) => [...r].forEach((k, i) => { if (k !== ' ') { x.fillStyle = k === 'o' ? '#ff4f00' : '#e9eaec'; x.beginPath(); x.roundRect(1390 + i * 6, 48 + j * 6, 5.2, 5.2, .9); x.fill(); } }));
+  drawPyth(x, 1390, 48, 6);
   x.textBaseline = 'alphabetic'; x.fillStyle = '#8d8f94'; font(500, 30); x.fillText(chat ? 'I asked' : 'I wrote', 80, 92);
   x.fillStyle = '#f1f0ec'; font(600, 54); try { x.letterSpacing = '-1.5px'; } catch (e) {} lines(flat(prompt), 1220, 2).forEach((l, i) => x.fillText(l, 80, 158 + i * 62)); try { x.letterSpacing = '0px'; } catch (e) {}
   const box = (bx, title, body, hot) => {

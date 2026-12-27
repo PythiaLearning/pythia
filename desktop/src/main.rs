@@ -452,6 +452,22 @@ async fn generate_text(app: AppHandle, opts: GenOpts) -> Res<String> {
 // ---------- export ----------
 
 /// The before and after image drawn by the page, saved where the person chose.
+/// Can this computer train a model, and how large a one? A real training run of a few seconds.
+#[tauri::command]
+async fn pc_test(app: AppHandle) -> Res<serde_json::Value> {
+    blocking(move || {
+        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let mut e = st.lock(); if let Some(l) = e.cur.as_mut() { l.off_gpu() } // the card is given back first
+        pythia_gpu::pc::measure(&mut |s, v| { app.emit("pc", json!({"text": s, "at": v})).ok(); })
+    }).await
+}
+/// Open X in the user's browser with a text ready. They read it and post it themselves.
+#[tauri::command]
+fn post_on_x(text: String) -> Res<()> {
+    let q: String = text.chars().take(600).collect::<String>().bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect(); let url = format!("https://x.com/intent/post?text={q}");
+    let (cmd, args): (&str, Vec<&str>) = if cfg!(windows) { ("rundll32", vec!["url.dll,FileProtocolHandler", &url]) } else if cfg!(target_os = "macos") { ("open", vec![&url]) } else { ("xdg-open", vec![&url]) };
+    std::process::Command::new(cmd).args(args).spawn().map(|_| ()).map_err(|e| format!("The browser did not open: {e}"))
+}
+
 /// The film of a token, made in the page: an mp4 and nothing else.
 #[tauri::command]
 fn save_film(path: String, mp4: Vec<u8>) -> Res<()> { if mp4.len() < 32 || &mp4[4..8] != b"ftyp" || !path.to_lowercase().ends_with(".mp4") { return Err("not an mp4 video".into()) } std::fs::write(&path, mp4).map_err(|e| e.to_string()) }
@@ -562,9 +578,9 @@ fn main() {
         // while Pyth is on the screen, closing the window leaves him there: he opens it again, or is switched off
         .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { if w.label() == "main" && w.app_handle().get_webview_window("pyth").is_some() { w.hide().ok(); api.prevent_close(); } } else if let tauri::WindowEvent::Moved(p) = e { if w.label() == "pyth" { pyth::moved(w.app_handle(), p.x, p.y) } });
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
         selftest::selftest_log, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");

@@ -2,7 +2,7 @@
 html,body.corner{background:transparent;color-scheme:dark;overflow:hidden;height:100%}
 .pw{position:absolute;right:0;bottom:0;display:flex;align-items:flex-end;gap:0;border-radius:18px;background:#111214;border:1px solid #2b2d33;color:#ecebe6;overflow:hidden;--ink:#ecebe6;--mid:#979aa1;--line:#2b2d33;--bg:#111214}
 .pm{flex:none;width:90px;height:102px;display:grid;place-items:center;cursor:grab}.pm svg{pointer-events:none;overflow:visible}
-.pm .b{fill:#e9eaec}.pm .e{fill:#ff4f00}.pm .l{fill:#111214;opacity:0}.asleep .e{fill:#e9eaec}.asleep .l,.blink .l{opacity:1}.blink .e{fill:#e9eaec}
+.pm .b,.pm .e{fill:var(--c)}.pm .l{fill:#111214;opacity:0}.asleep .e{fill:var(--u)}.asleep .l,.blink .l{opacity:1}.blink .e{fill:var(--u)}
 .asleep .pm{opacity:.82}.asleep:hover .pm{opacity:1}
 .reading #ps{animation:sway 1.1s ease-in-out infinite alternate}@keyframes sway{from{transform:translateX(-2px)}to{transform:translateX(2px)}}@media (prefers-reduced-motion:reduce){.reading #ps{animation:none}}
 .pb{width:350px;padding:16px 4px 16px 18px;align-self:stretch}

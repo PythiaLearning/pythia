@@ -1,7 +1,7 @@
 'use strict';
 // Pyth in the corner: asleep, reading, or telling what he found.
 const T = window.__TAURI__, invoke = T.core.invoke, el = i => document.getElementById(i), pw = el('pw'), pb = el('pb'), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-el('ps').innerHTML = PYTH.map((r, j) => [...r].map((k, i) => k === ' ' ? '' : `<rect class="${k === 'o' ? 'e' : 'b'}" x="${i + .05}" y="${j + .05}" width=".88" height=".88" rx=".14"/>`).join('')).join('') + PYTH.map((r, j) => [...r].map((k, i) => k === 'o' && j < 7 && (PYTH[j + 1] || '')[i] !== 'o' ? `<rect class="l" x="${i - .06}" y="${j + .3}" width="1.12" height=".34"/>` : '').join('')).join('');
+const wear = id => { SKIN = skinOf(id); el('ps').innerHTML = pythSvg(SKIN, true); }; wear('pyth'); invoke('skin_get').then(r => wear(r.skin), () => {}); T.event.listen('skin', e => wear(e.payload));
 let mood = '', timer = 0, again = 0, over = false, shown = null;
 const state = m => { mood = m; pw.classList.toggle('asleep', m === 'asleep'); pw.classList.toggle('reading', m === 'reading'); };
 /** Grow or shrink the window to what is in it, from its corner. */

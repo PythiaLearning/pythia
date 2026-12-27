@@ -8,15 +8,44 @@ use std::{sync::{atomic::{AtomicBool, AtomicU64, Ordering::SeqCst}, Mutex}, thre
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(Default)]
-pub struct Pyth { copy: AtomicBool, watch: AtomicBool, running: AtomicBool, /** what the watch did since it was switched on */ seen: Mutex<Value>, asked: Mutex<Option<String>>, deck: AtomicBool, turn: AtomicU64, /** the corner he grows from, his size, and when he was last placed */ at: Mutex<Option<(f64, f64)>>, size: Mutex<(f64, f64)>, placed: Mutex<Option<std::time::Instant>> }
+pub struct Pyth { copy: AtomicBool, watch: AtomicBool, running: AtomicBool, /** what the watch did since it was switched on */ seen: Mutex<Value>, asked: Mutex<Option<String>>, deck: AtomicBool, turn: AtomicU64, /** what he wears, and the wallet that opened it */ skin: Mutex<(String, String)>, /** the corner he grows from, his size, and when he was last placed */ at: Mutex<Option<(f64, f64)>>, size: Mutex<(f64, f64)>, placed: Mutex<Option<std::time::Instant>> }
 const SMALL: (f64, f64) = (92.0, 104.0);
 fn file(app: &AppHandle) -> Res<std::path::PathBuf> { Ok(desk(app)?.dir().join("pyth.json")) }
+/// $PYTHIA, and how much of it opens the skins. They change how he looks and nothing else.
+const PYTHIA: &str = "0xa1d07be84428d97fe4ba1b1827f6916368f340de";
+pub const NEED: f64 = 100_000.0;
+const FREE: &str = "pyth";
+fn keep(app: &AppHandle) -> Res<()> {
+    let s = app.state::<Pyth>(); let (skin, wallet) = s.skin.lock().unwrap().clone(); let p = file(app)?; if let Some(d) = p.parent() { std::fs::create_dir_all(d).ok(); }
+    std::fs::write(p, json!({"copy": s.copy.load(SeqCst), "watch": s.watch.load(SeqCst), "skin": skin, "wallet": wallet}).to_string()).map_err(|e| e.to_string())
+}
+fn dress(app: &AppHandle, skin: &str, wallet: &str) { *app.state::<Pyth>().skin.lock().unwrap() = (skin.into(), wallet.into()); app.emit("skin", skin).ok(); }
+#[tauri::command]
+pub fn skin_get(app: AppHandle) -> Value { let (skin, wallet) = app.state::<Pyth>().skin.lock().unwrap().clone(); json!({"skin": if skin.is_empty() { FREE.into() } else { skin }, "wallet": wallet, "need": NEED}) }
+/// Read what a wallet holds, from the public node. Nothing is signed, and the address is kept on this computer.
+#[tauri::command]
+pub async fn skin_wallet(app: AppHandle, address: String) -> Res<Value> {
+    crate::blocking(move || {
+        let a = address.trim().to_lowercase(); let has = chain::held(&chain::Http::new(""), PYTHIA, &a)?; let ok = has >= NEED; if ok { let skin = app.state::<Pyth>().skin.lock().unwrap().0.clone(); *app.state::<Pyth>().skin.lock().unwrap() = (skin, a.clone()); keep(&app)?; }
+        Ok(json!({"held": has, "ok": ok, "need": NEED, "wallet": a}))
+    }).await
+}
+#[tauri::command]
+pub fn skin_set(app: AppHandle, skin: String) -> Res<Value> {
+    let skin: String = skin.chars().filter(|c| c.is_ascii_lowercase()).take(20).collect(); let wallet = app.state::<Pyth>().skin.lock().unwrap().1.clone(); if skin != FREE && wallet.is_empty() { return Err("This one is for holders.".into()) }
+    dress(&app, &skin, &wallet); keep(&app)?; Ok(skin_get(app.clone()))
+}
+/// Once at each start: a wallet that no longer holds enough gives the skin back. Without an answer nothing changes.
+fn still(app: &AppHandle) {
+    let (skin, wallet) = app.state::<Pyth>().skin.lock().unwrap().clone(); if wallet.is_empty() { return } let app = app.clone();
+    std::thread::spawn(move || if let Ok(h) = chain::held(&chain::Http::new(""), PYTHIA, &wallet) { if h < NEED { dress(&app, FREE, ""); keep(&app).ok(); if skin != FREE { app.emit("skin-back", ()).ok(); } } });
+}
 fn tell(app: &AppHandle, v: Value) { app.emit("pyth", v).ok(); }
 
 /// Read back what was switched on last time, when the app starts.
 pub fn start(app: &AppHandle) {
     let v: Value = file(app).ok().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null); let s = app.state::<Pyth>();
-    s.copy.store(v["copy"] == true, SeqCst); s.watch.store(v["watch"] == true, SeqCst); if v["copy"] == true || v["watch"] == true { show(app).ok(); run(app) }
+    *s.skin.lock().unwrap() = (v["skin"].as_str().unwrap_or(FREE).into(), v["wallet"].as_str().unwrap_or("").into()); still(app); s.copy.store(v["copy"] == true, SeqCst); s.watch.store(v["watch"] == true, SeqCst); if v["copy"] == true || v["watch"] == true { show(app).ok(); run(app) }
 }
 /// Bottom right, above the task bar. The corner stays where it is when he grows.
 fn place(app: &AppHandle, w: f64, h: f64) -> Res<()> {
@@ -41,7 +70,7 @@ fn show(app: &AppHandle) -> Res<()> {
 pub fn pyth_get(app: AppHandle) -> Value { let s = app.state::<Pyth>(); let seen = s.seen.lock().unwrap().clone(); json!({"copy": s.copy.load(SeqCst), "watch": s.watch.load(SeqCst), "seen": seen, "new": file(&app).map_or(false, |p| !p.exists())}) }
 #[tauri::command]
 pub async fn pyth_set(app: AppHandle, copy: bool, watch: bool) -> Res<Value> {
-    let s = app.state::<Pyth>(); s.copy.store(copy, SeqCst); let was = s.watch.swap(watch, SeqCst); if watch && !was { *s.seen.lock().unwrap() = Value::Null } let p = file(&app)?; if let Some(d) = p.parent() { std::fs::create_dir_all(d).ok(); } std::fs::write(p, json!({"copy": copy, "watch": watch}).to_string()).map_err(|e| e.to_string())?;
+    let s = app.state::<Pyth>(); s.copy.store(copy, SeqCst); let was = s.watch.swap(watch, SeqCst); if watch && !was { *s.seen.lock().unwrap() = Value::Null } keep(&app)?;
     if copy || watch { show(&app)?; run(&app) } else if let Some(w) = app.get_webview_window("pyth") { w.close().ok(); if let Some(m) = app.get_webview_window("main") { m.show().ok(); } } Ok(pyth_get(app.clone()))
 }
 #[tauri::command]

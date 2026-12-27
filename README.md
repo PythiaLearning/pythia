@@ -53,6 +53,25 @@ pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
 pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
 ```
 
+## Teach one in 30 seconds
+
+[Teach Me](https://pythialearning.fun/#/teach) is a real training run in a browser tab. Say yes or no to as many
+messages as you can, the model learns from your answers in front of you, then takes a test it has never seen.
+
+<p align="center">
+  <img src="docs/teach-me.webp" alt="The card of a score in Teach Me: I taught a tiny AI to smell a scam, 9 out of 10, beat my model" width="49%">
+  <img src="docs/pc.webp" alt="The card of a computer: can my PC train AI? Yes, up to 0.5B, 195 tokens a second on two processor cores" width="49%">
+</p>
+<p align="center"><sub>Left: a score. Right: <code>pythia pc</code> on two processor cores, without a graphics card.</sub></p>
+
+- **A score nobody can make up.** The link you share holds your answers, not your score. Whoever opens it trains the same
+  model again on their own computer, and gets the same numbers to the last digit: the engine uses no chance at all here.
+- **How it learns so fast.** The model is the first eight layers of SmolLM2 135M (`learn/teach-me/cut.py`). Only the last one
+  learns, what comes before it is worked out once, and only the end of each message goes through it (`Model::tail`):
+  30 steps over 26 answers take two seconds on two cores.
+- **Can my PC train AI?** One click in the app, or `pythia pc`. A real training run of a few seconds, then the largest model
+  this computer has room for, its speed, and how long it takes to learn from a book.
+
 ## Read a token before you trust it
 
 Copy a contract of Robinhood Chain, anywhere on your computer. Pyth wakes up in the corner of the screen, adds up

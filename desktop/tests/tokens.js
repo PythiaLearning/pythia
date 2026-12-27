@@ -15,6 +15,13 @@
     go('deck'); await nap(.4); await shot('6-deck'); $('dkGo').click(); await until(() => !$('dkCard').hidden, 60, 'a card'); await nap(.4); await shot('7-card'); let n = 0;
     while ($('dkEnd').hidden) { if (DK.i >= 0 && !DK.busy) { const c = DK.d.cards[DK.i]; if (c.facts.values.launch < 3) $('dkKeep').click(); else { $('dkWhy').children[0].click(); $('dkPass').click(); } n++; } await nap(.35); if (n > 40) throw new Error('too many cards'); }
     await nap(.4); await shot('8-end'); await log(`deck: ${n} cards, guessed ${DK.d.ending.guessed} of ${DK.d.ending.guessed_of}`); if (n < 20 || DK.d.ending.guessed < DK.d.ending.guessed_of * .6) throw new Error('it did not learn');
+    // the skins: shut for a wallet that holds too little, open for one that holds enough, and his window follows
+    go('tokens'); await nap(.4); const sk = id => $('skins').querySelector(`[data-s=${id}]`), typed = async (a, re) => { $('skAdr').value = a; $('skForm').requestSubmit(); await until(() => re.test($('skMsg').textContent), 20, 'the wallet: ' + $('skMsg').textContent); };
+    sk('gold').click(); if (SKIN.id !== 'pyth' || !/100,000/.test($('skMsg').textContent)) throw new Error('gold was open to everyone'); await typed('0x' + '11'.repeat(20), /holds 1,200/); await typed('0x' + '5a'.repeat(20), /holds 250,000/); sk('coral').click(); await until(() => SKIN.id === 'coral', 5, 'coral'); let got = await invoke('skin_get'); if (got.skin !== 'coral' || !$('pyCopy').checked) throw new Error('the skin was not kept');
+    sk('gold').scrollIntoView({ block: 'center' }); await invoke('pyth_size', { w: 92, h: 104 }); await nap(.6); await shot('9-skins'); await log('skins: ' + $('skMsg').textContent + ' ' + $('skText').textContent);
+    // can my PC train AI?
+    $('pcOpen').click(); await nap(1); await shot('10-pc-run'); await until(() => !$('pcDone').hidden || !$('pcGo').hidden, 150, 'the test of the computer'); await nap(.4); await shot('11-pc'); const pc = window.__pc.last(); if (!pc || !(pc.tok_s > 0) || !pc.sizes[0].fits) throw new Error('the computer was not measured: ' + $('pcStage').textContent);
+    await log('pc: ' + JSON.stringify(pc)); window.__pcPath = await invoke('selftest_dir') + '/pc.png'; await $('pcSave').onclick(); if (!/Saved/.test($('pcMsg').textContent)) throw new Error('the card was not saved: ' + $('pcMsg').textContent); $('pcClose').click();
     await invoke('selftest_done', { ok: true });
   } catch (e) { await log('ERROR ' + e); await shot('error'); await invoke('selftest_done', { ok: false }); }
 })();

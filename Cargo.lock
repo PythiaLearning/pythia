@@ -2939,7 +2939,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-agent"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "pythia-core",
  "serde_json",
@@ -2949,7 +2949,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "crossterm",
  "getrandom 0.3.4",
@@ -2964,7 +2964,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fancy-regex",
  "gemm",
@@ -2979,7 +2979,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-desktop"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arboard",
  "pythia-agent",
@@ -2995,17 +2995,18 @@ dependencies = [
 
 [[package]]
 name = "pythia-gpu"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bytemuck",
  "pollster",
  "pythia-core",
+ "serde_json",
  "wgpu",
 ]
 
 [[package]]
 name = "pythia-wasm"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "pythia-core",
  "serde_json",
