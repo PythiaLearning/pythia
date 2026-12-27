@@ -181,7 +181,7 @@ pub fn open(data: Bytes) -> Res<StFile> {
     for _ in 0..nt { let n = r.str()?; let d = r.u32()? as usize; if d > 4 { return Err(format!("{n}: {d} dimensions")) } let mut sh = vec![]; for _ in 0..d { sh.push(r.u64()?) } sh.reverse(); let ty = r.u32()?; list.push((n, sh, ty, r.u64()?)) }
     let al = kv.get("general.alignment").and_then(|a| a.parse().ok()).unwrap_or(32usize).max(1); let start = r.p.div_ceil(al) * al;
     for (n, sh, ty, off) in list {
-        let count = sh.iter().try_fold(1usize, |a, b| a.checked_mul(*b)).ok_or("GGUF: a tensor is too large")?; let (dt, len) = match ty { 0 => ("F32", count * 4), 1 => ("F16", count * 2), 30 => ("BF16", count * 2), 2 => ("Q4_0", count / 32 * 18), 3 => ("Q4_1", count / 32 * 20), 6 => ("Q5_0", count / 32 * 22), 7 => ("Q5_1", count / 32 * 24), 8 => ("Q8_0", count / 32 * 34), t => return Err(format!("{n}: this GGUF file uses a weight format (type {t}) that is not supported. F16, Q8_0, Q5_0, Q5_1, Q4_0 and Q4_1 are")) };
+        let count = sh.iter().try_fold(1usize, |a, b| a.checked_mul(*b)).ok_or("GGUF: a tensor is too large")?; let (dt, len) = match ty { 0 => ("F32", count * 4), 1 => ("F16", count * 2), 30 => ("BF16", count * 2), 14 if sh.last().map_or(false, |n| n % 256 == 0) => ("Q6_K", count / 256 * 210), 2 => ("Q4_0", count / 32 * 18), 3 => ("Q4_1", count / 32 * 20), 6 => ("Q5_0", count / 32 * 22), 7 => ("Q5_1", count / 32 * 24), 8 => ("Q8_0", count / 32 * 34), t => return Err(format!("{n}: this GGUF file uses a weight format (type {t}) that is not supported. F16, Q8_0, Q6_K, Q5_0, Q5_1, Q4_0 and Q4_1 are")) };
         let hf = match n.as_str() {
             "token_embd.weight" => "model.embed_tokens.weight".to_string(), "output_norm.weight" => "model.norm.weight".into(), "output.weight" => "lm_head.weight".into(), "rope_freqs.weight" => continue,
             _ => {
@@ -207,6 +207,8 @@ pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {
         "Q4_1" => for c in b.chunks_exact(20) { let (d, m) = (f(c), f(&c[2..])); o.extend((0..32).map(|i| nib(&c[4..], i) as f32 * d + m)) },
         "Q5_0" => for c in b.chunks_exact(22) { let d = f(c); o.extend((0..32).map(|i| ((nib(&c[6..], i) | hi(&c[2..6], i)) as f32 - 16.0) * d)) },
         "Q5_1" => for c in b.chunks_exact(24) { let (d, m) = (f(c), f(&c[2..])); o.extend((0..32).map(|i| (nib(&c[8..], i) | hi(&c[4..8], i)) as f32 * d + m)) },
+        // 256 weights: their low four bits, their high two, sixteen scales, one scale for all
+        "Q6_K" => for c in b.chunks_exact(210) { let d = f(&c[208..]); for h in 0..2 { let (l, u, s) = (&c[h * 64..], &c[128 + h * 32..], &c[192 + h * 8..]); for p in 0..4 { for i in 0..32 { let x = l[i + (p % 2) * 32]; let q = (if p < 2 { x & 15 } else { x >> 4 }) | ((u[i] >> (2 * p)) & 3) << 4; o.push(d * s[p * 2 + i / 16] as i8 as f32 * (q as f32 - 32.0)) } } } },
         _ => return None,
     }
     Some(o)
@@ -221,6 +223,12 @@ pub fn unpermute(w: &[f32], heads: usize, inp: usize) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*; use crate::config::Cfg;
+    /// One block of Q6_K, against the values the gguf package of llama.cpp reads in it.
+    #[test]
+    fn q6_k_reads_like_llama_cpp() {
+        let mut b: Vec<u8> = (0..210u32).map(|i| ((i * 37 + 11) % 256) as u8).collect(); b[208] = 0x00; b[209] = 0x38; let y = unpack("Q6_K", &b).unwrap(); assert_eq!(y.len(), 256);
+        for (i, v) in [(0usize, -715.5f32), (1usize, 848.0f32), (17usize, 256.0f32), (32usize, 115.5f32), (63usize, -290.0f32), (64usize, -1520.0f32), (95usize, 1488.0f32), (127usize, 750.0f32), (128usize, -175.5f32), (200usize, 544.5f32), (255usize, -30.0f32)] { assert_eq!(y[i], v, "weight {i}") } assert_eq!(y.iter().sum::<f32>(), 2306.0);
+    }
     /// What the exporter writes, the reader gives back: the same words, within the rounding of each format.
     #[test]
     fn a_written_file_reads_back() {
