@@ -116,3 +116,11 @@ jobs:
             tar czf "$name.tar.gz" "$name"
             gh release upload "${{ env.TAG }}" "$name.tar.gz" --clobber
           fi
+
+      # what is new, from docs/releases, so that nothing has to be pasted by hand
+      - name: Release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f "docs/releases/$TAG.md" ]; then gh release edit "$TAG" --notes-file "docs/releases/$TAG.md"; fi
