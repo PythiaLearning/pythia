@@ -10,7 +10,7 @@ NAMES='Copper Harbor|Night Bus|Tin Parade|Small Moon|Paper Tiger Club|Slow Train
 def who(t):
     if t in [n[0] for n in NEW]: r=random.Random(zlib.crc32(t.encode())); return [(D,round(r.uniform(.3,1.5),1))],[(('0x%040x'%(0x9100+i)),round(r.uniform(.4,2.6),2)) for i in range(26)]
     r=random.Random(zlib.crc32(t.encode()) if t!=T else 5); team=[(D,3.4),(X[0],4.1),(X[1],9.6)] if t==T or r.random()<.45 else [(D,round(r.uniform(0,2.5),1))]
-    big=[(('0x%040x'%(0x9100+i)),round(r.uniform(.3,7.5 if r.random()<.5 else 3.2),2)) for i in range(26)]; return team,big
+    big=[(('0x%040x'%(0x9100+i)),round(r.uniform(.3,7.5 if r.random()<.5 else 3.2),2)) for i in range(17)]; return team,big
 def moves(t):
     team,big=who(t); m=[(Z,CUR,100)]+[(CUR,a,v) for a,v in team+big]+[(CUR,PM,20),(CUR,LK,.0)]
     if len(team)>1: m+=[(X[1],PM,9.6),('0x%040x'%0x9100,'0x%040x'%0x9101,.2)]

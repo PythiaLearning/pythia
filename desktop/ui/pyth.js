@@ -15,7 +15,7 @@ el('pm').ondblclick = () => invoke('pyth_open', { address: shown });
 
 function found(rep, why) {
   state('awake'); shown = rep.address; const { cells } = supply(rep), flags = rep.checks.filter(k => k.state === 'flag'), show = flags.length ? flags.slice(0, 4) : rep.checks.filter(k => k.state === 'ok').slice(0, 3), g = rep.guess, c = rep.call;
-  open(`${why === 'watch' ? '<p class="why">New launch, and you would like this one</p>' : ''}<h2>${esc(rep.name)} <span>${esc(rep.symbol)}</span></h2><p class="v ${rep.flags ? 'flag' : 'ok'}">${esc(rep.flags ? rep.verdict : 'Within your rules.')}</p>
+  open(`${why === 'watch' ? `<p class="why">New launch${rep.guess ? '. You would keep this one' : ', within your rules'}</p>` : ''}<h2>${esc(rep.name)} <span>${esc(rep.symbol)}</span></h2><p class="v ${rep.flags ? 'flag' : 'ok'}">${esc(rep.flags ? rep.verdict : 'Within your rules.')}</p>
     ${rep.facts.holders ? `<div class="pc">${cells.map(p => `<i class="k-${p[0]}"></i>`).join('')}</div>` : ''}<ul>${show.map(k => `<li class="${k.state}"><i></i><span><b>${esc(k.title)}</b> ${esc(brief(k))}</span></li>`).join('')}</ul>
     ${c ? `<p class="s">You ${c.keep ? 'kept it' : 'passed on it'}.</p>` : g ? `<p class="s">${esc(g.text)}</p>` : ''}<div class="row"><button class="btn hot" id="po">Open</button>${c ? '' : '<button class="btn ghost" data-k="1">Keep</button><button class="btn ghost" data-k="0">Pass</button>'}<button class="btn ghost x" aria-label="Back to sleep">Close</button></div>`);
   el('po').onclick = () => { invoke('pyth_open', { address: rep.address }); sleep(); };

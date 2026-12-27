@@ -53,6 +53,44 @@ pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
 pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
 ```
 
+## Read a token before you trust it
+
+Copy a contract of Robinhood Chain, anywhere on your computer. Pyth wakes up in the corner of the screen, adds up
+the transfers of the token from the chain itself, and says who holds it, who launched it, which wallets belong
+together and where the liquidity is, held against rules that you set.
+
+<p align="center">
+  <img src="docs/app-token.webp" alt="The page that checks a token in the Pythia desktop app: the supply as a hundred squares, nine checks, three rules broken, and the rules beside it" width="66%">
+  <img src="docs/app-pyth.webp" alt="Pyth in the corner of the screen with the report of a token somebody just copied" width="32%">
+</p>
+<p align="center"><sub>A made-up token.</sub></p>
+
+- **It learns how you judge.** Say keep or pass, with a reason if you like. A small Gaussian process starts from your
+  rules and moves away from them only where your calls say so. In `crates/agent/src/judge.rs`, a simulated user with
+  a taste of their own is guessed right on 70% of 400 new tokens by the rules alone, 85% after 12 calls, 92% after 24.
+- **Train your eye.** 24 old tokens, as they stood an hour after they left the launch curve, names hidden. Keep or
+  pass. At the end: what each one did since, and how often Pythia guessed your call before you made it.
+- **He watches the launches.** Every new token on Pons is read five minutes after it appears. He only calls you for
+  the ones you would keep.
+- **A video of what he found.** One click makes a ten-second film of the report, an mp4 written on your computer.
+- **Anybody can check the checker.** A report says at which block it was read, and
+  `pythia check <token> --block <n>` gives the same one to anyone. Prices in dollars come from Coinbase or Kraken;
+  everything else comes from the public node of the chain, with no key and no account.
+
+What it is not: advice, a score, or a promise. It says what the chain shows, and what it could not read. Where the
+ether of a wallet came from is not in the public node: a free key from dev.blockscout.com adds it. Tokens launched
+outside Pons are read too, without their launch.
+
+```sh
+pythia check 0x...                      # one token
+pythia watch                            # every new launch, printed when you would keep it
+pythia                                  # or paste a contract in the terminal interface: /keep, /pass, /rules
+```
+
+<p align="center">
+  <img src="docs/app-deck.webp" alt="Train your eye: a token without its name, its supply and its checks, with two buttons, pass and keep" width="80%">
+</p>
+
 ## How it works
 
 <p align="center">
@@ -66,12 +104,19 @@ tab through WebAssembly, and every part of it is checked number by number agains
 ## Install
 
 **Desktop app.** Download the installer for your system from the
-[latest release](https://github.com/PythiaLearning/pythia/releases/latest): `.exe` for Windows 10 and 11, `.dmg`
-for macOS (Apple silicon or Intel), `.AppImage` or `.deb` for Linux. It trains on your GPU through DirectX 12,
-Metal or Vulkan, and on the processor when there is none.
+[latest release](https://github.com/PythiaLearning/pythia/releases/latest): `.exe` for Windows 10 and 11,
+`.AppImage`, `.deb` or `.rpm` for Linux. On a Mac, build it from source for now. It trains on your GPU through
+DirectX 12, Vulkan or Metal, and on the processor when there is none.
 
-**Command line.** Each release also has the `pythia` program for every system. Unpack it, put it on your
-`PATH`, and run `pythia` (`pythia help` lists the commands). Or build it from source with a Rust toolchain from [rustup.rs](https://rustup.rs):
+**Command line.** One line, no administrator rights. It checks the file against the digest GitHub publishes, and
+`pythia update` gets the next version.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PythiaLearning/pythia/main/install.sh | sh      # Linux
+irm https://raw.githubusercontent.com/PythiaLearning/pythia/main/install.ps1 | iex           # Windows, in PowerShell
+```
+
+Or build it from source with a Rust toolchain from [rustup.rs](https://rustup.rs):
 
 ```sh
 cargo install --git https://github.com/PythiaLearning/pythia pythia-cli
@@ -262,14 +307,15 @@ cargo install tauri-cli --version "^2" && cd desktop && cargo tauri build   # in
 Windows needs the WebView2 runtime (built into Windows 10 and 11). Linux needs `libwebkit2gtk-4.1-dev`.
 Models go to the app data folder (`HF_ENDPOINT` and `HF_TOKEN` are honoured), trained versions to its
 `runs/` folder, conversations to `chats/`. End-to-end test of the real window: `PYTHIA_SELFTEST=1 cargo run --release -p pythia-desktop --features selftest`
-(add `PYTHIA_SELFTEST_GPU=1` to train on the GPU in 4-bit).
+(add `PYTHIA_SELFTEST_GPU=1` to train on the GPU in 4-bit). The token pages have their own, on a pretend
+chain: `python3 tests/app_check.py`. Small models come in 4 bits, a third of the download; `PYTHIA_FULL=1` gets the full weights.
 
 ## Layout
 
 ```
 crates/core    the engine: gemm, safetensors, config, model (forward/backward), tokenizer, train, generate, export, gguf, io
 crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training and generation on the GPU
-crates/agent   the research agent: tools, tool-call parsing, the loop, memory, example investigations
+crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program
 crates/wasm    C ABI for the browser build
 desktop/       the Tauri desktop app (Rust commands in src/, interface in ui/)
@@ -280,11 +326,11 @@ tests/         checks against PyTorch, Transformers, PEFT, tokenizers and llama.
 
 ## Roadmap
 
-Done: Gemma 3; GPU backend on wgpu with 4-bit weights; desktop app; chat templates and conversation training; memory-mapped, streaming load to the GPU; the agent's tools, loop and memory.
+Done: the token analyst on Robinhood Chain (1.0); Gemma 3; GPU backend on wgpu with 4-bit weights; desktop app; chat templates and conversation training; memory-mapped, streaming load to the GPU; the agent's tools, loop and memory.
 
-1. The agent: live data sources (EVM and Solana nodes, indexers) behind the tools, then a tool-calling LoRA trained on the user's own saved investigations; constrained decoding so tool calls are always valid JSON.
+1. Solana. A file with the way you judge, to give to a friend. The agent: the token reader behind its tools, then a tool-calling LoRA trained on the user's own saved investigations; constrained decoding so tool calls are always valid JSON.
 2. Run and benchmark 7–8B training on consumer cards (8 GB VRAM, 4-bit base); WebGPU in the browser build.
-3. Signed installers for Windows and macOS; faster CPU kernels (AVX-512, NEON) and fused causal attention.
+3. One model trained by several computers. Signed installers for Windows and macOS; faster CPU kernels (AVX-512, NEON) and fused causal attention.
 
 ## License
 
