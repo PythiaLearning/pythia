@@ -1,0 +1,41 @@
+# The demo film of Phidias, drawn by Phidias: each job draws a slice of a scene.
+name: Film
+on:
+  push:
+    branches: [teach-me]
+concurrency: { group: film, cancel-in-progress: true }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { m: "${{ steps.p.outputs.m }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p phidias --no-default-features --features parallel
+      - uses: actions/upload-artifact@v4
+        with: { name: program, path: target/release/phidias }
+      - id: p
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json
+          n = {'a': (244, 7), 'b': (108, 4), 'c': (217, 5), 'd': (163, 4)}; m = []
+          for s, (f, k) in n.items():
+              e = [round(f * i / k) for i in range(k + 1)]; m += [dict(s=s, i=i, f=f"{(e[i] + .01) / 30:.5f}", t=f"{(e[i + 1] + .01) / 30:.5f}") for i in range(k)]
+          print('m=' + json.dumps(m))
+          P
+  draw:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { x: "${{ fromJson(needs.plan.outputs.m) }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: program }
+      - run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: chmod +x phidias && ./phidias film film/${{ matrix.x.s }}.phi --size 1920x1080 --samples 40 --from ${{ matrix.x.f }} --to ${{ matrix.x.t }} -o ${{ matrix.x.s }}${{ matrix.x.i }}.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.x.s }}${{ matrix.x.i }}", path: "*.mp4" }

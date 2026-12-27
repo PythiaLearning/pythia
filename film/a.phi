@@ -1,0 +1,46 @@
+# one line, one thing: a ball, its matters, its size, then many
+size 1920 1080
+seconds 8.12
+fps 30
+b = 0.451
+q = t/b
+camera -2.3+q*0.03 2.5 11.8 look -2.25 1.35 0 lens 48 focus 0 1.2 0.6 blur 0.07
+back #0b0b0d
+sky studio 0.42
+panel -0.8 0.9 0.7 size 0.5 0.7 #fff1e2 strength 2.5
+panel 1 0.35 -0.4 size 0.25 1.2 #ffd9c4 strength 4
+floor plastic #0e0e10 rough 0.24 fade 24
+
+white = plastic #e9e6df rough 0.3
+gold  = metal #f3b52c rough 0.16
+clear = glass
+milk  = wax #f2ede2 0.25
+lack  = paint #ff4f00
+stone = plastic #e8e6e1 marble #30343c 1.1 rough 0.12
+
+# the ball: it falls on the second beat, changes on every beat from the fourth, then is pulled larger and smaller
+fall = drop(t, 1*b, 3.2*b)
+big = 1.15 + 0.5*ease(t, 9.2*b, 10*b) - 1.05*ease(t, 10.2*b, 11*b)
+shape one { if t > 1*b { ball big at 0 fall*6 0 sit } }
+if q < 4 { group white { one } }
+if q >= 4 and q < 5 { group gold { one } }
+if q >= 5 and q < 6 { group clear { one } }
+if q >= 6 and q < 7 { group stone { one } }
+if q >= 7 and q < 8 { group milk { one } }
+if q >= 8 and q < 12 { group lack { one } }
+
+# then a row of others, one on each half beat
+repeat 6 as i {
+  a = 12 + i*0.5
+  k = pop(t, a*b, (a+1.1)*b)
+  if q > a {
+    group at (i%3)*1.7-2.3+floor(i/3)*0.55 0 1.0+floor(i/3)*-2.5 scale k+0.001 {
+      if i == 0 { box 1.1 round 0.1 sit turn 28 gold }
+      if i == 1 { torus 0.52 0.2 at 0 0.72 0 turn 78 0 18 lack }
+      if i == 2 { cylinder 0.5 1.35 round 0.07 sit clear }
+      if i == 3 { cone 0.75 1.9 sit milk }
+      if i == 4 { capsule 0.45 2.1 at 0 1.05 0 stone }
+      if i == 5 { box 1.1 2.4 1.1 round 0.06 sit turn 40 lack }
+    }
+  }
+}

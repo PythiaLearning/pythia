@@ -1,0 +1,53 @@
+# Pyth builds himself, then opens his eyes
+size 1920 1080
+seconds 7.22
+fps 30
+b = 0.451
+q = t/b
+in = ease(t, 10.6*b, 15.5*b)
+camera 13+q*0.35-in*5 8.5+in*4 47-q*0.3-in*17 look -8+in*3.0 11.1+in*4.6 0 lens 41 focus 0 14 1 blur 0.45
+back #0b0b0d
+
+panel -1 0.75 0.35 size 0.55 0.55 #fff1e2 strength 4
+panel 1 0.35 -0.15 size 0.3 1.3 #dfe8ff strength 5
+panel 0.25 0.35 1 size 0.16 0.7 #ffffff strength 5
+sky #15151b #0c0c10 #060607
+
+bone = paint #e6e3db 0.06 rough 0.45
+on   = smooth(10*b, 10.35*b, t)
+eye  = glow #ff4f00 0.04+on*9
+floor plastic #101013 rough 0.3 fade 70
+
+shape block m {
+  a = (21-row)*0.32*b + rand(n)*0.9*b
+  k = drop(t, a, a+1.7*b)
+  if t > a {
+    box 0.94 0.94 1.9 round 0.13 at (rand(n,5)-0.5)*9*k 24*k (rand(n,6)-0.5)*9*k turn 160*k 220*k 0 m
+  }
+}
+pixels at 0 0.5 0 {
+  "      ######      "
+  "    ##########    "
+  "   ############   "
+  "  ##############  "
+  "  ###oo####oo###  "
+  "  ###oo####oo###  "
+  "   ############   "
+  "    ##########    "
+  "     ########     "
+  "      ######      "
+  "       ####       "
+  "     ## oo        "
+  "    ## o  o       "
+  "    ##            "
+  "    ##            "
+  "     ##           "
+  "      ##          "
+  "     #########    "
+  "    ###########   "
+  "#  ##         ##  "
+  " ## ###########   "
+  "   ###########    "
+  "#" { block bone }
+  "o" { block eye }
+}

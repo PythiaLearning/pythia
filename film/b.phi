@@ -1,0 +1,23 @@
+# four hundred blocks and one wave
+size 1920 1080
+seconds 3.61
+fps 30
+b = 0.451
+q = t/b
+camera 6.5-q*0.55 9.5-q*0.25 16.5-q*0.2 look -5.2 -0.4 0 lens 44 focus 0 0 2 blur 0.2
+back #0b0b0d
+sky studio 0.6
+panel -0.8 0.9 0.7 size 0.5 0.7 #fff1e2 strength 2.5
+up = ease(t, 0, 1.6*b)
+repeat 20 as i {
+  repeat 20 as j {
+    x = i-9.5
+    z = j-9.5
+    d = len(x,z)
+    k = clamp(up*1.7-d*0.07, 0, 1)
+    h = sin(d*0.75-t*4.2)*k
+    hot = smooth(0.5, 1, h)
+    box 0.88 round 0.1 at x*(0.2+0.8*up) h*1.25 z*(0.2+0.8*up) paint mix(#dcdad3, #ff4f00, hot)
+  }
+}
+floor plastic #0e0e10 rough 0.4 fade 34 at 0 -2.4 0
