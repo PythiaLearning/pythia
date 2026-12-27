@@ -230,16 +230,16 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     // the liquidity
     on("the liquidity"); let (mut liq, mut mcap, mut price, mut locked, mut pool, mut progress) = (None, None, None, None, String::new(), None); let mut grad = None; let mut sqrt = (0.0, false);
     // the other side of the pool: what one of it is worth, and its decimals
-    let quote = |p: &str| -> Res<(f64, f64)> { if p == ZERO { return Ok((net.ether()?, 1e18)) } let r = net.many(vec![ask(p, "0x95d89b41"), ask(p, "0x313ce567")]); let d = 10f64.powf(num(&r[1]).unwrap_or(18.0)); Ok((match words(&r[0]).to_uppercase().as_str() { "WETH" => net.ether()?, "USDG" | "USDC" | "USDT" | "USDE" => 1.0, _ => 0.0 }, d)) };
+    let quote = |p: &str| -> Res<(f64, f64, String)> { if p == ZERO { return Ok((net.ether()?, 1e18, "ETH".into())) } let r = net.many(vec![ask(p, "0x95d89b41"), ask(p, "0x313ce567")]); let d = 10f64.powf(num(&r[1]).unwrap_or(18.0)); let sym = words(&r[0]); Ok((match sym.to_uppercase().as_str() { "WETH" => net.ether()?, "USDG" | "USDC" | "USDT" | "USDE" => 1.0, _ => 0.0 }, d, sym)) }; let mut other: Option<(f64, String)> = None;
     if pons {
         grad = logs(net, FACTORY, json!([GRADUATED, pad(&token)]), start, head)?.into_iter().next();
         if let Some(g) = &grad {
             let r = net.rpc("eth_getTransactionReceipt", json!([g["transactionHash"]]))?; let ls: Vec<J> = r["logs"].as_array().cloned().unwrap_or_default();
             locked = Some(if ls.iter().any(|l| topic(l, 0) == LOCKED && low(&l["address"]) == LOCKER && who(&topic(l, 1)) == token) { 100.0 } else { 0.0 });
             if let Some(p) = ls.iter().find(|l| topic(l, 0) == POOL && (who(&topic(l, 2)) == token || who(&topic(l, 3)) == token)) {
-                pool = topic(p, 1); let (s, l) = match last_trade(net, &pool, block(&g["blockNumber"]), head)? { Some(x) => x, None => pool_state(net, &low(&p["address"]), &pool)? }; let first_is_token = who(&topic(p, 2)) == token; sqrt = (s, first_is_token); let (rate, qd) = quote(&pair)?;
+                pool = topic(p, 1); let (s, l) = match last_trade(net, &pool, block(&g["blockNumber"]), head)? { Some(x) => x, None => pool_state(net, &low(&p["address"]), &pool)? }; let first_is_token = who(&topic(p, 2)) == token; sqrt = (s, first_is_token); let (rate, qd, sym) = quote(&pair)?;
                 // the position covers every price, so the reserves follow from the depth and the price
-                if s > 0.0 && l > 0.0 { let (r0, r1) = (l / s, l * s); let (q, tk) = if first_is_token { (r1, r0) } else { (r0, r1) }; let p1 = (q / qd) / (tk / dec); if rate > 0.0 { liq = Some(2.0 * q / qd * rate); price = Some(p1 * rate); mcap = Some(p1 * rate * (supply - burned)) } }
+                if s > 0.0 && l > 0.0 { let (r0, r1) = (l / s, l * s); let (q, tk) = if first_is_token { (r1, r0) } else { (r0, r1) }; let p1 = (q / qd) / (tk / dec); other = Some((200.0 * q / qd / (p1 * (supply - burned)), sym)); if rate > 0.0 { liq = Some(2.0 * q / qd * rate); price = Some(p1 * rate); mcap = Some(p1 * rate * (supply - burned)) } }
             }
         } else if pair == ZERO && goal > 0.0 && at.is_none() { let b = hex(net.rpc("eth_getBalance", json!([curve, "latest"]))?.as_str().unwrap_or("0x")); progress = Some((100.0 * b / goal).min(100.0)) }
     }
@@ -272,6 +272,8 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     let mut largs = J::Null;
     match (liq, mcap) {
         (Some(l), Some(m)) => { largs = json!({"market_cap_usd": m, "pools": [{"dex": "Uniswap V4", "liquidity_usd": l, "locked_pct": locked.unwrap_or(0.0)}], "rules": {"min_ratio": rules.min_ratio, "min_locked": rules.min_locked}}); let r = 100.0 * l / m; val!("liquidity", r); add("liquidity", Some(r >= rules.min_ratio), "Liquidity", format!("{}, {} of a {} market cap", usd(l), pct(r), usd(m)), vec![]) }
+        // the other side of the pool has no price in dollars here: the share is the same in any money
+        _ if other.is_some() => { let (r, sym) = other.clone().unwrap(); val!("liquidity", r); add("liquidity", Some(r >= rules.min_ratio), "Liquidity", format!("{} of its market cap, in a pool with {sym}", pct(r)), vec![]) }
         _ => add("liquidity", None, "Liquidity", match progress { Some(p) => format!("still on the launch curve, {} of the way to its pool", pct(p)), None if pons && grad.is_none() => "still on the launch curve".into(), _ => "this pool was not read".into() }, vec![]),
     }
     if let Some(l) = locked { val!("locked", l) } if pons { val!("launches", past.len()) }
@@ -281,7 +283,7 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     add("contract", open, "Contract", match open { Some(true) if pons => "the standard token of Pons, made by its factory".into(), Some(true) => "its source is verified".into(), Some(false) => "the source is not verified: nobody can read what it does".into(), None => "not made by Pons, and its source was not looked up".into() }, vec![]);
 
     let mut data = serde_json::Map::new(); data.insert("holder_map".into(), hargs); if !largs.is_null() { data.insert("liquidity_check".into(), largs); } data.insert("deployer_trace".into(), json!({"deployer": deployer, "launches": past.iter().map(|p| json!({"token": p.0})).collect::<Vec<_>>(), "rules": {"max_launches": rules.max_launches}}));
-    let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": if read { json!(count) } else { J::Null }, "transfers": mv.as_ref().map(|m| m.n), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "sqrt": sqrt.0, "token_first": sqrt.1, "deployer": deployer, "launched_at": born, "block": head, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
+    let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": if read { json!(count) } else { J::Null }, "transfers": mv.as_ref().map(|m| m.n), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "sqrt": sqrt.0, "token_first": sqrt.1, "pair": other.as_ref().map(|o| o.1.clone()), "deployer": deployer, "launched_at": born, "block": head, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
         "map": holders.iter().take(40).map(|h| json!({"address": h.0, "pct": share(h.1), "kind": if h.0 == deployer { "deployer" } else if team.contains(&h.0) { "linked" } else { h.2 }})).collect::<Vec<_>>()});
     Ok(Report { address: token, name, symbol, facts, checks, data })
 }

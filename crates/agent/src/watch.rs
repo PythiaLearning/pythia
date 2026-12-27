@@ -34,9 +34,11 @@ impl Deck {
     /// Choose tokens that left the curve between three and forty-five days ago, spread over those days.
     pub fn choose(net: &dyn Net, seed: u64) -> Res<Vec<(String, u64)>> { let head = chain::now(net)?; let all = chain::graduates(net, head.saturating_sub(45 * 24 * HOUR), head.saturating_sub(3 * 24 * HOUR))?; if all.is_empty() { return Err("No token left the launch curve in those days".into()) } let n = CARDS.min(all.len()); let gap = all.len() / n; Ok((0..n).map(|i| all[(i * gap + (seed as usize).wrapping_mul(i * 2 + 7) % gap.max(1)) % all.len()].clone()).collect()) }
     /// Read one card: as the token stood an hour in, and what its price did since. Its name stays out of sight until the end.
-    pub fn read(&mut self, net: &dyn Net, desk: &Desk, token: &str, at: u64) -> Res<()> {
-        let r = chain::check_at(net, token, &desk.rules, Some(at + HOUR), &mut |_| {})?; if r.facts["holders"].is_null() || r.facts["market_cap_usd"].is_null() { return Err("not enough to judge".into()) }
-        let after = chain::since(net, &r.facts)?; let mut j = r.to_json(); j["after"] = json!(after); j["keep"] = J::Null; self.cards.push(j); self.save(); Ok(())
+    pub fn read(net: &dyn Net, desk: &Desk, token: &str, at: u64) -> Res<J> {
+        let r = chain::check_at(net, token, &desk.rules, Some(at + HOUR), &mut |_| {})?; if r.facts["holders"].is_null() || r.facts["values"]["liquidity"].is_null() { return Err("not enough to judge".into()) }
+        let after = chain::since(net, &r.facts)?; let mut j = r.to_json(); j["after"] = json!(after); j["keep"] = J::Null; Ok(j)
+    }
+    pub fn add(&mut self, card: J) { self.cards.push(card); self.save()
     }
     /// The user's call on a card. It teaches the desk like any other call.
     pub fn call(&mut self, desk: &mut Desk, i: usize, keep: bool, why: &str) -> Res<()> { let c = self.cards.get_mut(i).ok_or("no such card")?; desk.call(c, Some(keep), why)?; c["keep"] = json!(keep); self.save(); Ok(()) }
