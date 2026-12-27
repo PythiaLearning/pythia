@@ -8,6 +8,7 @@ const HELP: &str = "Phidias, a 3D engine in one small program: a scene is a text
   ME render <scene.phi> [-o picture.png] [--at SECONDS] [--samples 128] [--size 1920x1080] [--clear]
   ME film   <scene.phi> [-o film.mp4]    [--samples 48] [--size 1280x720] [--from S] [--to S]
   ME export <scene.phi> [-o model.glb]   the shapes and their motion, for a web page, a game or another program
+  ME cut    <scene.phi> [-o plan.svg]    the drawing that a laser cutter follows, in .svg and .dxf, when it is made of boards
   ME check  <scene.phi>                  read the scene and say what is in it
   ME words                               every word of the language, for you or for the AI you ask for a scene
 
@@ -35,8 +36,12 @@ impl Hand {
 }
 
 pub fn run(me: &str, args: Vec<String>) {
-    let a = Args(args); let help = HELP.replace("ME", me); let cmd = a.0.first().map(|x| x.as_str()).unwrap_or(""); if cmd == "words" { println!("{}", words()); return } if !["render", "film", "check", "export", "new"].contains(&cmd) { println!("{help}"); return }
+    let a = Args(args); let help = HELP.replace("ME", me); let cmd = a.0.first().map(|x| x.as_str()).unwrap_or(""); if cmd == "words" { println!("{}", words()); return } if !["render", "film", "check", "export", "cut", "new"].contains(&cmd) { println!("{help}"); return }
     let Some(file) = a.0.get(1) else { die(&help) }; if cmd == "new" { if Path::new(file).exists() { die(&format!("{file} is already there")) } let w = words(); let first = w.split("```phi\n").nth(1).and_then(|x| x.split("```").next()).unwrap_or("ball 1\n"); std::fs::write(file, first).unwrap_or_else(|e| die(&format!("{file}: {e}"))); println!("{file} is ready. Now: {me} render {file}"); return } let text = std::fs::read_to_string(file).unwrap_or_else(|e| die(&format!("{file}: {e}"))); let mut w = World::open(&text, Path::new(file).parent().unwrap_or(Path::new("."))).unwrap_or_else(|e| die(&e));
+    if cmd == "cut" { // one file for each sheet; both kinds, unless the name says which
+        let s = w.stage(a.f("--at", 0.0)).unwrap_or_else(|e| die(&e)); let p = crate::flat::plan(&s).unwrap_or_else(|e| die(&e)); let o = a.s("-o").map(Path::new).unwrap_or(Path::new(file)); let ext = a.s("-o").and_then(|_| o.extension()).map(|x| x.to_string_lossy().to_lowercase()); if let Some(x) = &ext { if x != "svg" && x != "dxf" { die(&format!("a plan is a .svg or a .dxf, not a .{x}")) } }
+        for (i, (svg, dxf)) in p.sheets.iter().enumerate() { let base = o.with_extension("").to_string_lossy().to_string() + &if p.sheets.len() > 1 { format!("-{}", i + 1) } else { String::new() }; for (x, d) in [("svg", svg), ("dxf", dxf)] { if ext.as_ref().is_none_or(|e| e == x) { let f = format!("{base}.{x}"); std::fs::write(&f, d).unwrap_or_else(|e| die(&format!("{f}: {e}"))); println!("{f}") } } } println!("{p}"); return
+    }
     if cmd == "check" { let s = w.stage(0.0).unwrap_or_else(|e| die(&e)); let n: usize = s.things.iter().map(|t| { let (x, y) = w.maker.shapes.span[t.shape]; (y - x) as usize }).sum(); println!("{} things, {} shapes, {} triangles{}", s.things.len(), w.maker.shapes.roots.len(), n, if w.look.secs > 0.0 { format!(", {} seconds, {} frames", w.look.secs, w.frames()) } else { String::new() }); return }
     if cmd == "export" { let o = a.s("-o").map(|x| x.to_string()).unwrap_or(Path::new(file).with_extension("glb").to_string_lossy().into()); let b = crate::file::glb(&mut w).unwrap_or_else(|e| die(&e)); std::fs::write(&o, &b).unwrap_or_else(|e| die(&format!("{o}: {e}"))); eprintln!("{o}: {:.1} MB", b.len() as f64 / 1e6); return }
     let (mut wd, mut hd) = (w.look.w, w.look.h); if let Some(s) = a.s("--size") { let v: Vec<usize> = s.split('x').filter_map(|x| x.parse().ok()).collect(); if v.len() != 2 { die("--size is written 1280x720") } (wd, hd) = (v[0], v[1]) }

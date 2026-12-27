@@ -17,6 +17,8 @@ gpu = ["wgpu", "pollster"]
 
 [dependencies]
 miniz_oxide = "0.8"
+i_overlay = { version = "9.5", default-features = false }
+i_triangle = { version = "0.54", default-features = false }
 rayon = { version = "1", optional = true }
 wgpu = { version = "31", optional = true }
 pollster = { version = "0.4", optional = true }

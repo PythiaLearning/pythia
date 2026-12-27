@@ -2,15 +2,16 @@
 use crate::{lang::*, scene::*, trace::{self, Film, Opt}, post, Res};
 use std::path::Path;
 
-pub struct World { prog: Vec<St>, pub maker: Maker, pub look: Look, pub scene: Option<Scene>, sky: Option<Sky>, pub lines: Vec<u32>, /** goes up when the shapes are made again from nothing */ pub age: u32 }
+pub struct World { prog: Vec<St>, pub maker: Maker, pub look: Look, /** how many boards there are to cut */ pub boards: usize, /** where it is seen from, when the text does not say */ pub from: Option<Camera>, pub scene: Option<Scene>, sky: Option<Sky>, pub lines: Vec<u32>, /** goes up when the shapes are made again from nothing */ pub age: u32 }
 /// A room lit like a photographer's, when the text says nothing about light.
 fn unlit() -> Sky { Sky::studio(1.0) }
 impl World {
-    pub fn new(text: &str) -> Res<World> { let mut w = World { prog: parse(text)?, maker: Maker::default(), look: Look::default(), scene: None, sky: None, lines: vec![], age: 0 }; w.look = play(&w.prog, 0.0, &mut w.maker)?.look; Ok(w) }
+    pub fn new(text: &str) -> Res<World> { let mut w = World { prog: parse(text)?, maker: Maker::default(), look: Look::default(), boards: 0, from: None, scene: None, sky: None, lines: vec![], age: 0 }; w.first()?; Ok(w) }
     /// The same, with the files that the text names, looked up next to it.
-    pub fn open(text: &str, dir: &Path) -> Res<World> { let mut w = World { prog: parse(text)?, maker: Maker::default(), look: Look::default(), scene: None, sky: None, lines: vec![], age: 0 }; files(&w.prog, &mut |f| if let Ok(d) = std::fs::read(dir.join(f)) { w.maker.files.insert(f.to_string(), d); }); w.look = play(&w.prog, 0.0, &mut w.maker)?.look; Ok(w) }
+    pub fn open(text: &str, dir: &Path) -> Res<World> { let mut w = World { prog: parse(text)?, maker: Maker::default(), look: Look::default(), boards: 0, from: None, scene: None, sky: None, lines: vec![], age: 0 }; files(&w.prog, &mut |f| if let Ok(d) = std::fs::read(dir.join(f)) { w.maker.files.insert(f.to_string(), d); }); w.first()?; Ok(w) }
     /// New words, keeping the shapes already made.
-    pub fn change(&mut self, text: &str) -> Res<()> { let p = parse(text)?; let look = play(&p, 0.0, &mut self.maker)?.look; self.prog = p; self.look = look; Ok(()) }
+    pub fn change(&mut self, text: &str) -> Res<()> { let p = parse(text)?; let was = std::mem::replace(&mut self.prog, p); self.first().inspect_err(|_| self.prog = was) }
+    fn first(&mut self) -> Res<()> { let s = play(&self.prog, 0.0, &mut self.maker)?; self.look = s.look; self.boards = s.boards.len(); self.from = (!s.aimed).then_some(s.cam); Ok(()) }
     pub fn frames(&self) -> usize { ((self.look.secs * self.look.fps).round() as usize).max(1) }
     pub fn stage(&mut self, t: f32) -> Res<Stage> { play(&self.prog, t, &mut self.maker) }
     /// Put everything where it is at `t`. With `blur`, what moves while the shutter is open is seen moving.
@@ -37,7 +38,7 @@ mod tests {
     use super::*;
     /// Every scene of the guide, and every line of its tables, plays.
     #[test] fn the_guide_is_true() {
-        let g = crate::cli::words(); let mut n = 0; for p in g.split("```phi\n").skip(1) { let s = p.split("```").next().unwrap(); let mut w = World::new(s).unwrap_or_else(|e| panic!("{e}\n{s}")); for t in [0.0, 1.1, 2.9] { let q = w.stage(t).unwrap_or_else(|e| panic!("{e}\n{s}")); assert!(q.things.len() > 2) } n += 1 } assert_eq!(n, 4);
-        let words = ["box", "ball", "cylinder", "cone", "capsule", "torus", "plane", "text", "path", "tube", "lathe", "group", "repeat", "pixels", "camera", "sky", "panel", "sun", "light", "back", "film", "seconds", "shape"]; let mut m = 0; for (i, c) in g.split('`').enumerate() { if i % 2 == 0 || c.contains('\n') || c.contains('…') { continue } let h = c.split(' ').next().unwrap(); if !words.contains(&h) || h == c { continue } let c = c.replace("\\|", "|"); World::new(&format!("leaf = matte green\nname = leaf\n{c}")).unwrap_or_else(|e| panic!("{e}\n{c}")); m += 1 } assert!(m > 25, "{m}");
+        let g = crate::cli::words(); let mut n = 0; for p in g.split("```phi\n").skip(1) { let s = p.split("```").next().unwrap(); let mut w = World::new(s).unwrap_or_else(|e| panic!("{e}\n{s}")); for t in [0.0, 1.1, 2.9] { let q = w.stage(t).unwrap_or_else(|e| panic!("{e}\n{s}")); assert!(q.things.len() > 2) } n += 1 } assert_eq!(n, 6);
+        let words = ["box", "ball", "cylinder", "cone", "capsule", "torus", "plane", "text", "path", "tube", "lathe", "group", "repeat", "pixels", "camera", "sky", "panel", "sun", "light", "back", "film", "seconds", "shape", "sheet", "case", "board"]; let mut m = 0; for (i, c) in g.split('`').enumerate() { if i % 2 == 0 || c.contains('\n') || c.contains('…') { continue } let h = c.split(' ').next().unwrap(); if !words.contains(&h) || h == c { continue } let c = c.replace("\\|", "|"); World::new(&format!("leaf = matte green\nname = leaf\n{c}")).unwrap_or_else(|e| panic!("{e}\n{c}")); m += 1 } assert!(m > 25, "{m}");
     }
 }

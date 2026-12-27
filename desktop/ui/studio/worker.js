@@ -14,5 +14,6 @@ onmessage = async ({ data: d }) => {
   else if (d.is === 'card') { let ok = d.text === text || (text = d.text, read(text)); ok = ok && x.start(d.t, d.w, d.h) && x.card(d.all); if (!ok) text = null; const o = ok ? out() : null; postMessage({ is: 'card', ok, at: ok ? JSON.parse(msg()) : null, o }, o ? [o.buffer] : []); }
   else if (d.is === 'develop') { if (d.text !== text) { text = d.text; read(text); } const p = put(new Uint8Array(d.f)); x.develop(p, d.w, d.h, d.n, d.clean, d.clear ? 1 : 0); x.dealloc(p, d.f.byteLength); const o = out(); postMessage({ is: 'picture', job: d.job, tag: d.tag, w: d.w, h: d.h, n: d.n, o: o.buffer }, [o.buffer]); }
   else if (d.is === 'pick') { x.start(d.t, 2, 2); const l = x.pick(d.x, d.y, d.ratio); postMessage({ is: 'picked', line: l, at: l ? JSON.parse(msg()) : null }); }
+  else if (d.is === 'plan') { read(d.text); const ok = x.plan(); postMessage({ is: 'plan', ok, msg: msg(), list: ok ? JSON.parse(D.decode(out())) : [] }); }
   else if (d.is === 'glb') { read(d.text); const ok = x.glb(); const o = ok ? out() : null; postMessage({ is: 'glb', ok, msg: ok ? '' : msg(), o: o && o.buffer }, o ? [o.buffer] : []); }
 };

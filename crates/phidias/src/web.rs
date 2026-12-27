@@ -15,7 +15,7 @@ fn with<R>(f: impl FnOnce(&mut Web) -> R) -> R { S.with(|s| f(&mut s.borrow_mut(
 /// Read a text. 1 when it plays, with what it says about itself; 0 with what is wrong.
 #[no_mangle] pub unsafe extern "C" fn open(p: *const u8, n: usize) -> u32 {
     let t = String::from_utf8_lossy(std::slice::from_raw_parts(p, n)).into_owned();
-    with(|s| { if let Some(w) = s.w.as_mut() { w.shapes_back() } let r = match s.w.as_mut() { Some(w) => w.change(&t), None => World::new(&t).map(|w| s.w = Some(w)) }; match r { Ok(()) => { let l = s.w.as_ref().unwrap().look; s.msg = format!("{{\"w\":{},\"h\":{},\"secs\":{},\"fps\":{}}}", l.w, l.h, l.secs, l.fps); 1 } Err(e) => { s.msg = e; 0 } } })
+    with(|s| { if let Some(w) = s.w.as_mut() { w.shapes_back() } let r = match s.w.as_mut() { Some(w) => w.change(&t), None => World::new(&t).map(|w| s.w = Some(w)) }; match r { Ok(()) => { let w = s.w.as_ref().unwrap(); let l = w.look; let c = w.from.map_or("null".into(), |c| format!("[{},{},{},{},{},{}]", c.at.x, c.at.y, c.at.z, c.look.x, c.look.y, c.look.z)); s.msg = format!("{{\"w\":{},\"h\":{},\"secs\":{},\"fps\":{},\"boards\":{},\"from\":{c}}}", l.w, l.h, l.secs, l.fps, w.boards); 1 } Err(e) => { s.msg = e; 0 } } })
 }
 /// Get ready to draw a time of the scene at a size.
 #[no_mangle] pub extern "C" fn start(t: f32, w: usize, h: usize) -> u32 { with(|s| { let Some(x) = s.w.as_mut() else { return 0 }; x.shapes_back(); s.t = t; match x.at(t, true) { Ok(_) => { s.f = Film::new(w.max(1), h.max(1)); 1 } Err(e) => { s.msg = e; 0 } } }) }
@@ -33,6 +33,9 @@ fn with<R>(f: impl FnOnce(&mut Web) -> R) -> R { S.with(|s| f(&mut s.borrow_mut(
 /// The camera as it stands: where it is, where it looks, its lens.
 #[no_mangle] pub extern "C" fn camera() { with(|s| if let Some(q) = s.w.as_ref().and_then(|w| w.scene.as_ref()) { let c = q.cam; s.msg = format!("[{},{},{},{},{},{},{}]", c.at.x, c.at.y, c.at.z, c.look.x, c.look.y, c.look.z, c.lens) }) }
 #[no_mangle] pub extern "C" fn glb() -> u32 { with(|s| { let Some(w) = s.w.as_mut() else { return 0 }; w.shapes_back(); match crate::file::glb(w) { Ok(b) => { s.out = b; 1 } Err(e) => { s.msg = e; 0 } } }) }
+
+/// The cutting plans, one svg and one dxf for each sheet, as a list in JSON; what they hold goes to the message.
+#[no_mangle] pub extern "C" fn plan() -> u32 { with(|s| { let Some(w) = s.w.as_mut() else { return 0 }; w.shapes_back(); match w.stage(0.0).and_then(|s| crate::flat::plan(&s)) { Ok(p) => { let q = |t: &str| format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")); s.msg = p.to_string(); s.out = format!("[{}]", p.sheets.iter().map(|x| format!("{{\"svg\":{},\"dxf\":{}}}", q(&x.0), q(&x.1))).collect::<Vec<_>>().join(",")).into_bytes(); 1 } Err(e) => { s.msg = e; 0 } } }) }
 
 /// The scene as a graphics card wants it: lists of numbers one after the other, and in the message where each of them starts.
 #[no_mangle] pub extern "C" fn card(all: u32) -> u32 { with(|s| { if all != 0 { s.sent = (u32::MAX, 0) } let age = s.w.as_ref().map_or(0, |w| w.age); let Some(q) = s.w.as_ref().and_then(|w| w.scene.as_ref()) else { return 0 }; let (b, m) = crate::card::pack(q, s.t, s.f.w, s.f.h, s.sent == (age, q.shapes.tris.len())); s.sent = (age, q.shapes.tris.len()); s.out = b; let l = s.w.as_ref().unwrap().look; s.msg = format!("{{{},\"exposure\":{},\"bloom\":{}}}", m.iter().map(|x| format!("\"{}\":[{},{}]", x.0, x.1, x.2)).collect::<Vec<_>>().join(","), l.exposure, l.bloom); 1 }) }

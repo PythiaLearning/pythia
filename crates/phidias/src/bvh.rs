@@ -49,10 +49,10 @@ impl Shapes {
 #[derive(Clone, Copy, Debug)]
 pub struct Hit { pub t: f32, pub u: f32, pub v: f32, pub tri: u32, pub obj: u32 }
 
-/// Distances at which a ray enters the two boxes of a node, or infinity.
+/// Distances at which a ray enters the two boxes of a node, or infinity. The way out is a little further than the numbers say: a flat box seen from afar would let rays through.
 #[inline(always)]
 fn boxes(n: &Node, o: V3, i: V3, far: f32) -> (f32, f32) {
-    let f = |lo: V3, hi: V3| { let (a, b) = ((lo - o) * i, (hi - o) * i); let (l, h) = (a.min(b), a.max(b)); let (l, h) = (l.x.max(l.y).max(l.z).max(0.0), h.x.min(h.y).min(h.z).min(far)); if l <= h { l } else { f32::INFINITY } }; (if n.at0 | n.n0 == 0 && n.lo0.x > n.hi0.x { f32::INFINITY } else { f(n.lo0, n.hi0) }, if n.at1 | n.n1 == 0 { f32::INFINITY } else { f(n.lo1, n.hi1) }) // a side with nothing in it: no node is under the first one
+    let f = |lo: V3, hi: V3| { let (a, b) = ((lo - o) * i, (hi - o) * i); let (l, h) = (a.min(b), a.max(b)); let (l, h) = (l.x.max(l.y).max(l.z).max(0.0), (h.x.min(h.y).min(h.z) * 1.000002).min(far)); if l <= h { l } else { f32::INFINITY } }; (if n.at0 | n.n0 == 0 && n.lo0.x > n.hi0.x { f32::INFINITY } else { f(n.lo0, n.hi0) }, if n.at1 | n.n1 == 0 { f32::INFINITY } else { f(n.lo1, n.hi1) }) // a side with nothing in it: no node is under the first one
 }
 #[inline(always)] pub fn safe_inv(d: V3) -> V3 { d.map(|x| 1.0 / if x.abs() < 1e-20 { 1e-20f32.copysign(x) } else { x }) }
 

@@ -1,5 +1,6 @@
 //! Shapes, as triangles. Every maker gives smooth normals where the shape is smooth and sharp ones on its edges.
 use crate::math::*;
+use i_triangle::float::triangulatable::Triangulatable;
 use std::f32::consts::{PI, TAU};
 
 #[derive(Clone, Debug, Default)]
@@ -108,8 +109,17 @@ pub fn shapes(rings: Vec<Vec<P2>>) -> Vec<Vec<Vec<P2>>> {
     for i in 0..rings.len() { if deep[i] % 2 == 1 { let mut r = rings[i].clone(); if area2(&r) > 0.0 { r.reverse() } if let Some(x) = o.iter_mut().filter(|x| deep[x.0] + 1 == deep[i] && inside(&rings[x.0], rings[i][0])).next() { x.1.push(r) } } }
     o.into_iter().map(|x| x.1).collect()
 }
-/// Triangles of an outline with holes, by cutting ears. Indices count the points of all rings, one after the other.
-pub fn fill(rings: &[Vec<P2>]) -> Vec<[u32; 3]> {
+/// Triangles of an outline with holes. Indices count the points of all rings, one after the other.
+pub fn fill(rings: &[Vec<P2>]) -> Vec<[u32; 3]> { sweep(rings).unwrap_or_else(|| ears(rings)) }
+/// By a sweep on exact numbers, when the outlines do not cross each other: the sum of the triangles tells.
+fn sweep(rings: &[Vec<P2>]) -> Option<Vec<[u32; 3]>> {
+    let id = |p: P2| (p[0].to_bits(), p[1].to_bits()); let mut at = std::collections::HashMap::new(); let mut n = 0u32; for r in rings { for &p in r { if at.insert(id(p), n).is_some() { return None } n += 1 } } let want: f32 = rings.iter().map(|r| area2(r)).sum(); if want <= 0.0 { return None } let all: Vec<P2> = rings.iter().flatten().copied().collect();
+    if !all.iter().all(|p| p[0].abs() + p[1].abs() < 1e9) { return None } let t = rings.to_vec().triangulate().into_delaunay().to_triangulation::<u32>(); if t.points.len() != all.len() { return None } let near: Vec<u32> = t.points.iter().map(|&p| at.get(&id(p)).copied().or_else(|| { let d = |i: usize| (all[i][0] - p[0]).abs() + (all[i][1] - p[1]).abs(); (0..all.len()).min_by(|&a, &b| d(a).total_cmp(&d(b))).filter(|&i| d(i) < want.sqrt() * 1e-3).map(|i| i as u32) })).collect::<Option<_>>()?;
+    let mut o = vec![]; let mut got = 0.0; for q in t.indices.chunks_exact(3) { let q = [near[q[0] as usize], near[q[1] as usize], near[q[2] as usize]]; let [a, b, c] = q.map(|i| all[i as usize]); let x = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * 0.5; got += x.abs(); if x > 0.0 { o.push(q) } else if x < 0.0 { o.push([q[0], q[2], q[1]]) } }
+    ((got - want).abs() < want * 1e-4).then_some(o)
+}
+/// By cutting ears, for outlines of any kind.
+fn ears(rings: &[Vec<P2>]) -> Vec<[u32; 3]> {
     let all: Vec<P2> = rings.iter().flatten().copied().collect(); let x2 = |a: P2, b: P2, c: P2| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     let mut poly: Vec<u32> = (0..rings[0].len() as u32).collect(); let mut off = rings[0].len() as u32; let mut holes: Vec<Vec<u32>> = rings[1..].iter().map(|r| { let v = (off..off + r.len() as u32).collect(); off += r.len() as u32; v }).collect();
     // each hole is joined to the outline by a cut, from its rightmost point; the rightmost hole goes first

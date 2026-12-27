@@ -88,6 +88,45 @@ Patterns take a second colour and a size: `plastic white checker black 1`, `plas
 
 And `sin cos tan atan abs min max floor ceil fract sqrt exp log sign step clamp mod len tri hsl rgb`.
 
+## Things to cut
+
+A scene can be made of boards, for a laser cutter, a router or a saw. Then one unit is one millimetre. Put the boards where they go: wherever two of them meet at a right angle, tabs and slots appear by themselves, and they always fit. Never draw a tab, a finger or a slot yourself.
+
+- `sheet 3 size 600 400 kerf 0.15` comes before the boards: what they are cut from is 3 mm thick and 600 by 400 mm, and the laser burns a line of 0.15 mm, which is added around every part. Also `tabs 15` for the length of a tab, `play 0.1` for the room around it, `margin 4` between two parts on the sheet.
+- `case 300 200 120` is a whole box: width, height, depth, outside. After it: `open` for no top, `lid` for a cover that lifts off, `inside` when the sizes are those of the inside, `cells 3 2` for walls that make 3 by 2 cells.
+- `board 300 200` is one board, upright, facing the front: width and height. `board 40` is a disc of radius 40. `round 10` rounds its corners. `board "M0 0H80V40Q40 80 0 40Z"` has any outline, as an SVG path in millimetres, around its middle; `height 90` makes it that tall. `turn 90` makes it face the side, `flat` lays it down.
+- Between the braces of a board: `hole 10` (a disc), `hole 40 12 round 6`, `hole "M…" height 20`, each `at x y` from the middle of the board, `turn 45`. `engrave` takes the same, and letters: `engrave "HELLO" height 20`. `add` takes the same and makes the board larger there, for ears, hooks and round ends.
+- Between the braces of a case, say on which side, seen from outside: `front { hole 20 at 0 30 }`, and `back`, `left`, `right`, `top`, `bottom`.
+- `apart 40` on the sheet line pulls the boards away from each other, and `laid 1` lays them flat on their sheet. Between 0 and 1 they are on their way: `laid ease(t,1,4)`.
+
+To make boards meet, let one stop exactly on the face of the other, or let their edges overlap by the thickness. Two shelves between sides that stand at x = -150 and x = 150, in a sheet of 4: they are 296 wide. A board that crosses another one from edge to edge is halved with it. `sit` puts a case on the floor.
+
+Without a `camera` line the picture finds its own place.
+
+A box with a lid and six cells:
+
+```phi
+sheet 3 size 600 400 kerf 0.15
+case 240 90 150 lid 50 cells 3 2 sit {
+  front { engrave "SCREWS" height 12 }
+  left { hole 46 16 round 8 at 0 18 }
+  right { hole 46 16 round 8 at 0 18 }
+}
+floor matte #d3ccbf fade 900
+```
+
+A shelf: two sides, three shelves, a wall that crosses them and a back:
+
+```phi
+sheet 4 size 800 600 kerf 0.12
+board 200 300 at -150 150 0 turn 90
+board 200 300 at 150 150 0 turn 90
+repeat 3 as i { board 296 196 flat at 0 20+i*120 2 }
+board 196 296 at 40 150 2 turn 90
+board 296 296 at 0 150 -98
+floor matte #d3ccbf fade 900
+```
+
 ## Three whole scenes
 
 A product on a table:

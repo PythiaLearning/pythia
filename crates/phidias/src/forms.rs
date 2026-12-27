@@ -1,5 +1,5 @@
 //! From the words of a line to a shape.
-use crate::{font, geom::{self, Mesh, P2}, lang::*, math::*, Res};
+use crate::{flat::{self, Part}, font, geom::{self, Mesh, P2}, lang::*, math::*, scene::*, Res};
 use std::rc::Rc;
 
 pub static GEIST: &[u8] = include_bytes!("../fonts/Geist-Bold.ttf");
@@ -45,3 +45,42 @@ pub fn make(mk: &mut Maker, _cx: &Cx, head: &str, a: &[f32], s: &[Rc<str>], said
         _ => return Ok((None, id)),
     }; Ok((Some(r.0), r.1))
 }
+
+// ---- boards
+
+/// Letters or an SVG path, as an outline in millimetres around its middle.
+pub fn flat_text(s: &str, height: Option<f32>, spacing: f32) -> Res<Vec<Part>> {
+    let path = s.trim_start().starts_with(['M', 'm']).then(|| svg(s, 48).ok()).flatten().filter(|r| r.iter().any(|r| r.len() > 2)); let is = path.is_some();
+    let rings = match path { Some(r) => r, None => font::write(&font::Font::new(GEIST)?, s, spacing, 24).0 }; let flip = if is { -1.0 } else { 1.0 }; let rings: Vec<Vec<flat::P>> = rings.into_iter().filter(|r| r.len() > 2).map(|r| r.into_iter().map(|q| [q[0] as f64, q[1] as f64 * flip]).collect()).collect();
+    if rings.is_empty() { return Err(format!("I have none of the letters of {s}")) } let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]); for q in rings.iter().flatten() { for i in 0..2 { lo[i] = lo[i].min(q[i]); hi[i] = hi[i].max(q[i]) } } let tall = (hi[1] - lo[1]).max(1e-9);
+    let k = match (height, is) { (Some(h), _) if !(h > 0.0 && h < 1e5) => return Err("this height is zero or less".into()), (Some(h), true) => h as f64 / tall, (Some(h), false) => h as f64, (None, true) => 1.0, (None, false) => 20.0 }; let c = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5]; if (hi[0] - lo[0]).max(tall) * k > 1e5 { return Err("this drawing is larger than a hundred metres".into()) }
+    let v = flat::tidy(rings.into_iter().map(|r| r.into_iter().map(|q| [(q[0] - c[0]) * k, (q[1] - c[1]) * k]).collect()).collect()); if v.is_empty() { Err("this drawing has no inside: an outline goes back to where it started".into()) } else { Ok(v) }
+}
+/// Points that change nothing to the eye are left out of what is shown; the drawing keeps them.
+pub fn seen(p: &Part) -> Vec<Vec<P2>> { p.iter().map(|r| { let n = r.len(); let mut o: Vec<P2> = vec![]; let mut i = 0; while i < n { o.push([r[i][0] as f32, r[i][1] as f32]); let mut j = i + 1; while j + 1 < n { let (a, b) = (r[i], r[j + 1]); let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9); let most = if l > 12.0 { 1e-3 } else { 0.05 }; if (i + 1..=j).any(|k| (((r[k][0] - a[0]) * (b[1] - a[1]) - (r[k][1] - a[1]) * (b[0] - a[0])) / l).abs() > most) { break } j += 1 } i = j } o }).filter(|r| r.len() > 2).collect() }
+fn hash(h: &mut u64, v: u64) { *h = (*h ^ v).wrapping_mul(0x100000001b3); *h ^= *h >> 29 }
+fn hash_of(p: &[Part], h: &mut u64) { for r in p.iter().flatten() { hash(h, r.len() as u64); for q in r { hash(h, q[0].to_bits()); hash(h, q[1].to_bits()) } } }
+/// Work out the joints of all the boards, and show them.
+pub fn boards(st: &mut Stage, boards: Vec<flat::Board>, mk: &mut Maker) -> Res<()> {
+    if boards.is_empty() { return Ok(()) } let sh = st.sheet.unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for v in [sh.t, sh.tabs, sh.play] { hash(&mut h, v.to_bits()) }
+    for b in &boards { hash_of(&b.parts, &mut h); hash(&mut h, 7); hash_of(&b.marks, &mut h); hash(&mut h, b.loose as u64 | (b.line as u64) << 1); for x in b.m.0.iter().flatten() { hash(&mut h, (x * 1000.0).round() as i64 as u64) } }
+    let done = match mk.joined.get(&h) { Some(b) => b.clone(), None => { let mut b = boards.clone(); flat::join(&mut b, &sh)?; if mk.joined.len() > 64 { mk.joined.clear() } let b = Rc::new(b); mk.joined.insert(h, b.clone()); b } };
+    let spots = if sh.laid > 0.0 { Some(flat::pack(&done, &sh)?) } else { None }; let at = flat::places(&done, &sh, spots.as_deref()); let t = sh.t as f32; let mut all = Aabb::NONE; let mut ends: Vec<V3> = vec![];
+    for ((b, was), m) in done.iter().zip(&boards).zip(&at) {
+        // birch plywood, and the brown edge that the laser leaves
+        let face = was.mat.unwrap_or(Mat { color: light(v3(0.886, 0.757, 0.576)), rough: 0.62, pat: Pattern::Wood(light(v3(0.835, 0.686, 0.494)), 14.0), ..Mat::default() }); let face = if face.glass > 0.0 && face.deep == 1.0 { Mat { deep: 4.0 * t, ..face } } else { face }; let whole = face.glass > 0.0 || face.metal > 0.0 || face.glow.lum() > 0.0; let edge = if was.mat.is_none() || !whole { Mat { color: face.color.mix(light(v3(0.24, 0.145, 0.09)), 0.72), rough: 0.8, pat: Pattern::None, coat: 0.0, ..face } } else { face }; let ink = if whole { Mat { color: light(v3(0.93, 0.93, 0.93)), rough: 0.9, ..Mat::default() } } else { Mat { color: face.color * 0.12, rough: 0.85, ..Mat::default() } };
+        let mut k = 0xcbf29ce484222325u64; hash_of(&b.parts, &mut k); let name = format!("board {k:x} {:x}", t.to_bits()); let cut = |which: u8| -> Mesh { let mut o = Mesh::default(); for p in &b.parts { let p = seen(p); if p.is_empty() { continue } let e = geom::extrude(&p, t, (t * 0.05).min(0.15), 1); o.add(&e, &M34::ID) } if which < 2 { let up = |q: &[u32; 3]| q.iter().all(|&i| o.n[i as usize].z.abs() > 0.99); let keep: Vec<[u32; 3]> = o.tri.iter().filter(|q| up(q) == (which == 0)).copied().collect(); o.tri = keep; tight(o) } else { o } };
+        let mut put = |shape: usize, mat: Mat, n: u64| st.things.push(Thing { shape, mat, m: *m, line: b.line, hidden: was.hidden, grain: ONE, key: was.key ^ n.wrapping_mul(0x9e3779b97f4a7c15) });
+        if whole { let i = mk.get(format!("{name} all"), |_| Ok(cut(2)))?; put(i, face, 0) } else { let i = mk.get(format!("{name} face"), |_| Ok(cut(0)))?; put(i, face, 0); let i = mk.get(format!("{name} edge"), |_| Ok(cut(1)))?; put(i, edge, 1) }
+        if !b.marks.is_empty() { let mut k = 0xcbf29ce484222325u64; hash_of(&b.marks, &mut k); let i = mk.get(format!("marks {k:x} {:x}", t.to_bits()), |_| { let mut o = Mesh::default(); for p in &b.marks { let p = seen(p); if !p.is_empty() { o.add(&geom::extrude(&p, 0.06, 0.0, 0), &M34::mov(v3(0.0, 0.0, t * 0.5))) } } Ok(o) })?; put(i, ink, 2) }
+        let (lo, hi) = flat::bounds(&b.parts); for x in [lo[0], hi[0]] { for y in [lo[1], hi[1]] { let p = m.point(v3(x as f32, y as f32, 0.0)); all.add(p); ends.push(p) } }
+    }
+    if !st.aimed { // nobody said where to look from: as near as everything fits, and from above when it lies flat
+        let k = (sh.laid as f32).clamp(0.0, 1.0); let dir = v3(0.62, 0.55, 1.0).norm().mix(v3(0.0, 1.0, 0.45).norm(), k * k * (3.0 - 2.0 * k)).norm(); let right = v3(0.0, 1.0, 0.0).cross(dir).norm(); let up = dir.cross(right); let (tx, ty) = (18.0 / 50.0f32, 18.0 / 50.0 * st.look.h as f32 / st.look.w as f32); let mut c = all.mid(); let mut far = 1.0f32;
+        for _ in 0..4 { let of = |d: V3, t: f32, s: f32| ends.iter().map(|p| { let q = *p - c; q.dot(dir) + q.dot(d) * s / t }).fold(f32::MIN, f32::max); let (r, l, u, w) = (of(right, tx, 1.0), of(right, tx, -1.0), of(up, ty, 1.0), of(up, ty, -1.0)); c = c + right * ((r - l) * 0.5 * tx) + up * ((u - w) * 0.5 * ty); far = r.max(l).max(u).max(w) }
+        let far = far.max(all.hi.y - all.lo.y) * 1.22; st.cam = Camera { at: c + dir * far, look: c, lens: 50.0, ..Camera::default() }
+    }
+    st.sheet = Some(sh); st.boards = done; Ok(())
+}
+/// Only the points that a triangle uses.
+fn tight(m: Mesh) -> Mesh { let mut to = vec![u32::MAX; m.p.len()]; let mut o = Mesh::default(); for t in &m.tri { let q = t.map(|i| { if to[i as usize] == u32::MAX { to[i as usize] = o.vert(m.p[i as usize], m.n[i as usize]) } to[i as usize] }); o.tri.push(q) } o }
