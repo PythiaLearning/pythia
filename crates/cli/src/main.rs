@@ -113,6 +113,7 @@ fn eos(m: &Model, tok: &Tokenizer) -> Option<u32> { m.cfg.eos.first().cloned().o
 fn main() {
     let a = Args::parse();
     // on its own, or for a chat, in a terminal: the full interface. Piped, or with --plain, the simple one.
+    if a.kv.contains_key("version") || a.pos.first().is_some_and(|p| p == "version") { println!("pythia {}", env!("CARGO_PKG_VERSION")); return }
     let cmd = a.pos.first().map(|s| s.as_str()).unwrap_or(if a.kv.keys().all(|k| ["gpu", "cpu", "weights", "no-anim"].contains(&k.as_str())) && tui::wanted() { "" } else { "help" });
     if (cmd.is_empty() || cmd == "chat") && tui::wanted() && !a.has("plain") {
         let gpu = if a.has("cpu") { Some(false) } else if gpu_fmt(&a).is_some() { Some(true) } else { None };

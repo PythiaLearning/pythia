@@ -38,7 +38,7 @@ fn show(app: &AppHandle) -> Res<()> {
     let w = b.build().map_err(|e| e.to_string())?; place(app, SMALL.0, SMALL.1)?; w.show().map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn pyth_get(app: AppHandle) -> Value { let s = app.state::<Pyth>(); let seen = s.seen.lock().unwrap().clone(); json!({"copy": s.copy.load(SeqCst), "watch": s.watch.load(SeqCst), "seen": seen}) }
+pub fn pyth_get(app: AppHandle) -> Value { let s = app.state::<Pyth>(); let seen = s.seen.lock().unwrap().clone(); json!({"copy": s.copy.load(SeqCst), "watch": s.watch.load(SeqCst), "seen": seen, "new": file(&app).map_or(false, |p| !p.exists())}) }
 #[tauri::command]
 pub async fn pyth_set(app: AppHandle, copy: bool, watch: bool) -> Res<Value> {
     let s = app.state::<Pyth>(); s.copy.store(copy, SeqCst); let was = s.watch.swap(watch, SeqCst); if watch && !was { *s.seen.lock().unwrap() = Value::Null } let p = file(&app)?; if let Some(d) = p.parent() { std::fs::create_dir_all(d).ok(); } std::fs::write(p, json!({"copy": copy, "watch": watch}).to_string()).map_err(|e| e.to_string())?;

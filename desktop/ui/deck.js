@@ -29,9 +29,19 @@ document.addEventListener('keydown', e => { if (!$('v-deck').classList.contains(
 T.event.listen('deck', e => { if (e.payload.error) $('dkMsg').textContent = e.payload.error; const v = DK.d && DK.i >= 0; if (!v || e.payload.done) loadDeck(); else invoke('deck').then(d => { if (DK.busy) return; const i = DK.i; DK.d = d; $('dkBar').innerHTML = Array.from({ length: d.building ? d.of : d.cards.length }, (_, k) => { const c = d.cards[k]; return `<i class="${!c ? '' : c.keep === true ? 'k' : c.keep === false ? 'p' : k === i ? 'now' : 'r'}"></i>`; }).join(''); }).catch(() => {}); });
 
 // ---------- Pyth on the screen ----------
-async function loadPyth() { const p = await invoke('pyth_get').catch(() => null); if (!p) return; $('pyCopy').checked = p.copy; $('pyWatch').checked = p.watch; watchText(p.watch ? p.seen || {} : null); }
+/** The first time the app opens, he introduces himself. One answer, and this is gone for good. */
+function meet() {
+  const box = $('meet'); if (!box.hidden) return; box.hidden = false; box.classList.add('asleep');
+  $('meetSvg').innerHTML = PYTH.map((r, j) => [...r].map((k, i) => k === ' ' ? '' : `<rect class="${k === 'o' ? 'e' : 'b'}" x="${i + .05}" y="${j + .05}" width=".88" height=".88" rx=".14"/>`).join('')).join('') + PYTH.map((r, j) => [...r].map((k, i) => k === 'o' && j < 7 && (PYTH[j + 1] || '')[i] !== 'o' ? `<rect class="l" x="${i - .06}" y="${j + .3}" width="1.12" height=".34"/>` : '').join('')).join('');
+  $('meetNo').onclick = async () => { await setPyth(); box.hidden = true; };
+  $('meetYes').onclick = async () => {
+    $('pyCopy').checked = true; await setPyth(); box.classList.remove('asleep'); $('meetH').textContent = 'He is in the corner. Copy a contract to wake him.'; $('meetP').textContent = 'He can also read every new launch on Pons, and call you for the ones you would keep.'; $('meetS').textContent = 'Both can be changed on the page Check a token. He learns faster if you train his eye first.';
+    $('meetYes').textContent = 'Watch the launches'; $('meetYes').onclick = async () => { $('pyWatch').checked = true; await setPyth(); box.hidden = true; go('tokens'); }; $('meetNo').textContent = 'Train his eye'; $('meetNo').onclick = () => { box.hidden = true; go('deck'); };
+  };
+}
+async function loadPyth() { const p = await invoke('pyth_get').catch(() => null); if (!p) return; if (p.new) meet(); $('pyCopy').checked = p.copy; $('pyWatch').checked = p.watch; watchText(p.watch ? p.seen || {} : null); }
 function watchText(s) { $('pySeen').textContent = !s ? '' : s.error ? 'The chain does not answer. Trying again in a minute.' : !s.read ? 'Looking at the launches of the last minutes…' : `${s.read} launch${s.read > 1 ? 'es' : ''} read, called you for ${s.called}.`; }
-const setPyth = () => invoke('pyth_set', { copy: $('pyCopy').checked, watch: $('pyWatch').checked }).then(p => watchText(p.watch ? p.seen || {} : null), fail); $('pyCopy').onchange = $('pyWatch').onchange = setPyth;
+const setPyth = () => invoke('pyth_set', { copy: $('pyCopy').checked, watch: $('pyWatch').checked }).then(p => watchText(p.watch ? p.seen || {} : null), fail); $('pyCopy').onchange = $('pyWatch').onchange = () => { $('meet').hidden = true; return setPyth(); };
 T.event.listen('watch', e => watchText(e.payload)); T.event.listen('tokens-changed', () => { if ($('v-tokens').classList.contains('on')) loadTokens(); }); T.event.listen('open-token', e => { go('tokens'); openToken(e.payload); }); loadPyth();
 
 // ---------- the film, before it is saved ----------

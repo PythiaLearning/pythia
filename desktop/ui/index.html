@@ -31,6 +31,11 @@
     <!-- 1 MODEL -->
     <section class="view on" id="v-model">
       <div class="head"><div><h1>Choose a model</h1><p>Any Llama, Mistral, Qwen2, Qwen3, Gemma 3 or SmolLM2 model from Hugging Face. Everything stays on this computer.</p></div></div>
+      <div class="meet" id="meet" hidden><svg id="meetSvg" viewBox="0 0 18 22" width="104" height="127" aria-hidden="true"></svg><div>
+        <h2 id="meetH">This is Pyth. He can sleep in the corner of your screen.</h2>
+        <p id="meetP">Copy the contract of a token on Robinhood Chain, anywhere on your computer. He wakes up and shows you the wallets behind it.</p>
+        <div class="row"><button class="btn hot" id="meetYes">Put him there</button><button class="btn ghost" id="meetNo">Not now</button></div>
+        <small id="meetS">He looks for contracts in what you copy, and only the contract leaves this computer, for the public node of the chain.</small></div></div>
       <div class="cols w">
         <div>
           <div class="card">
@@ -166,7 +171,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
         <div>
           <div class="card"><h2>Your rules</h2><div class="rules" id="tkRules"></div><details><summary>Follow the money further</summary><p class="mid" style="font-size:13px;margin:8px 0">With your own free key from dev.blockscout.com, Pythia also reads which wallet first paid each holder. The key stays on this computer.</p><div class="row"><input class="field mono" id="tkKey" type="password" placeholder="proapi_…" autocomplete="off" aria-label="Blockscout key"><button type="button" class="btn ghost sm" id="tkKeySave">Save</button></div></details><p class="msg" id="tkCalls"></p></div>
           <div class="card"><h2>Pyth on your screen</h2>
-            <label class="sw"><input type="checkbox" id="pyCopy"><span><b>Wake up when I copy a contract</b><small>Anywhere on this computer. Nothing else you copy is read.</small></span></label>
+            <label class="sw"><input type="checkbox" id="pyCopy"><span><b>Wake up when I copy a contract</b><small>Anywhere on this computer. Anything else you copy is ignored.</small></span></label>
             <label class="sw"><input type="checkbox" id="pyWatch"><span><b>Watch every new launch on Pons</b><small>He calls you for the ones you would keep.</small></span></label>
             <p class="msg" id="pySeen" role="status"></p></div>
           <div class="card" id="tkSeenCard" hidden><h2>Checked</h2><div class="mlist" id="tkSeen" style="margin:0"></div></div>
