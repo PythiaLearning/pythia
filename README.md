@@ -110,6 +110,22 @@ pythia                                  # or paste a contract in the terminal in
   <img src="docs/app-deck.webp" alt="Train your eye: a token without its name, its supply and its checks, with two buttons, pass and keep" width="80%">
 </p>
 
+## Make it in 3D
+
+**Phidias** is the 3D engine of Pythia, written from scratch. A scene is a text, one line makes one thing, and it comes out as a picture, a film or a 3D model. It runs on your own computer, on the graphics card or without one, and needs no other 3D program.
+
+<p align="center">
+  <img src="docs/phidias.webp" alt="On the left, a text where the cobra Pyth is drawn with signs. On the right, the same Pyth in 3D, in glazed blocks with two orange lamps for eyes" width="100%">
+</p>
+
+**Make it in 3D** opens the studio in the app. In a terminal:
+
+```sh
+pythia 3d new first.phi && pythia 3d render first.phi
+```
+
+A scene is only text, so any AI can write one for you: the studio prepares the request and reads the answer. The words are in [crates/phidias/WORDS.md](crates/phidias/WORDS.md), and how it works in [crates/phidias](crates/phidias/README.md).
+
 ## How it works
 
 <p align="center">
@@ -337,6 +353,7 @@ crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training 
 crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program
 crates/wasm    C ABI for the browser build
+crates/phidias the 3D engine: shapes, light, the language of scenes, the same light on the graphics card, the studio
 desktop/       the Tauri desktop app (Rust commands in src/, interface in ui/)
 learn/         a seven-chapter course and the models it trains from scratch
 docs/          the images in this README

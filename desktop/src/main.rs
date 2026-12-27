@@ -468,6 +468,22 @@ fn post_on_x(text: String) -> Res<()> {
     std::process::Command::new(cmd).args(args).spawn().map(|_| ()).map_err(|e| format!("The browser did not open: {e}"))
 }
 
+/// Phidias, the 3D engine, in a window of its own.
+#[tauri::command]
+async fn studio_open(app: tauri::AppHandle) -> Res<()> {
+    if let Some(w) = app.get_webview_window("studio") { w.unminimize().ok(); return w.set_focus().map_err(|e| e.to_string()) }
+    tauri::WebviewWindowBuilder::new(&app, "studio", tauri::WebviewUrl::App("studio/index.html".into())).title("Phidias").inner_size(1360.0, 840.0).min_inner_size(860.0, 560.0).build().map(|_| ()).map_err(|e| e.to_string())
+}
+/// What the studio made, where the person said: a picture, a film, a model or a text, and nothing else.
+#[tauri::command]
+fn studio_save(r: tauri::ipc::Request<'_>) -> Res<()> {
+    let path = r.headers().get("path").and_then(|p| p.to_str().ok()).map(plain).ok_or("no name for the file")?; let tauri::ipc::InvokeBody::Raw(b) = r.body() else { return Err("nothing to save".into()) };
+    if !kept(&path, b) { return Err("this is not what the name of the file says".into()) } fs::write(&path, b).map_err(|e| format!("{path}: {e}"))
+}
+/// %C3%A9 back to é.
+fn plain(s: &str) -> String { let b = s.as_bytes(); let (mut o, mut i) = (vec![], 0); while i < b.len() { match (b[i], s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())) { (b'%', Some(x)) => { o.push(x); i += 3 } _ => { o.push(b[i]); i += 1 } } } String::from_utf8_lossy(&o).into_owned() }
+fn kept(path: &str, b: &[u8]) -> bool { match Path::new(path).extension().and_then(|x| x.to_str()).map(|x| x.to_lowercase()).as_deref() { Some("png") => b.starts_with(b"\x89PNG"), Some("mp4") => b.len() > 32 && &b[4..8] == b"ftyp", Some("glb") => b.starts_with(b"glTF"), Some("phi") => std::str::from_utf8(b).is_ok(), _ => false } }
+
 /// The film of a token, made in the page: an mp4 and nothing else.
 #[tauri::command]
 fn save_film(path: String, mp4: Vec<u8>) -> Res<()> { if mp4.len() < 32 || &mp4[4..8] != b"ftyp" || !path.to_lowercase().ends_with(".mp4") { return Err("not an mp4 video".into()) } std::fs::write(&path, mp4).map_err(|e| e.to_string()) }
@@ -524,6 +540,8 @@ mod selftest {
     /// Where Pyth stands: his window in logical pixels, and the screen.
     #[tauri::command] pub fn selftest_pyth(app: AppHandle) -> Option<[f64; 6]> { let w = app.get_webview_window("pyth")?; let k = w.scale_factor().ok()?; let (p, s, m) = (w.outer_position().ok()?.to_logical::<f64>(k), w.inner_size().ok()?.to_logical::<f64>(k), w.primary_monitor().ok()??.size().to_logical::<f64>(k)); w.is_visible().ok()?.then_some([p.x, p.y, s.width, s.height, m.width, m.height]) }
     #[tauri::command] pub fn selftest_log(line: String) { note(&line) }
+    /// Run a line in another window of the app.
+    #[tauri::command] pub fn selftest_eval(app: AppHandle, window: String, js: String) -> bool { app.get_webview_window(&window).is_some_and(|w| w.eval(js).is_ok()) }
     /// Copy something, the way another program would. On Linux the text lives as long as its owner.
     #[tauri::command] pub fn selftest_copy(text: String) { std::thread::spawn(move || if let Ok(mut c) = arboard::Clipboard::new() { c.set_text(text).ok(); std::thread::sleep(std::time::Duration::from_secs(20)); }); }
     #[tauri::command] pub fn selftest_text() -> String { std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../learn/data/trader.txt")).unwrap_or_default() }
@@ -560,6 +578,8 @@ mod tests {
         assert_eq!(t(Some("trader"), "x"), "trader 2"); assert_eq!(t(Some("trader 2"), "x"), "trader 3"); assert_eq!(t(Some("Best of 2024"), "x"), "Best of 2024 2");
     }
     #[test]
+    fn the_studio_only_saves_what_it_makes() { assert_eq!(plain("C%3A%5C%C3%89t%C3%A9%5Ca%20b.png"), "C:\\Été\\a b.png"); assert_eq!(plain("100%"), "100%"); assert!(kept("a.PNG", b"\x89PNG1234") && kept("b.phi", "ball 1 # é".as_bytes()) && kept("c.glb", b"glTF\x02")); for (p, b) in [("a.exe", &b"MZ"[..]), ("a.png", b"MZ"), ("a", b"glTF"), ("a.mp4", b"glTF")] { assert!(!kept(p, b), "{p}") } }
+    #[test]
     fn every_lesson_is_learned_and_big_sets_keep_a_held_out_part() {
         let tok = io::load_tokenizer(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../learn/base-3m")).unwrap(); let tpl = ChatTemplate::new(TPL, "", "</s>").unwrap();
         let row = |i: usize| json!({"messages": [{"role": "user", "content": format!("question {i}")}, {"role": "assistant", "content": format!("answer {i}")}]}).to_string();
@@ -578,10 +598,10 @@ fn main() {
         // while Pyth is on the screen, closing the window leaves him there: he opens it again, or is switched off
         .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { if w.label() == "main" && w.app_handle().get_webview_window("pyth").is_some() { w.hide().ok(); api.prevent_close(); } } else if let tauri::WindowEvent::Moved(p) = e { if w.label() == "pyth" { pyth::moved(w.app_handle(), p.x, p.y) } });
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_open, studio_save, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
-        selftest::selftest_log, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_open, studio_save, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
+        selftest::selftest_log, selftest::selftest_eval, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");
 }

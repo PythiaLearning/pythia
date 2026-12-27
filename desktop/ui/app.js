@@ -19,7 +19,7 @@ function go(v) {
   document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (v === 'talk' ? 'chat' : v)));
   document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
 }
-document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v));
+document.querySelectorAll('.step').forEach(b => b.onclick = () => b.dataset.v === 'studio' ? invoke('studio_open').catch(e => alert(e)) : go(b.dataset.v));
 function marks() {
   const d = { model: !!S.model, teach: S.trained, chat: false, export: false };
   document.querySelectorAll('.step').forEach(b => b.classList.toggle('done', !!d[b.dataset.v]));

@@ -1,0 +1,11 @@
+# Words in gold, on a table that reflects them
+size 1600 900
+camera -3.4 2.5 11.5 look 0 0.75 0 lens 46 focus -1 0.8 0.5 blur 0.12
+sky studio 1
+panel 0.1 0.12 1 size 0.9 0.28 #ffe9cf strength 2.6
+back #0b0b0d
+floor plastic #131316 rough 0.12 fade 26
+
+gold = metal #f0b43a rough 0.16
+text "PYTHIA" height 1.5 depth 0.55 bevel 0.05 spacing 0.05 at 0 0 0 gold
+tube -3.6 0.09 1, 3.6 0.09 1 thick 0.045 glow #ff4f00 12

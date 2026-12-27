@@ -1,0 +1,20 @@
+# Four hundred blocks and one wave. The end meets the start
+size 1280 720
+seconds 4
+fps 30
+camera 13 11 15 look 0 0 0 lens 50 focus 0 0 0 blur 0.25
+sky studio 1.1
+back #101116 #0b0b0d
+
+a = T*2*pi
+repeat 20 as i {
+  repeat 20 as j {
+    x = i-9.5
+    z = j-9.5
+    d = len(x,z)
+    h = sin(d*0.75-a)
+    hot = smooth(0.55, 1, h)
+    box 0.88 0.88 0.88 round 0.1 at x h*1.1 z paint mix(#e4e2dc, #ff4f00, hot)
+  }
+}
+floor plastic #131316 rough 0.4 fade 30 at 0 -2.2 0

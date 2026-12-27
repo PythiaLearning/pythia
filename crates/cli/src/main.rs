@@ -30,6 +30,7 @@ USAGE
   pythia predict <model> [--adapter DIR] --prompt TEXT [--top 10]   next-token probabilities
   pythia bench <model> [--seq 256] [--batch 4] [--lora 16] [--steps 5] [--full]
   pythia gpu-info
+  pythia 3d (new | render | film | export | words) <scene.phi>   make things in 3D from a text: pictures, films, models
   pythia pc [--json]                   can this computer train an AI, and how large a one? about fifteen seconds
 
 GPU (NVIDIA, AMD, Intel through Vulkan or DirectX 12; Apple through Metal)
@@ -112,6 +113,7 @@ fn file_size(n: usize) -> String { let f = n as f64; if f >= 1e9 { format!("{:.2
 fn eos(m: &Model, tok: &Tokenizer) -> Option<u32> { m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>")).or(tok.token_id("</s>")) }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("3d") { return phidias::cli::run("pythia 3d", std::env::args().skip(2).collect()) }
     let a = Args::parse();
     // on its own, or for a chat, in a terminal: the full interface. Piped, or with --plain, the simple one.
     if a.kv.contains_key("version") || a.pos.first().is_some_and(|p| p == "version") { println!("pythia {}", env!("CARGO_PKG_VERSION")); return }

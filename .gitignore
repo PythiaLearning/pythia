@@ -4,3 +4,4 @@ runs/
 *.gguf
 __pycache__/
 desktop/gen/
+/crates/phidias/phidias.wasm

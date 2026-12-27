@@ -1,0 +1,26 @@
+# Every matter the engine knows, on one table
+size 1600 900
+camera 0 4.6 17 look 0 1.1 0 lens 50 focus 0 0.9 1 blur 0.12
+sky studio 1.1
+back #121317 #0c0b0b
+floor plastic #1b1c20 rough 0.42 fade 34
+
+gold  = metal #f3b52c rough 0.18
+clear = glass
+lack  = paint #ff4f00
+milk  = wax #f2ede2 0.25
+stone = plastic #e8e6e1 marble #30343c 1.1 rough 0.12
+oak   = plastic #b98a55 wood #5a3818 0.5 rough 0.35
+plush = velvet #2f6fe4
+sea   = glass #2fb8a0 deep 1.2
+dust  = metal #c9cbd0 rough 0.45
+
+ball 0.95 at -4.4 0 1.2 sit gold
+ball 0.95 at -2.2 0 1.2 sit clear
+ball 0.95 at 0 0 1.2 sit lack
+ball 0.95 at 2.2 0 1.2 sit milk
+ball 0.95 at 4.4 0 1.2 sit stone
+box 1.5 1.5 1.5 round 0.12 at -3.4 0 -1.6 turn 22 sit oak
+torus 0.75 0.3 at -1.1 1.05 -1.6 turn 78 0 0 plush
+cylinder 0.8 1.7 round 0.1 at 1.2 0 -1.6 sit sea
+text "3D" height 1.5 depth 0.5 bevel 0.05 at 3.7 0 -1.6 turn -14 dust
