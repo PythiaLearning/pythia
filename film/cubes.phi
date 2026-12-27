@@ -1,11 +1,13 @@
 # 12 rainbow cubes
 size 1920 1080
 seconds 4
-camera -0.0490+12.7250*sin(0.3176+0.5*t) 3.8568 -0.0250+12.7250*cos(0.3176+0.5*t) look -0.049 0.101977 -0.025 lens 50
-sky studio 0.95
-panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
-back #d8d1c5
-floor matte #dcd5c8 fade 35.184
+camera -0.0490+15.5713*sin(0.3176+0.5*t) 4.6066 -0.0250+15.5713*cos(0.3176+0.5*t) look -0.049 0.0129592 -0.025 lens 62 blur 0.162 focus -1.257 0.5 0.243
+sky #aebcc6 #8f9aa3 #4a4744 strength 0.34
+panel -1 0.95 0.7 size 0.7 0.7 #ffe9cf strength 8.5
+panel 1 0.3 0.55 size 0.4 0.9 #bcd4ff strength 1.7
+panel 0.75 0.55 -1 size 0.3 0.9 #fff4e6 strength 12
+back #8ea0b4 #8b9cb0
+floor matte #58636f fade 23.925
 m1_0 = plastic hsl(0,0.75,0.55) rough 0.25
 m1_1 = plastic hsl(0.083,0.75,0.55) rough 0.25
 m1_2 = plastic hsl(0.167,0.75,0.55) rough 0.25

@@ -1,43 +1,54 @@
 # a wizard and a green dragon in the forest
 size 1920 1080
 seconds 4
-camera -0.0690+11.3664*sin(0.3176+0.5*t) 4.2033 0.0000+11.3664*cos(0.3176+0.5*t) look -0.069 0.850481 0 lens 50
-sky day
-sun 1 1.6 1.2 strength 2.6 size 3
+camera -0.0690+14.9655*sin(0.3177+0.5*t) 5.2999 0.0000+14.9655*cos(0.3177+0.5*t) look -0.069 0.883896 0 lens 62 blur 0.156 focus -1.823 1.27 0.569
+sky day 1
+sky #8fb4e0 #dfeaf2 #6d7a50 strength 0.55
+sun -1 1.3 1.1 #fff0d6 strength 4.4 size 3
 back #8fc4ee #dcecf6
-floor matte #78b04c noise #5d9639 0.7 bump 0.35 fade 50.219
+floor matte #5f8f3c noise #4b7a2f 0.7 bump 0.35 fade 52.671
+grass 19.898 19.898 0.199 strands 3 matte #83bd50 noise #5f9a3c 0.9
 ink = plastic #17181b rough 0.4
 snow = matte #f7f6f2
 cream = matte #efe3cc
 bark = matte #6f4a2c
 gold = metal #f0b43a rough 0.18
-skin = matte #f0c4a0
+skin = plastic #e6a582 rough 0.5
+fluff = matte #f4e8d6
+gloss = paint #0a090b
+spark = glow #ffffff 1.3
 m1 = matte #3b3fa8
-m2 = plastic #2fa552 rough 0.3
+m2 = plastic #2fa552 noise #21763b 0.4 rough 0.46 coat 0.5 0.2
 around = matte #2f7d4a noise #256a3d 0.15 bump 0.3
 shape Wizard m {
-  lathe 0 0, 0.46 0.02, 0.4 0.3, 0.24 0.9, 0.2 1.2, 0 1.26 curve m; ball 0.22 0.24 0.22 at 0 1.42 0 skin; cone 0.27 0.75 at 0.02 1.95 -0.02 turn 0 0 -4 m; cylinder 0.4 0.035 round 0.015 at 0 1.58 0 m; torus 0.245 0.025 at 0 1.62 0 gold; lathe 0 0.82, 0.08 0.95, 0.17 1.28, 0.14 1.38, 0 1.4 curve at 0 0 0.13 snow; repeat 2 as i { s = i*2-1; ball 0.024 at s*0.08 1.46 0.21 ink; tube s*0.2 1.14 0, s*0.34 0.95 0.12, s*0.42 0.88 0.3 thick 0.08 0.1 0.12 m; ball 0.07 at s*0.43 0.9 0.38 skin }; repeat 5 as i { ball 0.028 at sin(i*2.1)*0.3 0.3+i*0.12 0.36-i*0.045 gold }; cylinder 0.028 1.5 at 0.45 0.76 0.42 bark; ball 0.09 at 0.45 1.58 0.42 glow #7fd4ff 5
+  melt 0.045 m {
+    lathe 0 0, 0.46 0.02, 0.4 0.3, 0.24 0.9, 0.2 1.2, 0 1.26 curve m; ball 0.22 0.24 0.22 at 0 1.42 0 skin; cone 0.27 0.75 at 0.02 1.95 -0.02 turn 0 0 -4 m; cylinder 0.4 0.035 round 0.015 at 0 1.58 0 m; torus 0.245 0.025 at 0 1.62 0 gold; ball 0.01 at 0 1.2 0 skin; repeat 2 as i { s = i*2-1; ball 0.0348 at s*0.08 1.46 0.198 gloss hard; ball 0.0077 at s*0.08-0.01 1.477 0.222 spark hard; tube s*0.2 1.14 0, s*0.34 0.95 0.12, s*0.42 0.88 0.3 thick 0.08 0.1 0.12 m; ball 0.07 at s*0.43 0.9 0.38 skin }; repeat 5 as i { ball 0.028 at sin(i*2.1)*0.3 0.3+i*0.12 0.36-i*0.045 gold }; cylinder 0.028 1.5 at 0.45 0.76 0.42 bark; ball 0.09 at 0.45 1.58 0.42 glow #7fd4ff 5
+  }
+  melt 0.04 fur 0.1 strands 0.5 { lathe 0 0.86, 0.08 0.97, 0.16 1.26, 0.13 1.36, 0 1.38 curve at 0 0 0.12 fluff }
 }
 shape Dragon m {
-  tube -1.5 0.25 0.3, -1 0.35 0.1, -0.5 0.75 0, 0.1 0.95 0, 0.5 1.4 0, 0.62 1.9 0 thick 0.02 0.12 0.34 0.36 0.2 0.14 m; ball 0.32 0.2 0.2 at 0.82 2.05 0 m; ball 0.2 0.1 0.15 at 1.08 2 0 m; cone 0.1 0.24 at -1.56 0.25 0.32 turn 0 0 90 m
-  repeat 2 as i { s = i*2-1; tube 0.68 2.18 s*0.1, 0.46 2.36 s*0.17, 0.3 2.42 s*0.2 thick 0.05 0.015 cream; ball 0.045 at 0.9 2.14 s*0.155 glow #ffc23d 4; ball 0.2 0.28 0.15 at -0.2 0.6 s*0.3 m; tube -0.2 0.4 s*0.34, -0.1 0.05 s*0.36 thick 0.1 0.08 m; ball 0.19 0.06 0.12 at -0.02 0.05 s*0.36 m; tube 0.24 0.8 s*0.24, 0.34 0.05 s*0.3 thick 0.1 0.07 m; ball 0.16 0.05 0.11 at 0.4 0.05 s*0.3 m
-  group at -0.05 1.1 s*0.22 turn 0 s*-135 24 { path "M0 100Q20 20 160 0Q140 40 150 75Q115 55 100 92Q75 62 55 100Q35 78 0 100Z" height 1.05 depth 0.03 bevel 0.01 at 0.9 0.5 0 plastic #f0872e rough 0.5 } }
-  repeat 10 as i { k = i/9; cone 0.06 0.17 at -0.95+k*1.4 0.55+k*0.98+sin(k*3.1)*0.2 0 turn 0 0 25-k*20 cream }; cone 0.12 0.4 at 1.42 1.96 0 turn 0 0 90 glow #ff7a1c 6
+  melt 0.07 fine 100 scales 0.075 m {
+    tube -1.5 0.25 0.3, -1 0.35 0.1, -0.5 0.75 0, 0.1 0.95 0, 0.5 1.4 0, 0.62 1.9 0 thick 0.02 0.12 0.34 0.36 0.2 0.14 m; ball 0.32 0.2 0.2 at 0.82 2.05 0 m; ball 0.2 0.1 0.15 at 1.08 2 0 m; cone 0.1 0.24 at -1.56 0.25 0.32 turn 0 0 90 m
+    repeat 2 as i { s = i*2-1; tube 0.68 2.18 s*0.1, 0.46 2.36 s*0.17, 0.3 2.42 s*0.2 thick 0.05 0.015 cream; ball 0.045 at 0.9 2.14 s*0.155 glow #ffc23d 4; ball 0.2 0.28 0.15 at -0.2 0.6 s*0.3 m; tube -0.2 0.4 s*0.34, -0.1 0.05 s*0.36 thick 0.1 0.08 m; ball 0.19 0.06 0.12 at -0.02 0.05 s*0.36 m; tube 0.24 0.8 s*0.24, 0.34 0.05 s*0.3 thick 0.1 0.07 m; ball 0.16 0.05 0.11 at 0.4 0.05 s*0.3 m
+    group at -0.05 1.1 s*0.22 turn 0 s*-135 24 { path "M0 100Q20 20 160 0Q140 40 150 75Q115 55 100 92Q75 62 55 100Q35 78 0 100Z" height 1.05 depth 0.014 bevel 0.004 at 0.9 0.5 0 matte #e0762a noise #a33f16 0.45 rough 0.6; tube 0 -0.02 0, 0.27 0.4 0.02, 0.6 0.67 0.03, 1.15 0.89 0.02, 1.74 1.03 0 curve thick 0.075 0.065 0.05 0.03 0.012 m; tube 0.58 0.65 0.03, 1.2 0.5 0.03, 1.63 0.24 0 curve thick 0.034 0.022 0.008 m; tube 0.57 0.64 0.03, 0.92 0.38 0.03, 1.11 0.06 0 curve thick 0.034 0.022 0.008 m; tube 0.56 0.63 0.03, 0.68 0.32 0.03, 0.64 -0.02 0 curve thick 0.032 0.02 0.008 m; tube 0.58 0.66 0.03, 0.55 0.76 0.03, 0.6 0.84 0.05 curve thick 0.03 0.02 0.004 cream }
+      ball 0.018 at 1.24 2.055 s*0.06 ink hard; tube 1.27 1.965 s*0.05, 1.12 1.95 s*0.145, 0.9 1.955 s*0.2 thick 0.01 ink hard; ball 0.012 0.036 0.01 at 0.905 2.14 s*0.197 ink hard; repeat 3 as q { cone 0.013 0.045 at 1.02+q*0.075 1.95 s*(0.155-q*0.022) turn 180 0 0 snow hard } }
+    repeat 10 as i { k = i/9; cone 0.055 0.17 at -0.95+k*1.4 0.57+k*0.98+sin(k*3.1)*0.2 0 turn 0 0 25-k*20 cream }
+  }
 }
 shape Pine m {
   cylinder 0.1 0.5 at 0 0.25 0 bark
-  cone 0.75 0.9 at 0 0.8 0 round 0.05 m; cone 0.62 0.8 at 0 1.25 0 round 0.05 m; cone 0.48 0.7 at 0 1.68 0 round 0.05 m; cone 0.32 0.6 at 0 2.08 0 round 0.04 m
+  melt 0.03 fur 0.13 strands 1.6 { cone 0.75 0.9 at 0 0.8 0 round 0.05 m; cone 0.62 0.8 at 0 1.25 0 round 0.05 m; cone 0.48 0.7 at 0 1.68 0 round 0.05 m; cone 0.32 0.6 at 0 2.08 0 round 0.04 m }
 }
-Wizard m1 at -1.823 0 0.329 scale 0.851
-Dragon m2 at 0.72 0 0 scale 0.879
-Pine around at -4.703 0 -4.075 scale 1.176
-Pine around at -2.905 0 -5.458 scale 1.353
-Pine around at -0.968 0 -6.288 scale 1.235
-Pine around at 1.245 0 -6.011 scale 1.411
-Pine around at 3.181 0 -5.182 scale 1.176
-Pine around at 5.118 0 -4.213 scale 1.294
-Pine around at -6.639 0 -6.288 scale 1.529
-Pine around at 6.778 0 -6.565 scale 1.529
-Pine around at 0.138 0 -8.225 scale 1.647
-Pine around at -4.011 0 -8.225 scale 1.647
-Pine around at 4.15 0 -8.501 scale 1.647
+Wizard m1 at -1.823 0 0.386 scale 0.87
+Dragon m2 at 0.894 0 0 scale 0.986
+Pine around at -4.726 0 -4.149 scale 1.179
+Pine around at -2.919 0 -5.539 scale 1.356
+Pine around at -0.973 0 -6.373 scale 1.238
+Pine around at 1.251 0 -6.095 scale 1.415
+Pine around at 3.197 0 -5.261 scale 1.179
+Pine around at 5.143 0 -4.288 scale 1.297
+Pine around at -6.672 0 -6.373 scale 1.533
+Pine around at 6.811 0 -6.651 scale 1.533
+Pine around at 0.139 0 -8.319 scale 1.651
+Pine around at -4.031 0 -8.319 scale 1.651
+Pine around at 4.17 0 -8.597 scale 1.651

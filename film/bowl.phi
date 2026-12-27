@@ -1,20 +1,24 @@
 # a goldfish in a fish bowl on a wooden table
 size 1920 1080
 seconds 4
-camera 0.0000+8.8699*sin(0.2776+0.34*t) 3.4986 0.0000+8.8699*cos(0.2776+0.34*t) look 0 0.882572 0 lens 50
-sky studio 0.95
-panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
-back #d8d1c5
-floor matte #dcd5c8 fade 17.972
+camera 0.0000+10.7705*sin(0.2777+0.34*t) 4.0007 0.0000+10.7705*cos(0.2777+0.34*t) look 0 0.823116 0 lens 62 blur 0.112 focus 0 1.497 0.136
+sky #aebcc6 #8f9aa3 #4a4744 strength 0.34
+panel -1 0.95 0.7 size 0.7 0.7 #ffe9cf strength 8.5
+panel 1 0.3 0.55 size 0.4 0.9 #bcd4ff strength 1.7
+panel 0.75 0.55 -1 size 0.3 0.9 #fff4e6 strength 12
+back #6f918b #6c8e88
+floor matte #445956 fade 12.221
 ink = plastic #17181b rough 0.4
 snow = matte #f7f6f2
 leaf = matte #4c9a3f
-m1 = plastic #ff7a1c rough 0.2
+m1 = plastic #ff7a1c noise #ffb02e 0.3 rough 0.46 coat 0.7 0.12
 m2 = glass #e6f6fb
 m3 = plastic #b98a55 wood #85633d 0.5 rough 0.42
 shape Fish m {
-  ball 0.5 0.36 0.2 at 0 0.6 0 m; path "M0 0Q40 30 80 0Q60 45 80 90Q40 60 0 90Q20 45 0 0Z" height 0.5 depth 0.05 bevel 0.02 at -0.62 0.6 0 m; path "M0 60Q30 0 90 10L80 60Z" height 0.24 depth 0.04 bevel 0.015 at 0 0.98 0 m; path "M0 0Q30 50 70 50L50 0Z" height 0.16 depth 0.04 bevel 0.015 at 0.05 0.22 0 m
-  ball 0.08 at 0.3 0.68 0.12 snow; ball 0.045 at 0.33 0.69 0.18 ink; ball 0.08 at 0.3 0.68 -0.12 snow; ball 0.045 at 0.33 0.69 -0.18 ink; torus 0.335 0.03 at 0.1 0.6 0 turn 0 0 90 scale 0.55 1 1 snow
+  melt 0.07 fine 100 scales 0.055 m {
+    ball 0.5 0.36 0.2 at 0 0.6 0 m; path "M0 0Q40 30 80 0Q60 45 80 90Q40 60 0 90Q20 45 0 0Z" height 0.5 depth 0.05 bevel 0.02 at -0.62 0.6 0 m; path "M0 60Q30 0 90 10L80 60Z" height 0.24 depth 0.04 bevel 0.015 at 0 0.98 0 m; path "M0 0Q30 50 70 50L50 0Z" height 0.16 depth 0.04 bevel 0.015 at 0.05 0.22 0 m
+    ball 0.08 at 0.3 0.68 0.12 snow; ball 0.045 at 0.33 0.69 0.18 ink; ball 0.08 at 0.3 0.68 -0.12 snow; ball 0.045 at 0.33 0.69 -0.18 ink; repeat 2 as i { s = i*2-1; tube 0.14 0.78 s*0.165, 0.08 0.66 s*0.19, 0.1 0.52 s*0.185 curve thick 0.012 plastic #c9501a hard; ball 0.12 0.06 0.02 at -0.04 0.52 s*0.21 turn 0 s*25 -20 m hard }
+  }
 }
 shape FishBowl m {
   lathe 0 0, 0.34 0, 0.62 0.3, 0.66 0.62, 0.46 1.06, 0.5 1.12, 0.44 1.1, 0.4 1.06, 0.6 0.62, 0.56 0.32, 0.3 0.05, 0 0.05 curve m; repeat 40 as i { ball 0.05 at cos(i*2.4)*sqrt(i/40)*0.36 0.09+rand(i)*0.03 sin(i*2.4)*sqrt(i/40)*0.36 plastic hsl(0.52+rand(i,1)*0.12,0.7,0.5) }; tube 0.3 0.1 -0.2, 0.36 0.35 -0.24, 0.28 0.6 -0.2 thick 0.03 0.03 0.008 leaf; tube 0.2 0.1 -0.28, 0.16 0.3 -0.32, 0.22 0.5 -0.28 thick 0.028 0.028 0.008 leaf
@@ -23,6 +27,6 @@ shape Table m {
   box 2.2 0.08 1.2 round 0.03 at 0 0.96 0 m
   repeat 4 as i { box 0.1 0.93 0.1 round 0.02 at (i%2-0.5)*1.96 0.465 (floor(i/2)-0.5)*0.98 m }
 }
-Fish m1 at 0.138 1.099 0 scale 0.805
+Fish m1 at 0.134 1.001 0 scale 0.8
 FishBowl m2 at 0 1.07 0 scale 1.114
 Table m3 at 0 0 0 scale 1.045

@@ -1,7 +1,7 @@
 # "OPEN" in neon
 size 1920 1080
 seconds 4
-camera 0.0000+5.6020*sin(0.3177+0.5*t) 1.8772 0.0000+5.6020*cos(0.3177+0.5*t) look 0 0.224782 0 lens 50
+camera 0.0000+6.7798*sin(0.3177+0.5*t) 2.1883 0.0000+6.7798*cos(0.3177+0.5*t) look 0 0.187936 0 lens 62 blur 0.071 focus 0 0.391 0.075
 sky #0d0820 #160d30 #05040a
 panel -1 0.5 0.6 size 0.5 0.9 #ff2fb0 strength 9
 panel 1 0.5 0.5 size 0.5 0.9 #1fd0ff strength 9

@@ -2,9 +2,11 @@
 size 1920 1080
 seconds 4
 camera -6.5627+1047.3580*sin(0.4050+0.2*t) 507.2792 19.3977+1047.3580*cos(0.4050+0.2*t) look -6.56273 17.6953 19.3977 lens 50
-sky studio 0.95
-panel -1 0.9 0.6 size 0.8 0.5 #fff0dc strength 3
-back #d8d1c5
-floor matte #dcd5c8 fade 1500
+sky #aebcc6 #8f9aa3 #4a4744 strength 0.34
+panel -1 0.95 0.7 size 0.7 0.7 #ffe9cf strength 8.5
+panel 1 0.3 0.55 size 0.4 0.9 #bcd4ff strength 1.7
+panel 0.75 0.55 -1 size 0.3 0.9 #fff4e6 strength 12
+back #6f918b #6d8e88
+floor matte #455a56 fade 1500
 sheet 3
 case 300 120 300 lid 42 sit

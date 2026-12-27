@@ -1,11 +1,13 @@
 # a robot holding a flower
 size 1920 1080
 seconds 4
-camera 0.0100+5.5407*sin(0.2776+0.34*t) 2.3131 0.0900+5.5407*cos(0.2776+0.34*t) look 0.01 0.678698 0.09 lens 50
-sky studio 0.95
-panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
-back #d8d1c5
-floor matte #dcd5c8 fade 10.314
+camera 0.0100+6.8046*sin(0.2777+0.34*t) 2.6468 0.0900+6.8046*cos(0.2777+0.34*t) look 0.01 0.639163 0.09 lens 62 blur 0.071 focus 0 1.316 0.183
+sky #aebcc6 #8f9aa3 #4a4744 strength 0.34
+panel -1 0.95 0.7 size 0.7 0.7 #ffe9cf strength 8.5
+panel 1 0.3 0.55 size 0.4 0.9 #bcd4ff strength 1.7
+panel 0.75 0.55 -1 size 0.3 0.9 #fff4e6 strength 12
+back #8ea0b4 #8b9cb0
+floor matte #58636f fade 7.013
 ink = plastic #17181b rough 0.4
 steel = metal #b9bcc2 rough 0.3
 leaf = matte #4c9a3f

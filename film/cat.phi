@@ -1,35 +1,44 @@
 # a cat with sunglasses on a red sofa
 size 1920 1080
 seconds 4
-camera 0.0000+6.7000*sin(0.0777+0.2*t) 2.7792 0.0000+6.7000*cos(0.0777+0.2*t) look 0 0.802434 0 lens 50
-sky studio 0.95
-panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
-back #d8d1c5
-floor matte #dcd5c8 fade 17.793
-ink = plastic #17181b rough 0.4
+camera 0.0000+8.1039*sin(0.0777+0.2*t) 3.1404 0.0000+8.1039*cos(0.0777+0.2*t) look 0 0.749522 0 lens 62 blur 0.099 focus 0 1.631 0.368
+sky #aebcc6 #8f9aa3 #4a4744 strength 0.34
+panel -1 0.95 0.7 size 0.7 0.7 #ffe9cf strength 8.5
+panel 1 0.3 0.55 size 0.4 0.9 #bcd4ff strength 1.7
+panel 0.75 0.55 -1 size 0.3 0.9 #fff4e6 strength 12
+back #6f918b #6c8e88
+floor matte #445956 fade 12.086
 snow = matte #f7f6f2
-cream = matte #efe3cc
 oak = plastic #b98a55 wood #8d6033 0.5 rough 0.45
 pink = matte #f2a0b0
+fluff = matte #f4e8d6
+iris = paint #c98f1e
+gloss = paint #0a090b
+spark = glow #ffffff 1.3
 glass2 = plastic #1c2c3c rough 0.05 coat 1
-m1 = matte #e08a3c
+m1 = matte #d58334 noise #a4571f 0.2
 m2 = plastic #17181b rough 0.2
 m3 = velvet #e0252b
 shape Cat m {
-  lathe 0 0, 0.34 0.02, 0.38 0.26, 0.24 0.66, 0.15 0.86, 0 0.9 curve m
-  ball 0.32 0.28 0.28 at 0 1.02 0.05 m; repeat 2 as i { s = i*2-1; cone 0.12 0.24 at s*0.19 1.31 0.04 turn 0 0 s*-14 m; cone 0.07 0.16 at s*0.188 1.29 0.075 turn 0 0 s*-14 pink; ball 0.045 0.06 0.03 at s*0.12 1.07 0.3 ink; ball 0.014 at s*0.12+0.015 1.095 0.328 snow; ball 0.09 0.065 0.06 at s*0.055 0.95 0.29 cream; capsule 0.09 0.5 at s*0.15 0.24 0.24 m; ball 0.1 0.07 0.13 at s*0.15 0.06 0.3 m; repeat 3 as j { tube s*0.09 0.95 0.33, s*0.42 0.91+j*0.045 0.3 thick 0.005 snow } }
-  ball 0.03 0.022 0.02 at 0 0.995 0.345 pink; tube 0.2 0.08 -0.2, 0.52 0.1 -0.1, 0.56 0.4 -0.05, 0.42 0.62 -0.05 thick 0.07 0.065 0.05 m
+  melt 0.09 fur 0.055 strands 1.7 m {
+    ball 0.34 0.42 0.33 at 0 0.42 -0.06 m; ball 0.27 0.4 0.25 at 0 0.62 0.08 m; ball 0.17 0.27 0.1 at 0 0.63 0.235 fluff; ball 0.3 0.255 0.27 at 0 1.12 0.06 m; ball 0.07 0.05 0.06 at 0 0.935 0.27 fluff
+    repeat 2 as i { s = i*2-1; ball 0.2 0.25 0.3 at s*0.24 0.24 0 turn 0 0 s*-8 m; ball 0.1 0.07 0.17 at s*0.26 0.06 0.26 fluff; tube s*0.13 0.62 0.2, s*0.135 0.35 0.3, s*0.13 0.07 0.31 thick 0.1 0.085 0.075 m; ball 0.09 0.065 0.12 at s*0.13 0.06 0.37 fluff; ball 0.15 0.12 0.13 at s*0.15 1.03 0.17 m; group at s*0.2 1.36 0 turn 0 0 s*-16 scale 1 1 0.42 { cone 0.145 0.42 round 0.03 m }; ball 0.085 0.068 0.08 at s*0.055 0.99 0.31 fluff
+      ball 0.072 at s*0.13 1.13 0.262 iris hard; ball 0.05 0.058 0.03 at s*0.138 1.13 0.314 gloss hard; ball 0.013 at s*0.138-0.018 1.158 0.345 spark hard }
+    tube 0.15 0.12 -0.3, 0.45 0.1 -0.28, 0.64 0.24 -0.12, 0.62 0.5 -0.05, 0.5 0.68 -0.05 thick 0.08 0.08 0.075 0.07 0.05 m; ball 0.036 0.026 0.024 at 0 1.045 0.392 pink hard
+  }
+  repeat 2 as i { s = i*2-1; repeat 3 as j { tube s*0.1 1-j*0.018 0.36, s*0.27 1.03-j*0.04 0.38, s*0.46 1-j*0.075 0.32 thick 0.0035 0.0028 0.001 snow } }
 }
 shape Glasses m {
   repeat 2 as i { s = i*2-1; torus 0.26 0.03 at s*0.31 0.3 0.3 turn 90 0 0 m; cylinder 0.25 0.02 at s*0.31 0.3 0.3 turn 90 0 0 glass2; tube s*0.57 0.36 0.3, s*0.6 0.37 -0.2, s*0.58 0.2 -0.42 thick 0.025 m }; tube -0.06 0.34 0.3, 0 0.38 0.32, 0.06 0.34 0.3 thick 0.025 m
 }
 shape Sofa m {
-  box 2.4 0.36 1 round 0.08 at 0 0.34 0 m
-  box 2.4 0.9 0.3 round 0.12 at 0 0.75 -0.42 m
-  box 0.3 0.66 1.04 round 0.12 at -1.15 0.45 0 m; box 0.3 0.66 1.04 round 0.12 at 1.15 0.45 0 m
-  box 0.98 0.2 0.76 round 0.08 at -0.5 0.58 0.1 m; box 0.98 0.2 0.76 round 0.08 at 0.5 0.58 0.1 m
-  repeat 4 as i { cylinder 0.05 0.16 at (i%2-0.5)*2.2 0.08 (floor(i/2)-0.5)*0.8 oak }
+  melt 0.03 fur 0.014 strands 1.9 m {
+    box 2.36 0.3 1 round 0.1 at 0 0.33 0 m; box 2.3 0.8 0.3 round 0.14 at 0 0.74 -0.4 turn -6 0 0 m
+    repeat 2 as i { s = i*2-1; box 0.32 0.62 1.04 round 0.15 at s*1.14 0.46 0 m }
+  }
+  repeat 2 as i { s = i*2-1; melt 0.02 fur 0.014 strands 0.7 { box 0.96 0.22 0.78 round 0.1 at s*0.485 0.575 0.12 m; ball 0.4 0.08 0.3 at s*0.485 0.66 0.12 m }; melt 0.02 fur 0.014 strands 0.6 { box 0.92 0.5 0.24 round 0.11 at s*0.48 0.92 -0.2 turn -12 0 0 m; ball 0.34 0.18 0.09 at s*0.48 0.92 -0.09 turn -12 0 0 m } }
+  repeat 4 as i { cylinder 0.035 0.18 top 0.05 at (i%2-0.5)*2 0.09 (floor(i/2)-0.5)*0.74 oak }
 }
-Cat m1 at -0.099 0.633 -0.018 scale 0.955
-Glasses m2 at -0.099 1.534 0.176 scale 0.401
-Sofa m3 at 0 0 0.026 scale 1.038
+Cat m1 at -0.123 0.66 0.102 scale 0.859
+Glasses m2 at -0.123 1.509 0.272 scale 0.406
+Sofa m3 at 0 0 0.029 scale 1.032

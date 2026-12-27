@@ -1,11 +1,13 @@
 # a white rabbit in a black hat
 size 1920 1080
 seconds 4
-camera 0.0000+5.5106*sin(0.3176+0.5*t) 2.2486 0.0000+5.5106*cos(0.3176+0.5*t) look 0 0.622635 0 lens 50
-sky studio 0.95
-panel -1 0.9 0.6 size 0.8 0.5 #fff1e0 strength 3
-back #d8d1c5
-floor matte #dcd5c8 fade 10
+camera -0.0010+6.6562*sin(0.3176+0.5*t) 2.5300 0.0000+6.6562*cos(0.3176+0.5*t) look -0.001 0.566811 0 lens 62 blur 0.069 focus 0 0.877 0.265
+sky #aebcc6 #8f9aa3 #4a4744 strength 0.34
+panel -1 0.95 0.7 size 0.7 0.7 #ffe9cf strength 8.5
+panel 1 0.3 0.55 size 0.4 0.9 #bcd4ff strength 1.7
+panel 0.75 0.55 -1 size 0.3 0.9 #fff4e6 strength 12
+back #8ea0b4 #8b9cb0
+floor matte #58636f fade 6.8
 ink = plastic #17181b rough 0.4
 snow = matte #f7f6f2
 red2 = plastic #d8232a rough 0.35
@@ -13,12 +15,14 @@ pink = matte #f2a0b0
 m1 = matte #f6f5f1
 m2 = velvet #17181b
 shape Rabbit m {
-  lathe 0 0, 0.33 0.02, 0.38 0.3, 0.22 0.66, 0 0.8 curve m; ball 0.29 0.27 0.27 at 0 0.94 0.06 m; ball 0.13 at 0 0.2 -0.38 snow
-  repeat 2 as i { s = i*2-1; ball 0.085 0.33 0.05 at s*0.12 1.42 0 turn 0 0 s*-8 m; ball 0.045 0.25 0.02 at s*0.12 1.42 0.045 turn 0 0 s*-8 pink; ball 0.04 0.05 0.03 at s*0.12 1 0.3 ink; ball 0.012 at s*0.12+0.012 1.02 0.326 snow; ball 0.08 0.06 0.06 at s*0.05 0.87 0.29 snow; ball 0.13 0.08 0.22 at s*0.17 0.07 0.28 m }
-  ball 0.028 0.02 0.02 at 0 0.915 0.345 pink; box 0.07 0.07 0.02 round 0.01 at 0 0.8 0.32 snow
+  melt 0.07 fur 0.055 strands 1.4 m {
+    lathe 0 0, 0.33 0.02, 0.38 0.3, 0.22 0.66, 0 0.8 curve m; ball 0.29 0.27 0.27 at 0 0.94 0.06 m; ball 0.13 at 0 0.2 -0.38 snow
+    repeat 2 as i { s = i*2-1; ball 0.085 0.33 0.05 at s*0.12 1.42 0 turn 0 0 s*-8 m; ball 0.045 0.25 0.02 at s*0.12 1.42 0.045 turn 0 0 s*-8 pink; ball 0.04 0.05 0.03 at s*0.12 1 0.3 ink; ball 0.012 at s*0.12+0.012 1.02 0.326 snow; ball 0.08 0.06 0.06 at s*0.05 0.87 0.29 snow; ball 0.13 0.08 0.22 at s*0.17 0.07 0.28 m }
+    ball 0.028 0.02 0.02 at 0 0.915 0.345 pink; box 0.07 0.07 0.02 round 0.01 at 0 0.8 0.32 snow
+  }
 }
 shape Hat m {
-  cylinder 0.56 0.05 round 0.02 at 0 0.03 0 m; cylinder 0.33 0.62 top 0.36 round 0.02 at 0 0.35 0 m; cylinder 0.345 0.12 at 0 0.13 0 red2
+  melt 0.05 fur 0.01 strands 1.6 { cylinder 0.56 0.045 round 0.02 at 0 0.03 0 m; cylinder 0.33 0.62 top 0.36 round 0.03 at 0 0.35 0 m }; cylinder 0.345 0.12 at 0 0.13 0 red2
 }
-Rabbit m1 at 0 0 0.005 scale 0.905
-Hat m2 at 0 1.056 0.026 scale 0.695
+Rabbit m1 at -0.001 0 0.002 scale 0.877
+Hat m2 at -0.001 1.043 0.023 scale 0.673
