@@ -3,7 +3,7 @@ use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::{pe
 
 struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool }
 struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)>,
-    tpl: Option<ChatTemplate>, stops: Vec<u32>, lessons: Option<Lessons>, was: Vec<Vec<(u32, f32)>>, taught: String }
+    tpl: Option<ChatTemplate>, stops: Vec<u32>, lessons: Option<Lessons>, was: Vec<Vec<(u32, f32)>>, trick: Option<pythia_core::trick::Trick>, taught: String }
 static mut S: Option<St> = None;
 static mut ERR: Vec<u8> = Vec::new();
 #[allow(static_mut_refs)]
@@ -32,7 +32,7 @@ fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
         let m = { let f = StFile::parse(w)?; Model::load(cfg, &[f])? };
         let eos = m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>"));
         let stops = m.cfg.eos.clone();
-        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![], tpl: None, stops, lessons: None, was: vec![], taught: String::new() })
+        Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![], tpl: None, stops, lessons: None, was: vec![], taught: String::new(), trick: None })
     })();
     match r { Ok(s) => { unsafe { S = Some(s); } 0 } Err(e) => fail(e) }
 }
@@ -145,6 +145,19 @@ fn remove_lora(m: &mut Model) {
     let (x, y) = l.batch(); let lr = l.lr(i as usize, lr); g.zero(); let (a, c) = s.m.forward_backward(&x, &y, l.keep + 1, l.w, &mut s.ws, Some(g)); opt.step(&mut s.m, g, lr);
     (a / c.max(1) as f64) as f32
 }
+/// Teach Me: a JSON list of [text, true or false], learned by the last `last` layers. Returns how many steps it takes, or -1.
+/// What the model learned before in the game is forgotten.
+#[no_mangle] pub extern "C" fn trick_begin(p: *const u8, n: usize, last: i32) -> i32 {
+    let s = st(); let rows: Vec<(String, bool)> = match serde_json::from_str(&text(p, n)) { Ok(v) => v, Err(e) => return fail(e.to_string()) };
+    if s.trick.is_none() { match pythia_core::trick::Trick::new(&mut s.m, &s.tok, last as usize) { Ok(t) => s.trick = Some(t), Err(e) => return fail(e) } }
+    let t = s.trick.as_mut().unwrap(); t.begin(&mut s.m, &s.tok, &rows, &mut s.ws); if rows.is_empty() { 0 } else { t.steps as i32 }
+}
+/// One step over all the answers; returns how far the model was from them.
+#[no_mangle] pub extern "C" fn trick_step() -> f32 { let s = st(); s.trick.as_mut().unwrap().step(&mut s.m, &mut s.ws) }
+/// How sure the model is that the answer is yes, from 0 to 1.
+#[no_mangle] pub extern "C" fn trick_answer(p: *const u8, n: usize) -> f32 { let s = st(); let q = text(p, n); s.trick.as_ref().unwrap().answer(&mut s.m, &s.tok, &q, &mut s.ws) }
+/// How far each of n equal blocks of the weights that learn has moved.
+#[no_mangle] pub extern "C" fn trick_moved(n: i32) -> *const f32 { let s = st(); s.cells = s.trick.as_ref().unwrap().moved(&s.m, n as usize); s.cells.as_ptr() }
 /// How far each of n equal blocks of the weight matrices moved (RMS of the LoRA update).
 #[no_mangle] pub extern "C" fn moved(n: i32) -> *const f32 {
     let s = st(); let m = &s.m; let n = n as usize; let mut acc = vec![0f64; n]; let mut cnt = vec![0usize; n];

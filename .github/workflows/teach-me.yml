@@ -13,8 +13,8 @@ jobs:
       - run: pip install -q numpy safetensors tokenizers==0.23.3
       - run: |
           cargo build --release -p pythia-core --example tm
-          curl -sL -o words.txt https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-usa.txt
-          mkdir -p smol && for f in config.json tokenizer.json model.safetensors; do curl -sfL -o smol/$f https://huggingface.co/HuggingFaceTB/SmolLM2-135M/resolve/main/$f; done; ls -la smol
+          curl -sfL --retry 6 --retry-all-errors -o words.txt https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-usa.txt
+          wc -l words.txt; mkdir -p smol && for f in config.json tokenizer.json model.safetensors; do curl -sfL -o smol/$f https://huggingface.co/HuggingFaceTB/SmolLM2-135M/resolve/main/$f; done; ls -la smol
           for l in 4 6 8 12; do python learn/teach-me/cut.py smol cut$l $l words.txt; for k in 1 2; do echo "== $l layers, the last $k learn"; M=cut$l K=$k N=12,24 S=4 ./target/release/examples/tm 30 0.0005 0; done; done
           for l in 4 6 8 12; do tar czf cut$l.tgz cut$l; ls -la cut$l.tgz; done
       - env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
