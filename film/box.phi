@@ -13,12 +13,4 @@ panel -1 0.9 0.6 size 0.8 0.5 #fff0dc strength 3
 back #e6e0d5 #d9d2c5
 floor matte #dcd5c8 fade 1500
 sheet 3 size 800 450 kerf 0.15 apart ease(t,1.2,2.2)*40*(1-ease(t,2.6,3.6)) laid clamp((t-2.45)/2.5,0,1)
-case 240 90 150 lid ease(t,0.5,1.4)*62*(1-ease(t,2.6,3.6)) cells 3 2 sit {
-  front { engrave "PYTHIA" height 12 }
-  left { hole 46 16 round 8 at 0 18 }
-  right { hole 46 16 round 8 at 0 18 }
-  top {
-    repeat 24 as i { hole 3 at cos(i*pi/12)*48 sin(i*pi/12)*48 }
-    repeat 12 as i { hole 3 at cos(i*pi/6)*34 sin(i*pi/6)*34 }
-  }
-}
+case 240 90 150 lid ease(t,0.5,1.4)*62*(1-ease(t,2.6,3.6)) cells 3 2 sit
