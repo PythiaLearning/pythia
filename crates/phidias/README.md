@@ -1,6 +1,6 @@
 # Phidias
 
-The 3D engine of Pythia. A scene is a text: one line makes one thing, and any number in it can move with the time. Phidias builds the shapes, works out the light, and gives you a picture, a film or a 3D model. It runs on your own computer, needs no other 3D program, and asks nobody for a key.
+The 3D engine of Pythia. A scene is a text: one line makes one thing, and any number in it can move with the time. Phidias builds the shapes, works out the light, and gives you a picture, a film, a 3D model or a plan to cut. It runs on your own computer, needs no other 3D program, and asks nobody for a key.
 
 It carries the name of the sculptor of the Parthenon, who also gave the golden ratio its letter, φ.
 
@@ -17,6 +17,7 @@ pythia 3d new first.phi                      # a first scene to change
 pythia 3d render first.phi -o first.png
 pythia 3d film waves.phi                     # an .mp4 (needs ffmpeg), or pictures with -o frames/%04d.png
 pythia 3d export assemble.phi                # a .glb, with its motion
+pythia 3d cut box.phi                        # the plan for a laser cutter, in .svg and .dxf
 ```
 
 `waves.phi`, `assemble.phi` and the others are in [scenes](scenes). A whole scene:
@@ -33,20 +34,38 @@ ball 0.6 at 0.8 0 0.4 sit gold
 
 All the words are in [WORDS.md](WORDS.md), and `pythia 3d words` prints them.
 
+## Things to cut
+
+A scene can be made of boards. You say where they go; wherever two of them meet, Phidias works out the tabs and the slots, lays the parts on sheets and writes the drawing, in millimetres.
+
+<p align="center"><img src="../../docs/phidias-cut.webp" alt="On the left, a wooden box with a lid, pulled apart, in 3D. On the right, its cutting plan: ten parts on two sheets, with their tabs and slots" width="100%"></p>
+
+```phi
+sheet 3 size 600 400 kerf 0.15
+case 240 90 150 lid 50 cells 3 2 sit {
+  front { engrave "SCREWS" height 12 }
+  left { hole 46 16 round 8 at 0 18 }
+  right { hole 46 16 round 8 at 0 18 }
+}
+```
+
+Boxes, shelves, stands, brackets and flanges, from any outline: [box.phi](scenes/box.phi), [stand.phi](scenes/stand.phi), [plates.phi](scenes/plates.phi). In the plan, circles are circles and curves are arcs, the holes are cut before the outline that lets the part fall, and the width of the laser is added around every part. Red is cut, blue is engraved; in the .dxf they are the layers `CUT` and `ENGRAVE`.
+
 ## Ask an AI for a scene
 
 A scene is only text, so any AI that can write can write one. Give it [WORDS.md](WORDS.md) and say what you want to see. In the studio, **Ask an AI** prepares the request, reads the answer, and when a line is wrong it says which one and why, ready to be sent back.
 
 ## What is inside
 
-About 1,500 lines of Rust and three shaders. The only things it borrows are a PNG compressor, a thread pool and wgpu.
+About 1,700 lines of Rust and three shaders. The only things it borrows are a PNG compressor, a thread pool, wgpu, and the sums on polygons (i_overlay and i_triangle).
 
 - **Shapes** (`geom.rs`, `forms.rs`, `font.rs`): boxes with round edges, balls, cylinders, rings, tubes through points, turned profiles, letters from any TrueType font and any SVG path, both with a bevel. `.obj` and `.stl` files too.
 - **Light** (`trace.rs`): every pixel is the average of paths that bounce like light does. Metal, lacquer, plaster, glass with colour in its depth, wax that light goes into, velvet, lamps of any shape, soft panels, sun, blur of the lens and blur of what moves.
 - **The same light twice**: in Rust on every core of the processor, and in WGSL (`trace.wgsl`) on the graphics card, through Vulkan, DirectX 12, Metal or WebGPU. Both follow the same paths, so they draw the same picture. If there is no graphics card, the processor does the work.
 - **Cleaning** (`post.rs`, `develop.wgsl`): the light is kept in two halves that never meet. Each one is smoothed by looking at the other, so grain does not take itself for detail.
+- **Boards** (`flat.rs`): the line where two boards meet, what each one has on both sides of it, and from there fingers for a corner, tabs and slots for a wall, halves for a crossing. Then the sheets, and the .svg and .dxf files.
 - **The language** (`lang.rs`): sums, colours, repeats, shapes of your own, curves of time. It says what is wrong, on which line, and what you may have meant.
-- **The browser** (`web.rs`, `studio/`): half a megabyte of WebAssembly, without any glue.
+- **The browser** (`web.rs`, `studio/`): a megabyte of WebAssembly, without any glue.
 
 <p align="center"><img src="../../docs/phidias-still.webp" alt="A white vase, a gold ring, a glass ball and an orange ball on a table" width="49%"> <img src="../../docs/phidias-matters.webp" alt="Gold, glass, lacquer, wax, marble, wood, velvet and coloured glass on a dark table" width="49%"></p>
 <p align="center"><sub>scenes/vase.phi and scenes/matter.phi, 128 paths for each pixel.</sub></p>
@@ -59,6 +78,8 @@ About 1,500 lines of Rust and three shaders. The only things it borrows are a PN
 - In a white room, a thing that takes no light must disappear. Mirror and glass give back 1.000 of what they receive, plastic .992, lacquer .921.
 - A lamp lights a wall by the amount that geometry says.
 - The graphics card and the processor draw the same scene less than 1.5 levels of 255 apart. The last run: 0.13.
+- The boards of a case never share matter, and together they have exactly the volume of the box that was asked for, to a cubic millimetre: no gap in a corner or between two fingers. Eighty boxes, from 25 mm to 1.2 m.
+- The plan is read again: parts stay on the sheet and away from each other, and the line is outside of them by half the width of the laser.
 - Every scene and every line of the guide is played.
 
 ## Build

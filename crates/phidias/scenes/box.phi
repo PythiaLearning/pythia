@@ -1,0 +1,15 @@
+# a box to cut. Change a size: the tabs, the slots and the plan follow. Then press Cutting plan
+size 1280 800
+seconds 8
+back #d9d3c8 #c9c1b3
+floor matte #d3ccbf fade 900
+sheet 3 size 600 400 kerf 0.15 apart ease(t,1.2,2.6)*45 laid ease(t,3,6.6)
+case 240 90 150 lid ease(t,0.3,1.4)*70 cells 3 2 sit {
+  front { engrave "PYTHIA" height 12 }
+  left { hole 46 16 round 8 at 0 18 }
+  right { hole 46 16 round 8 at 0 18 }
+  top {
+    repeat 24 as i { hole 3 at cos(i*pi/12)*48 sin(i*pi/12)*48 }
+    repeat 12 as i { hole 3 at cos(i*pi/6)*34 sin(i*pi/6)*34 }
+  }
+}

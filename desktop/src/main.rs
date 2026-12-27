@@ -482,7 +482,7 @@ fn studio_save(r: tauri::ipc::Request<'_>) -> Res<()> {
 }
 /// %C3%A9 back to é.
 fn plain(s: &str) -> String { let b = s.as_bytes(); let (mut o, mut i) = (vec![], 0); while i < b.len() { match (b[i], s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())) { (b'%', Some(x)) => { o.push(x); i += 3 } _ => { o.push(b[i]); i += 1 } } } String::from_utf8_lossy(&o).into_owned() }
-fn kept(path: &str, b: &[u8]) -> bool { match Path::new(path).extension().and_then(|x| x.to_str()).map(|x| x.to_lowercase()).as_deref() { Some("png") => b.starts_with(b"\x89PNG"), Some("mp4") => b.len() > 32 && &b[4..8] == b"ftyp", Some("glb") => b.starts_with(b"glTF"), Some("phi") => std::str::from_utf8(b).is_ok(), _ => false } }
+fn kept(path: &str, b: &[u8]) -> bool { match Path::new(path).extension().and_then(|x| x.to_str()).map(|x| x.to_lowercase()).as_deref() { Some("png") => b.starts_with(b"\x89PNG"), Some("mp4") => b.len() > 32 && &b[4..8] == b"ftyp", Some("glb") => b.starts_with(b"glTF"), Some("phi") => std::str::from_utf8(b).is_ok(), Some("svg") => b.starts_with(b"<?xml") && std::str::from_utf8(b).is_ok_and(|s| s.trim_end().ends_with("</svg>")), Some("dxf") => b.starts_with(b"0\nSECTION") && b.ends_with(b"EOF\n"), _ => false } }
 
 /// The film of a token, made in the page: an mp4 and nothing else.
 #[tauri::command]
@@ -578,7 +578,7 @@ mod tests {
         assert_eq!(t(Some("trader"), "x"), "trader 2"); assert_eq!(t(Some("trader 2"), "x"), "trader 3"); assert_eq!(t(Some("Best of 2024"), "x"), "Best of 2024 2");
     }
     #[test]
-    fn the_studio_only_saves_what_it_makes() { assert_eq!(plain("C%3A%5C%C3%89t%C3%A9%5Ca%20b.png"), "C:\\Été\\a b.png"); assert_eq!(plain("100%"), "100%"); assert!(kept("a.PNG", b"\x89PNG1234") && kept("b.phi", "ball 1 # é".as_bytes()) && kept("c.glb", b"glTF\x02")); for (p, b) in [("a.exe", &b"MZ"[..]), ("a.png", b"MZ"), ("a", b"glTF"), ("a.mp4", b"glTF")] { assert!(!kept(p, b), "{p}") } }
+    fn the_studio_only_saves_what_it_makes() { assert_eq!(plain("C%3A%5C%C3%89t%C3%A9%5Ca%20b.png"), "C:\\Été\\a b.png"); assert_eq!(plain("100%"), "100%"); assert!(kept("a.PNG", b"\x89PNG1234") && kept("b.phi", "ball 1 # é".as_bytes()) && kept("c.glb", b"glTF\x02") && kept("d.svg", b"<?xml version=\"1.0\"?>\n<svg></svg>\n") && kept("e.dxf", b"0\nSECTION\n0\nEOF\n")); for (p, b) in [("a.exe", &b"MZ"[..]), ("a.png", b"MZ"), ("a", b"glTF"), ("a.mp4", b"glTF"), ("a.svg", b"MZ"), ("a.dxf", b"<svg>")] { assert!(!kept(p, b), "{p}") } }
     #[test]
     fn every_lesson_is_learned_and_big_sets_keep_a_held_out_part() {
         let tok = io::load_tokenizer(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../learn/base-3m")).unwrap(); let tpl = ChatTemplate::new(TPL, "", "</s>").unwrap();

@@ -42,7 +42,7 @@ pub fn glb(w: &mut crate::world::World) -> Res<Vec<u8>> {
     let mut o = b"glTF".to_vec(); for x in [2u32, (28 + js.len() + bin.len()) as u32, js.len() as u32, 0x4e4f534a] { o.extend(x.to_le_bytes()) } o.extend(js.as_bytes()); o.extend((bin.len() as u32).to_le_bytes()); o.extend(0x004e4942u32.to_le_bytes()); o.extend(&bin); Ok(o)
 }
 /// A transform as a move, a turn (a quaternion) and a scale.
-fn split(m: &M34) -> (V3, [f32; 4], V3) {
+pub fn split(m: &M34) -> (V3, [f32; 4], V3) {
     let c = |j: usize| v3(m.0[0][j], m.0[1][j], m.0[2][j]); let mut s = v3(c(0).len(), c(1).len(), c(2).len()); if m.det() < 0.0 { s.x = -s.x } let d = |a: V3, k: f32| if k.abs() > 1e-12 { a / k } else { a }; let (x, y, z) = (d(c(0), s.x), d(c(1), s.y), d(c(2), s.z)); let t = x.x + y.y + z.z;
     let q = if t > 0.0 { let k = (t + 1.0).sqrt() * 2.0; [(y.z - z.y) / k, (z.x - x.z) / k, (x.y - y.x) / k, k / 4.0] } else if x.x > y.y && x.x > z.z { let k = (1.0 + x.x - y.y - z.z).max(1e-12).sqrt() * 2.0; [k / 4.0, (y.x + x.y) / k, (z.x + x.z) / k, (y.z - z.y) / k] } else if y.y > z.z { let k = (1.0 + y.y - x.x - z.z).max(1e-12).sqrt() * 2.0; [(y.x + x.y) / k, k / 4.0, (z.y + y.z) / k, (z.x - x.z) / k] } else { let k = (1.0 + z.z - x.x - y.y).max(1e-12).sqrt() * 2.0; [(z.x + x.z) / k, (z.y + y.z) / k, k / 4.0, (x.y - y.x) / k] };
     let l = q.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-12); (c(3), q.map(|v| v / l), s)

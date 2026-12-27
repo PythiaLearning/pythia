@@ -33,7 +33,7 @@ fn pt(m: mat3x4f, p: vec3f) -> vec3f { return vec4f(p, 1.0) * m; }
 fn dr(m: mat3x4f, p: vec3f) -> vec3f { return vec4f(p, 0.0) * m; }
 fn drt(m: mat3x4f, p: vec3f) -> vec3f { return m[0].xyz * p.x + m[1].xyz * p.y + m[2].xyz * p.z; }
 fn mixm(a: mat3x4f, b: mat3x4f, t: f32) -> mat3x4f { return a * (1.0 - t) + b * t; }
-fn slab(lo: vec3f, hi: vec3f, o: vec3f, i: vec3f, far: f32) -> f32 { let a = (lo - o) * i; let b = (hi - o) * i; let l = min(a, b); let h = max(a, b); let n = max(max(l.x, l.y), max(l.z, 0.0)); let f = min(min(h.x, h.y), min(h.z, far)); return select(FAR, n, n <= f); }
+fn slab(lo: vec3f, hi: vec3f, o: vec3f, i: vec3f, far: f32) -> f32 { let a = (lo - o) * i; let b = (hi - o) * i; let l = min(a, b); let h = max(a, b); let n = max(max(l.x, l.y), max(l.z, 0.0)); let f = min(min(h.x, min(h.y, h.z)) * 1.000002, far); return select(FAR, n, n <= f); }
 fn sinv(d: vec3f) -> vec3f { return 1.0 / select(d, select(vec3f(1e-20), vec3f(-1e-20), d < vec3f(0.0)), abs(d) < vec3f(1e-20)); }
 var<private> st: array<u32, 44>; var<private> sd: array<f32, 44>;
 /// The nearest thing along a ray; with `any`, whatever is first in the way.
