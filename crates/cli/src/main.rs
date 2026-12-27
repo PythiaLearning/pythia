@@ -17,7 +17,8 @@ USAGE
   pythia serve <model> [--adapter DIR] [--port 8080] [--api-key SECRET] [--gpu]   a chat page and an OpenAI-style API on this computer
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
-  pythia check <token> [--rule wallet=3,top=25] [--json]   read a token on Robinhood Chain and check it against your rules
+  pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
+  pythia watch [--all]                 read every new launch on Pons, and print the ones you would keep
   pythia tools | pythia tool <name> <args.json>   list the agent's tools, or run one
   pythia remember <text> [--rule | --verdict] [--memory FILE]                      add to the agent's memory
   pythia export <model> [--adapter DIR] (--merged DIR | --gguf FILE [--weights f16|q8|q4]) [--f32]
@@ -203,6 +204,7 @@ fn main() {
             ok(mem.add(kind, a.p(1, "text to remember"))); eprintln!("remembered ({} entries)", mem.entries.len());
         }
         "check" => check(&a),
+        "watch" => watch(&a),
         "agent" => agent(&a),
         "dbg-chat" => {
             // render a conversation with a template file, for comparing with Transformers
@@ -390,8 +392,19 @@ fn train(a: &Args) {
 fn check(a: &Args) {
     use pythia_agent::chain; let mut rules = brain::rules();
     for r in a.s("rule").into_iter().flat_map(|r| r.split(',')) { let (k, v) = r.split_once('=').unwrap_or_else(|| die("--rule looks like wallet=3,top=25")); ok(rules.set(k.trim(), v.trim().parse().unwrap_or_else(|_| die("a rule needs a number")))) }
-    let r = ok(chain::check(&chain::Http::new(&brain::desk().key()), a.p(1, "token"), &rules, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
-    if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { print!("\n{}\n{}\n", r.text(), r.verdict()) }
+    let at = a.s("block").map(|b| b.replace(',', "").parse::<u64>().unwrap_or_else(|_| die("--block needs the number of a block")));
+    let r = ok(chain::check_at(&chain::Http::new(&brain::desk().key()), a.p(1, "token"), &rules, at, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
+    if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { print!("\n{}\n{}\n\nRead at block {n}. Anybody gets the same: pythia check {} --block {n}\n", r.text(), r.verdict(), r.address, n = r.facts["block"]) }
+}
+
+/// Every new launch of Pons, one line for each token the user would keep, or for all of them.
+fn watch(a: &Args) {
+    use pythia_agent::{chain::Http, watch::Watch}; use std::io::Write; let mut w = Watch::default(); eprintln!("Watching the launches on Pons. Ctrl+C stops."); let mut told = 0;
+    loop {
+        let d = brain::desk(); let r = w.step(&Http::new(&d.key()), &d, &mut |j| { println!("{}  {} ({})  {}", j["address"].as_str().unwrap_or(""), j["name"].as_str().unwrap_or(""), j["symbol"].as_str().unwrap_or(""), j["verdict"].as_str().unwrap_or("")); std::io::stdout().flush().ok(); });
+        if a.has("all") || w.read >= told + 10 { if w.read > told { told = w.read; eprintln!("{} read, {} for you", w.read, w.called) } }
+        std::thread::sleep(std::time::Duration::from_secs(match r { Ok(true) => 2, Ok(false) => 30, Err(e) => { eprintln!("{e}. Trying again in a minute."); 60 } }))
+    }
 }
 
 fn agent(a: &Args) {

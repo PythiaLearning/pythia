@@ -6,6 +6,17 @@ use std::{fs, path::{Path, PathBuf}};
 fn read(p: &Path) -> Res<Vec<u8>> { fs::read(p).map_err(|e| format!("{}: {e}", p.display())) }
 fn read_s(p: &Path) -> Res<String> { String::from_utf8(read(p)?).map_err(|_| format!("{}: not UTF-8", p.display())) }
 
+/// Small models whose weights are also published in 4 bits, a third of the download: the model, then where its
+/// file is, pinned to one version. They answer and learn like the full ones, a little less exact.
+pub const LIGHT: [(&str, &str); 4] = [
+    ("HuggingFaceTB/SmolLM2-135M-Instruct", "bartowski/SmolLM2-135M-Instruct-GGUF/resolve/09816acd5d99df7be770d85ea30822623dab342c/SmolLM2-135M-Instruct-Q4_0.gguf"),
+    ("HuggingFaceTB/SmolLM2-360M-Instruct", "bartowski/SmolLM2-360M-Instruct-GGUF/resolve/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec/SmolLM2-360M-Instruct-Q4_0.gguf"),
+    ("Qwen/Qwen2.5-0.5B-Instruct", "bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/Qwen2.5-0.5B-Instruct-Q4_0.gguf"),
+    ("Qwen/Qwen3-0.6B", "unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_0.gguf"),
+];
+/// Where the light weights of a model are, unless PYTHIA_FULL asks for the full ones.
+pub fn light(repo: &str) -> Option<&'static str> { if std::env::var_os("PYTHIA_FULL").is_some() { return None } LIGHT.iter().find(|l| l.0 == repo).map(|l| l.1) }
+
 /// The weight files of a model folder, following `model.safetensors.index.json` when the model is sharded.
 pub fn weight_files(dir: &Path) -> Res<Vec<PathBuf>> {
     let idx = dir.join("model.safetensors.index.json");
@@ -14,7 +25,7 @@ pub fn weight_files(dir: &Path) -> Res<Vec<PathBuf>> {
         let mut f: Vec<String> = v["weight_map"].as_object().map(|o| o.values().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
         f.sort(); f.dedup(); return Ok(f.iter().map(|x| dir.join(x)).collect());
     }
-    Ok(vec![dir.join("model.safetensors")])
+    let (full, light) = (dir.join("model.safetensors"), dir.join("model.gguf")); Ok(vec![if !full.exists() && light.exists() { light } else { full }])
 }
 
 pub fn load_config(dir: &Path) -> Res<Cfg> { Cfg::from_json(&read_s(&dir.join("config.json"))?) }
@@ -24,6 +35,8 @@ fn open_files(dir: &Path) -> Res<Vec<StFile>> {
     #[cfg(not(target_arch = "wasm32"))] { weight_files(dir)?.iter().map(|p| StFile::open(p)).collect() }
     #[cfg(target_arch = "wasm32")] { weight_files(dir)?.iter().map(|p| StFile::parse(read(p)?)).collect() }
 }
+/// Do the files open, and is every matrix of the model in them? The weights themselves are not read.
+pub fn check(dir: &Path) -> Res<()> { load_dir_lazy(dir).map(|_| ()) }
 /// Load a Hugging Face style model folder, every weight in memory as f32 (for the CPU).
 pub fn load_dir(dir: &Path) -> Res<(Model, Tokenizer)> {
     let cfg = load_config(dir)?; let mut tok = load_tokenizer(dir)?; tok.limit(cfg.vocab);

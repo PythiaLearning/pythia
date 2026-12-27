@@ -1,18 +1,7 @@
 'use strict';
 // Checking a token: what the chain says, against the user's rules, and what they would do with it.
-const KINDS = [['deployer', 'the deployer', '#ff4f00'], ['linked', 'linked to the deployer', '#ff9a5c'], ['wallet', 'wallets above 0.5%', '#e9e8e2'], ['contract', 'other contracts', '#a99fd0'], ['pool', 'the pool', '#5f7ca6'], ['locked', 'locked', '#4bb786'], ['burn', 'burned', '#33353b']];
-const REST = ['rest', 'everyone else', '#74777f'];
-const shortAdr = a => a.slice(0, 6) + '…' + a.slice(-4), pc = v => v >= 10 ? v.toFixed(0) + '%' : v.toFixed(1) + '%';
-const money = v => v >= 1e6 ? '$' + (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + (v / 1e3).toFixed(1) + 'K' : '$' + v.toFixed(0);
 const K = { rep: null, busy: false };
 
-/** The supply as a hundred squares: [kind, words, colour, percent] of each part, and the colour of each square. */
-function supply(rep) {
-  const map = rep.facts.map || [], parts = KINDS.map(k => [...k, map.filter(h => h.kind === k[0] && (k[0] !== 'wallet' || h.pct >= .5)).reduce((s, h) => s + h.pct, 0)]).filter(p => p[3] >= .05);
-  parts.push([...REST, Math.max(0, 100 - parts.reduce((s, p) => s + p[3], 0))]);
-  const cells = []; let acc = 0; for (const p of parts) { acc += p[3]; while (cells.length < Math.min(100, Math.round(acc))) cells.push(p); } while (cells.length < 100) cells.push(parts[parts.length - 1]);
-  return { parts, cells };
-}
 const withCopy = t => esc(t).replace(/0x[0-9a-f]{4}…[0-9a-f]{4}/g, m => `<button type="button" class="adr" data-s="${m}" title="Copy this address">${m}</button>`);
 
 function showToken(rep) {
@@ -23,11 +12,12 @@ function showToken(rep) {
     <div class="supply"><div class="cells" role="img" aria-label="${esc(parts.map(p => pc(p[3]) + ' ' + p[1]).join(', '))}">${cells.map(p => `<i class="k-${p[0]}"></i>`).join('')}</div><ul>${parts.map(p => `<li><i class="k-${p[0]}"></i><b>${pc(p[3])}</b> ${p[1]}</li>`).join('')}</ul></div><p class="mid tkn">One square is 1% of the supply</p>
     <ul class="checks">${rep.checks.map(x => `<li class="${x.state}"><i></i><b>${esc(x.title)}</b><span>${withCopy(x.text)}</span></li>`).join('')}</ul>
     <div class="mine"><p>${c ? `You ${c.keep ? 'kept it' : 'passed on it'}${c.why ? ': ' + esc(c.why) : ''}.` : g ? esc(g.text) : 'What would you do? Pythia learns how you judge, one call at a time.'}</p>
-      <div class="row">${c ? '<button type="button" class="btn ghost sm" id="tkUndo">Change my call</button>' : '<input class="field" id="tkWhy" placeholder="Why? (insiders sold, thin liquidity…)" aria-label="Your reason"><button type="button" class="btn ghost" data-keep="1">Keep</button><button type="button" class="btn ghost" data-keep="0">Pass</button>'}<button type="button" class="btn" id="tkCard">Save image…</button></div></div>`;
-  $('tkRep').querySelectorAll('.adr').forEach(b => b.onclick = () => { const s = b.dataset.s, full = s.length === 42 ? s : (rep.checks.flatMap(x => x.who).concat(f.deployer, (f.map || []).map(h => h.address)).find(a => a && shortAdr(a) === s) || s); navigator.clipboard.writeText(full).then(() => toast('Copied ' + shortAdr(full)), () => toast(full)); });
+      <div class="row">${c ? '<button type="button" class="btn ghost sm" id="tkUndo">Change my call</button>' : '<input class="field" id="tkWhy" placeholder="Why? (insiders sold, thin liquidity…)" aria-label="Your reason"><button type="button" class="btn ghost" data-keep="1">Keep</button><button type="button" class="btn ghost" data-keep="0">Pass</button>'}<button type="button" class="btn ghost" id="tkCard">Save image…</button><button type="button" class="btn hot" id="tkFilm">Make a video</button></div></div>`;
+  $('tkRep').querySelectorAll('.adr').forEach(b => b.onclick = () => { const s = b.dataset.s, full = s.length === 42 ? s : (rep.checks.flatMap(x => x.who).concat(f.deployer, (f.map || []).map(h => h.address)).find(a => a && shortAdr(a) === s) || s); invoke('pyth_copied', { text: full }).catch(() => {}); navigator.clipboard.writeText(full).then(() => toast('Copied ' + shortAdr(full)), () => toast(full)); });
   $('tkAgain').onclick = () => checkToken(rep.address);
   const call = keep => invoke('token_call', { address: rep.address, keep, why: $('tkWhy') ? $('tkWhy').value : '' }).then(r => { showToken(r); return loadTokens(); }, fail);
   $('tkRep').querySelectorAll('[data-keep]').forEach(b => b.onclick = () => call(b.dataset.keep === '1')); if ($('tkUndo')) $('tkUndo').onclick = () => call(null);
+  $('tkFilm').onclick = () => playFilm(rep);
   $('tkCard').onclick = async () => { const path = await T.dialog.save({ defaultPath: 'pythia-' + (rep.symbol.replace(/[^\w-]+/g, '') || 'token') + '.png', filters: [{ name: 'Image', extensions: ['png'] }] }); if (path) await saveTokenCard(path).then(() => toast('Image saved.'), fail); };
 }
 async function saveTokenCard(path) { const blob = await new Promise(r => tokenCard(K.rep).toBlob(r, 'image/png')); return invoke('save_card', { path, png: Array.from(new Uint8Array(await blob.arrayBuffer())) }); }
@@ -54,11 +44,6 @@ async function loadTokens() {
 $('tkKeySave').onclick = () => invoke('token_key', { key: $('tkKey').value }).then(() => { toast($('tkKey').value.trim() ? 'Key saved.' : 'No key: the public node alone.'); $('tkKey').value = ''; return loadTokens(); }, fail);
 
 // ---------- the image to share ----------
-/** One check in a few words. */
-function brief(k) {
-  const t = k.text.split('; '), team = t.find(s => /linked to it bought/.test(s));
-  return k.id === 'launch' && team ? team.replace(/ in the first seconds.*/, ' at launch') : k.id === 'linked' ? t[0].replace(/ and share the same origin.*/, ', from the same origin') : k.id === 'launches' ? t[0].split(', ')[0] : k.id === 'locked' ? t[0].split(':')[0] : t[0];
-}
 function tokenCard(rep) {
   const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d'), font = (w, s, m) => { x.font = `${w} ${s}px ${m ? '"Geist Mono", monospace' : 'Geist, system-ui, sans-serif'}`; };
   const sq = (X, Y, s, col) => { x.fillStyle = col; x.beginPath(); x.roundRect(X, Y, s, s, s * .14); x.fill(); }, fit = (t, w) => { if (x.measureText(t).width <= w) return t; while (t && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trimEnd() + '…'; };

@@ -16,6 +16,7 @@
       <button class="step" data-v="chat" aria-current="false"><span class="n">03</span><span>Chat</span><span class="d"></span></button>
       <button class="step" data-v="export" aria-current="false"><span class="n">04</span><span>Export</span><span class="d"></span></button>
       <button class="step solo" data-v="tokens" aria-current="false"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M1 1h5v5H1zM8 1h5v5H8zM1 8h5v5H1z" fill="currentColor"/><path d="M8 8h5v5H8z" fill="#ff4f00"/></svg><span>Check a token</span><span class="d"></span></button>
+      <button class="step solo two" data-v="deck" aria-current="false"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M1 3l6-2 1.6 10.4L3 13z" fill="currentColor" opacity=".55"/><path d="M6.5 1.5l6.5 1-1.6 10.5-6-1z" fill="#ff4f00"/></svg><span>Train your eye</span><span class="d"></span></button>
     </nav>
     <div class="compute">
       <label>Compute</label>
@@ -164,16 +165,35 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
         <div class="card"><p class="empty" id="tkEmpty">Who holds it, who launched it, where the liquidity is.<br>It takes ten to thirty seconds.</p><div id="tkRep" hidden></div></div>
         <div>
           <div class="card"><h2>Your rules</h2><div class="rules" id="tkRules"></div><details><summary>Follow the money further</summary><p class="mid" style="font-size:13px;margin:8px 0">With your own free key from dev.blockscout.com, Pythia also reads which wallet first paid each holder. The key stays on this computer.</p><div class="row"><input class="field mono" id="tkKey" type="password" placeholder="proapi_…" autocomplete="off" aria-label="Blockscout key"><button type="button" class="btn ghost sm" id="tkKeySave">Save</button></div></details><p class="msg" id="tkCalls"></p></div>
+          <div class="card"><h2>Pyth on your screen</h2>
+            <label class="sw"><input type="checkbox" id="pyCopy"><span><b>Wake up when I copy a contract</b><small>Anywhere on this computer. Nothing else you copy is read.</small></span></label>
+            <label class="sw"><input type="checkbox" id="pyWatch"><span><b>Watch every new launch on Pons</b><small>He calls you for the ones you would keep.</small></span></label>
+            <p class="msg" id="pySeen" role="status"></p></div>
           <div class="card" id="tkSeenCard" hidden><h2>Checked</h2><div class="mlist" id="tkSeen" style="margin:0"></div></div>
         </div>
       </div>
     </section>
+
+    <!-- TRAIN YOUR EYE -->
+    <section class="view" id="v-deck">
+      <div class="head"><div><h1>Train your eye</h1><p>Old tokens, as they stood one hour in. Keep or pass. Pythia learns how you judge, then shows you how each one ended.</p></div></div>
+      <div class="dkbar" id="dkBar" hidden></div>
+      <div class="card dkstart" id="dkStart"><h2>24 tokens, about five minutes</h2><p class="mid">They come from Pons, from the last six weeks. Pythia reads them from the chain while you swipe, and what you say stays on this computer.</p><div class="row"><button class="btn hot" id="dkGo">Deal the cards</button></div></div>
+      <div class="card dkstart" id="dkWait" hidden><p class="mid" id="dkWaitText" role="status"></p></div>
+      <div class="card" id="dkCard" hidden><div id="dkBody"></div><div class="dkwhy" id="dkWhy" role="group" aria-label="Why, if you like"></div><div class="dkbtn"><button class="btn ghost" id="dkPass">Pass <kbd>←</kbd></button><button class="btn" id="dkKeep">Keep <kbd>→</kbd></button></div></div>
+      <div id="dkEnd" hidden><div class="card"><div id="dkEndText"></div><ul class="dklist" id="dkList"></ul><p class="msg">Price since that hour, in the money of its pool. It says what happened, not what will.</p><div class="row"><button class="btn" id="dkAgain">Deal new ones</button></div></div></div>
+      <p class="msg err" id="dkMsg" role="status"></p>
+    </section>
   </main>
+  <div class="film" id="filmBox" hidden><div class="filmin" role="dialog" aria-label="The film of this token"><canvas id="filmCanvas"></canvas><div class="row"><button class="btn hot" id="filmSave">Save the video…</button><button class="btn ghost" id="filmClose">Close</button><p class="msg" id="filmMsg" role="status"></p></div></div></div>
 </div>
 <div id="toast" role="status"></div>
 <script src="card.js"></script>
 <script src="app.js"></script>
 <script src="chat.js"></script>
+<script src="supply.js"></script>
+<script src="film.js"></script>
 <script src="tokens.js"></script>
+<script src="deck.js"></script>
 </body>
 </html>

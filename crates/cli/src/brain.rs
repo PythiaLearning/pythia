@@ -31,7 +31,7 @@ fn ago(t: u64) -> String { let s = now().saturating_sub(t); match s { 0..=89 => 
 fn short(n: &str) -> String { n.rsplit('/').next().unwrap_or(n).to_string() }
 fn when(d: &Path) -> u64 { d.file_name().and_then(|n| n.to_string_lossy().rsplit_once('-').and_then(|x| u64::from_str_radix(x.1, 16).ok())).unwrap_or(0) }
 
-const GET: [(&str, &str); 6] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "270 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "720 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "990 MB, a good start"), ("Qwen/Qwen3-0.6B", "1.5 GB"), ("unsloth/gemma-3-1b-it", "2.0 GB")];
+const GET: [(&str, &str); 6] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB")];
 
 /// The rules a token is checked against, kept beside the models.
 pub fn desk() -> Desk { Desk::open(&home()) }
@@ -79,9 +79,9 @@ pub fn from_arg(a: &str) -> Choice {
 
 fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
     let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into()); fs::create_dir_all(out).map_err(|e| e.to_string())?;
-    let get = |f: &str, need: bool| -> Res<bool> {
+    let from = |url: String, f: &str, need: bool| -> Res<bool> {
         let dest = out.join(f); if dest.exists() { return Ok(true) }
-        let mut req = ureq::get(&format!("{base}/{repo}/resolve/main/{f}")); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }
+        let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }
         let r = match req.call() {
             Ok(r) => r, Err(ureq::Error::Status(404, _)) if !need => return Ok(false),
             Err(ureq::Error::Status(401 | 403, _)) => return Err(format!("{repo} needs a Hugging Face account and accepted terms. Set HF_TOKEN and try again")), Err(ureq::Error::Status(404, _)) => return Err(format!("{repo} was not found on Hugging Face")), Err(e) => return Err(format!("{f}: {e}")),
@@ -95,7 +95,10 @@ fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> R
         }
         drop(w); fs::rename(&tmp, &dest).map_err(|e| e.to_string())?; Ok(true)
     };
+    let get = |f: &str, need: bool| from(format!("{base}/{repo}/resolve/main/{f}"), f, need);
     get("config.json", true)?; get("tokenizer.json", true)?; for f in ["tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { get(f, false)?; }
+    let small = io::light(repo).map_or(false, |l| !out.join("model.safetensors").exists() && matches!(from(format!("{base}/{l}"), "model.gguf", false), Ok(true)) && io::check(out).map_err(|_| fs::remove_file(out.join("model.gguf"))).is_ok()); if stop.load(Ordering::SeqCst) { return Err("Download stopped".into()) }
+    if small { return io::load_config(out).map(|_| ()) }
     if get("model.safetensors.index.json", false)? { for p in io::weight_files(out)? { get(&p.file_name().unwrap().to_string_lossy(), true)?; } } else { get("model.safetensors", true)?; }
     io::load_config(out).map(|_| ())
 }

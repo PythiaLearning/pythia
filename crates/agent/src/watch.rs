@@ -41,11 +41,11 @@ impl Deck {
     pub fn add(&mut self, card: J) { self.cards.push(card); self.save()
     }
     /// The user's call on a card. It teaches the desk like any other call.
-    pub fn call(&mut self, desk: &mut Desk, i: usize, keep: bool, why: &str) -> Res<()> { let c = self.cards.get_mut(i).ok_or("no such card")?; desk.call(c, Some(keep), why)?; c["keep"] = json!(keep); self.save(); Ok(()) }
+    pub fn call(&mut self, desk: &mut Desk, i: usize, keep: bool, why: &str) -> Res<()> { let c = self.cards.get_mut(i).ok_or("no such card")?; let g = desk.guess(&c["facts"]).and_then(|g| g.keep); desk.call(c, Some(keep), why)?; c["keep"] = json!(keep); c["guessed"] = json!(g); self.save(); Ok(()) }
     /// What became of the ones they kept and the ones they passed on.
     pub fn ending(&self) -> J {
         let side = |k: bool| { let mut v: Vec<f64> = self.cards.iter().filter(|c| c["keep"] == k).filter_map(|c| c["after"].as_f64()).collect(); v.sort_by(f64::total_cmp); json!({"n": self.cards.iter().filter(|c| c["keep"] == k).count(), "middle": if v.is_empty() { J::Null } else { json!(if v.len() % 2 == 1 { v[v.len() / 2] } else { (v[v.len() / 2 - 1] + v[v.len() / 2]) / 2.0 }) }, "fell": v.iter().filter(|x| **x < 0.2).count(), "up": v.iter().filter(|x| **x >= 1.0).count()}) };
-        json!({"kept": side(true), "passed": side(false), "left": self.cards.iter().filter(|c| c["keep"].is_null()).count()})
+        let told: Vec<&J> = self.cards.iter().filter(|c| c["guessed"].is_boolean()).collect(); json!({"guessed": told.iter().filter(|c| c["guessed"] == c["keep"]).count(), "guessed_of": told.len(), "kept": side(true), "passed": side(false), "left": self.cards.iter().filter(|c| c["keep"].is_null()).count()})
     }
     pub fn clear(&mut self) { self.cards.clear(); fs::remove_file(&self.file).ok(); }
 }

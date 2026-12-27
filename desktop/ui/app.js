@@ -17,7 +17,7 @@ const fail = e => { toast(String(e), true); return null; };
 function go(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (v === 'talk' ? 'chat' : v)));
-  document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
+  document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
 }
 document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v));
 function marks() {
@@ -42,7 +42,7 @@ async function hardware() {
 }
 
 // ---------- model ----------
-const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '270 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '720 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '990 MB'], ['Qwen/Qwen3-0.6B', '1.5 GB'], ['unsloth/gemma-3-1b-it', '2.0 GB'],
+const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '92 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '352 MB'], ['Qwen/Qwen3-0.6B', '382 MB'], ['unsloth/gemma-3-1b-it', '2.0 GB'],
   ['Qwen/Qwen2.5-1.5B-Instruct', '3.1 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button data-r="${r}">${r.split('/')[1]} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });

@@ -5,7 +5,7 @@ use pythia_agent::{chain, judge::Desk};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
-fn desk(app: &AppHandle) -> Res<Desk> { let d = std::env::var_os("PYTHIA_HOME").map(Into::into).map_or_else(|| app.path().app_data_dir().map_err(|e| e.to_string()), Ok)?; Ok(Desk::open(&d)) }
+pub fn desk(app: &AppHandle) -> Res<Desk> { let d = std::env::var_os("PYTHIA_HOME").map(Into::into).map_or_else(|| app.path().app_data_dir().map_err(|e| e.to_string()), Ok)?; Ok(Desk::open(&d)) }
 fn view(d: &Desk, a: &str) -> Res<Value> { d.view(a).ok_or_else(|| "This token was not checked yet.".into()) }
 
 /// The rules, the tokens checked so far, how many calls it learned from.

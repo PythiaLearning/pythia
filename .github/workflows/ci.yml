@@ -32,6 +32,26 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
 
+  # the desktop app itself, on Windows: Pyth wakes up, the film is written, a deck is swiped, on a pretend chain
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p pythia-desktop --features selftest
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python tests/app_check.py app-check
+        env:
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-check
+          path: app-check
+
   wasm:
     runs-on: ubuntu-latest
     steps:
@@ -54,3 +74,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --release --locked -p pythia-agent --features net --test live -- --ignored --nocapture
+
+  # the 4-bit weights the app downloads, against the full ones: gigabytes, so only when a commit says [models]
+  models:
+    if: contains(github.event.head_commit.message, '[models]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHIA_LIGHT_DIR: /tmp/light
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Both sets of weights
+        run: |
+          hf=https://huggingface.co
+          grep -oE '^    \("[^"]+", "[^"]+"\)' crates/core/src/io.rs | tr -d ' ()"' | tr ',' ' ' | while read -r repo light; do
+            d="$PYTHIA_LIGHT_DIR/${repo/\//--}"; mkdir -p "$d/light"
+            for f in config.json tokenizer.json model.safetensors; do curl -fsSL --retry 5 -o "$d/$f" "$hf/$repo/resolve/main/$f"; done
+            curl -fsSL --retry 5 -o "$d/light/model.gguf" "$hf/$light"; ls -la "$d" "$d/light" | grep model
+          done
+      - run: cargo test --release --locked -p pythia-core --all-features --test light -- --ignored --nocapture

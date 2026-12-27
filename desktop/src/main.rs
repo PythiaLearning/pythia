@@ -29,6 +29,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 mod talk;
 mod tokens;
+mod pyth;
 use talk::Mind;
 
 type Res<T> = Result<T, String>;
@@ -210,9 +211,9 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
         if repo.split('/').count() != 2 || repo.contains("..") { return Err("Use the form organisation/model, for example Qwen/Qwen2.5-0.5B-Instruct.".into()) }
         let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into());
         let out = models_dir(&app).join(repo.replace('/', "--")); fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-        let get = |f: &str, required: bool| -> Res<bool> {
+        let from = |url: String, f: &str, required: bool| -> Res<bool> {
             let dest = out.join(f); if dest.exists() { return Ok(true) }
-            let mut req = ureq::get(&format!("{base}/{repo}/resolve/main/{f}"));
+            let mut req = ureq::get(&url);
             if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }
             let r = match req.call() {
                 Ok(r) => r,
@@ -232,8 +233,11 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
             drop(w); fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
             app.emit("download", json!({"file": f, "done": done, "total": total.max(done)})).ok(); Ok(true)
         };
+        let get = |f: &str, required: bool| from(format!("{base}/{repo}/resolve/main/{f}"), f, required);
         get("config.json", true)?; get("tokenizer.json", true)?;
         for f in ["tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { get(f, false)?; }
+        let small = io::light(&repo).map_or(false, |l| !out.join("model.safetensors").exists() && matches!(from(format!("{base}/{l}"), "model.gguf", false), Ok(true)) && io::check(&out).map_err(|_| fs::remove_file(out.join("model.gguf"))).is_ok()); if st.stop.load(Ordering::SeqCst) { return Err("Download stopped.".into()) }
+        if small { io::load_config(&out)?; return Ok(out.to_string_lossy().into()) }
         if get("model.safetensors.index.json", false)? { for p in io::weight_files(&out)? { get(&p.file_name().unwrap().to_string_lossy(), true)?; } } else { get("model.safetensors", true)?; }
         io::load_config(&out)?; // fails early on architectures the engine does not support
         Ok(out.to_string_lossy().into())
@@ -448,6 +452,9 @@ async fn generate_text(app: AppHandle, opts: GenOpts) -> Res<String> {
 // ---------- export ----------
 
 /// The before and after image drawn by the page, saved where the person chose.
+/// The film of a token, made in the page: an mp4 and nothing else.
+#[tauri::command]
+fn save_film(path: String, mp4: Vec<u8>) -> Res<()> { if mp4.len() < 32 || &mp4[4..8] != b"ftyp" || !path.to_lowercase().ends_with(".mp4") { return Err("not an mp4 video".into()) } std::fs::write(&path, mp4).map_err(|e| e.to_string()) }
 #[tauri::command]
 async fn save_card(path: String, png: Vec<u8>) -> Res<()> {
     if !png.starts_with(b"\x89PNG") { return Err("not a PNG image".into()) }
@@ -497,16 +504,22 @@ mod selftest {
     //! End-to-end check of the real app: the page's own `__selftest` clicks through every step.
     use tauri::{AppHandle, Manager};
     fn dir() -> std::path::PathBuf { std::env::var("PYTHIA_SELFTEST_DIR").map(Into::into).unwrap_or_else(|_| std::env::temp_dir().join("pythia-selftest")) }
-    #[tauri::command] pub fn selftest_log(line: String) { println!("[selftest] {line}") }
+    fn note(line: &str) { use std::io::Write; println!("[selftest] {line}"); std::fs::create_dir_all(dir()).ok(); if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("log.txt")) { writeln!(f, "{line}").ok(); } }
+    #[tauri::command] pub fn selftest_log(line: String) { note(&line) }
+    /// Copy something, the way another program would. On Linux the text lives as long as its owner.
+    #[tauri::command] pub fn selftest_copy(text: String) { std::thread::spawn(move || if let Ok(mut c) = arboard::Clipboard::new() { c.set_text(text).ok(); std::thread::sleep(std::time::Duration::from_secs(20)); }); }
     #[tauri::command] pub fn selftest_text() -> String { std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../learn/data/trader.txt")).unwrap_or_default() }
     #[tauri::command] pub fn selftest_env(name: String) -> Option<String> { std::env::var(format!("PYTHIA_SELFTEST_{name}")).ok() }
     #[tauri::command] pub fn selftest_dir() -> String { let d = dir(); std::fs::create_dir_all(&d).ok(); d.to_string_lossy().into() }
     #[tauri::command] pub async fn selftest_shot(name: String) {
         std::thread::sleep(std::time::Duration::from_millis(600));
         let d = dir(); std::fs::create_dir_all(&d).ok(); let out = d.join(format!("{name}.png"));
+        #[cfg(not(windows))]
         let _ = std::process::Command::new("import").args(["-window", "root", "-crop", "1280x840+0+0"]).arg(&out).status();
+        #[cfg(windows)]
+        let _ = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &format!("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.SystemInformation]::VirtualScreen; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.X,$s.Y,0,0,$b.Size); $b.Save('{}')", out.display())]).status();
     }
-    #[tauri::command] pub fn selftest_done(app: AppHandle, ok: bool) { println!("[selftest] {}", if ok { "PASSED" } else { "FAILED" }); app.exit(if ok { 0 } else { 1 }) }
+    #[tauri::command] pub fn selftest_done(app: AppHandle, ok: bool) { note(if ok { "PASSED" } else { "FAILED" }); app.exit(if ok { 0 } else { 1 }) }
     pub fn start(app: &tauri::App) {
         if std::env::var("PYTHIA_SELFTEST").is_err() { return }
         let w = app.get_webview_window("main").expect("main window");
@@ -543,12 +556,14 @@ mod tests {
 }
 
 fn main() {
-    let b = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(St::default());
+    let b = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(St::default()).manage(pyth::Pyth::default())
+        // while Pyth is on the screen, closing the window leaves him there: he opens it again, or is switched off
+        .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { if w.label() == "main" && w.app_handle().get_webview_window("pyth").is_some() { w.hide().ok(); api.prevent_close(); } } else if let tauri::WindowEvent::Moved(p) = e { if w.label() == "pyth" { pyth::moved(w.app_handle(), p.x, p.y) } });
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, talk::rename_run]);
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, talk::rename_run,
-        selftest::selftest_log, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
-        .setup(|app| { selftest::start(app); Ok(()) });
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, download_model, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
+        selftest::selftest_log, selftest::selftest_copy, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
+        .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");
 }
