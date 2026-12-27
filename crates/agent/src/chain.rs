@@ -43,6 +43,7 @@ const POOLS: &str = "0x8366a39cc670b4001a1121b8f6a443a643e40951";
 /// Requests spent on the transfers of one token before giving up.
 const PAGES: usize = 70;
 const DEAD: &str = "00000000000000000000000000000000dead";
+const SWAP: &str = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"; // Swap(id, sender, amount0, amount1, sqrtPrice, liquidity, tick, fee)
 const ZERO: &str = "0x0000000000000000000000000000000000000000";
 
 /// What the user accepts. Percentages, but for `max_launches`.
@@ -162,14 +163,31 @@ impl Links {
     fn reasons(&self, a: &str) -> String { let r = self.root(a); let mut v: Vec<&str> = vec![]; for (x, w) in &self.why { if self.root(x) == r && !v.contains(w) { v.push(w) } } v.join(", ") }
 }
 
+/// The price and the depth of a pool after its last trade up to a block, found by looking back further and further.
+fn last_trade(net: &dyn Net, pool: &str, from: u64, to: u64) -> Res<Option<(f64, f64)>> {
+    let (mut b, mut step) = (to, 2_000u64); while b >= from { let a = b.saturating_sub(step - 1).max(from); match logs(net, POOLS, json!([SWAP, pool]), a, b) { Ok(v) => { if let Some(l) = v.last() { return Ok(Some((word(l, 2) / 2f64.powi(96), word(l, 3)))) } if a <= from { break } b = a - 1; step = (step * 8).min(SPAN) } Err(e) if e.contains("limit") && step > 1 => step = (step / 8).max(1), Err(e) => return Err(e) } } Ok(None)
+}
+/// How the price of a token moved since a report, in the money of its pool: 1 is unchanged, 0.05 lost 95%.
+pub fn since(net: &dyn Net, facts: &J) -> Res<Option<f64>> {
+    let (Some(pool), Some(then), first) = (facts["pool"].as_str().filter(|p| !p.is_empty()), facts["sqrt"].as_f64().filter(|s| *s > 0.0), facts["token_first"].as_bool() == Some(true)) else { return Ok(None) }; let head = block(&net.rpc("eth_blockNumber", json!([]))?);
+    Ok(last_trade(net, pool, facts["block"].as_u64().unwrap_or(0), head)?.map(|(s, _)| if first { (s / then).powi(2) } else { (then / s).powi(2) }).or(Some(1.0)))
+}
+/// The tokens of Pons that left the launch curve between two blocks, with the block it happened in.
+pub fn graduates(net: &dyn Net, from: u64, to: u64) -> Res<Vec<(String, u64)>> { Ok(logs(net, FACTORY, json!([GRADUATED]), from.max(SINCE), to)?.iter().map(|l| (who(&topic(l, 1)), block(&l["blockNumber"]))).collect()) }
+/// The last block of the chain.
+pub fn now(net: &dyn Net) -> Res<u64> { Ok(block(&net.rpc("eth_blockNumber", json!([]))?)) }
+
 /// Read a token and check it. `on` hears what is being read.
-pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)) -> Res<Report> {
+pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)) -> Res<Report> { check_at(net, token, rules, None, on) }
+/// The same, as the chain stood after a block: everything comes from what was written down up to there, so
+/// anybody who reads the same block gets the same report.
+pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: &mut dyn FnMut(&str)) -> Res<Report> {
     let token = find_address(token).ok_or("Paste the token's contract: 0x and 40 characters")?; let mut checks: Vec<Check> = vec![]; let mut add = |id: &'static str, ok: Option<bool>, title: &str, text: String, who: Vec<String>| checks.push(Check { id, ok, title: title.into(), text, who });
-    on("the token"); let head = block(&net.rpc("eth_blockNumber", json!([]))?); let ask = |to: &str, d: &str| ("eth_call", json!([{"to": to, "data": d}, "latest"]));
+    on("the token"); let top = now(net)?; let head = at.unwrap_or(top).min(top); let ask = |to: &str, d: &str| ("eth_call", json!([{"to": to, "data": d}, "latest"]));
     let m = net.many(vec![("eth_getCode", json!([token, "latest"])), ask(&token, "0x06fdde03"), ask(&token, "0x95d89b41"), ask(&token, "0x313ce567"), ask(&token, "0x18160ddd")]); let num = |r: &Res<J>| r.as_ref().ok().and_then(|r| r.as_str()).filter(|s| s.len() > 2).map(hex);
     if m[0].as_ref().map_err(|e| e.clone())?.as_str().unwrap_or("0x").len() <= 2 { return Err("There is no token at this address on Robinhood Chain".into()) }
-    let (Some(places), Some(total)) = (num(&m[3]), num(&m[4])) else { return Err("This address is not a token (ERC-20) on Robinhood Chain".into()) }; let dec = 10f64.powf(places); let supply = total / dec; if supply <= 0.0 || places > 36.0 { return Err("This token has no supply".into()) }
-    let share = |x: f64| 100.0 * x / supply; let (name, symbol) = (words(&m[1]), words(&m[2]));
+    let (Some(places), Some(total)) = (num(&m[3]), num(&m[4])) else { return Err("This address is not a token (ERC-20) on Robinhood Chain".into()) }; let dec = 10f64.powf(places); let mut supply = total / dec; if supply <= 0.0 || places > 36.0 { return Err("This token has no supply".into()) }
+    let (name, symbol) = (words(&m[1]), words(&m[2]));
 
     // the launch: Pons tells who launched what, in its own events
     on("how it was launched"); let mut launch: Option<J> = None; let mut b = head; while launch.is_none() && b >= SINCE { let a = b.saturating_sub(SPAN - 1).max(SINCE); launch = logs(net, FACTORY, json!([LAUNCHED, pad(&token)]), a, b)?.into_iter().next(); b = a - 1 } let pons = launch.is_some();
@@ -184,6 +202,7 @@ pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)
     // who holds it: every transfer since the launch, added up
     on("its transfers"); let mv = moves(net, &token, start, head, on)?; let mut held: BTreeMap<String, f64> = BTreeMap::new(); let mut count = 0usize;
     if let Some(m) = &mv { for (a, x) in &m.held { if *x > 0 && a != ZERO { count += 1; held.insert(a.clone(), *x as f64 / dec); } } } else if net.more() { let h = net.api(&format!("/tokens/{token}/holders"))?; for h in h["items"].as_array().into_iter().flatten() { held.insert(low(&h["address"]["hash"]), f(&h["value"]) / dec); } count = f(&net.api(&format!("/tokens/{token}"))?["holders_count"]) as usize }
+    if let Some(z) = mv.as_ref().and_then(|m| m.held.get(ZERO)).filter(|z| **z < 0) { supply = -*z as f64 / dec } let share = |x: f64| 100.0 * x / supply; // what was made, less what was unmade, up to that block
     let read = !held.is_empty(); on("who holds it"); let mut big: Vec<(String, f64)> = held.iter().map(|(a, x)| (a.clone(), *x)).collect(); big.sort_by(|a, b| b.1.total_cmp(&a.1)); big.truncate(50); let kd = kinds(net, &big.iter().map(|h| h.0.clone()).collect::<Vec<_>>(), &curve);
     let holders: Vec<(String, f64, &'static str)> = big.iter().map(|h| (h.0.clone(), h.1, kd[&h.0])).collect(); let burned: f64 = held.iter().filter(|h| h.0.ends_with(DEAD)).map(|h| h.1).sum();
     let owners: Vec<&(String, f64, &'static str)> = holders.iter().filter(|h| matches!(h.2, "wallet" | "contract")).collect();
@@ -207,7 +226,7 @@ pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)
     let team: BTreeSet<String> = links.group(&deployer).into_iter().filter(|w| *w != deployer).collect(); let hold = |w: &str| held.get(w).cloned().unwrap_or(0.0); let (now_dep, now_team) = (hold(&deployer), team.iter().map(|w| hold(w)).sum::<f64>());
 
     // the liquidity
-    on("the liquidity"); let (mut liq, mut mcap, mut price, mut locked, mut pool, mut progress) = (None, None, None, None, String::new(), None); let mut grad = None;
+    on("the liquidity"); let (mut liq, mut mcap, mut price, mut locked, mut pool, mut progress) = (None, None, None, None, String::new(), None); let mut grad = None; let mut sqrt = (0.0, false);
     // the other side of the pool: what one of it is worth, and its decimals
     let quote = |p: &str| -> Res<(f64, f64)> { if p == ZERO { return Ok((net.ether()?, 1e18)) } let r = net.many(vec![ask(p, "0x95d89b41"), ask(p, "0x313ce567")]); let d = 10f64.powf(num(&r[1]).unwrap_or(18.0)); Ok((match words(&r[0]).to_uppercase().as_str() { "WETH" => net.ether()?, "USDG" | "USDC" | "USDT" | "USDE" => 1.0, _ => 0.0 }, d)) };
     if pons {
@@ -216,11 +235,11 @@ pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)
             let r = net.rpc("eth_getTransactionReceipt", json!([g["transactionHash"]]))?; let ls: Vec<J> = r["logs"].as_array().cloned().unwrap_or_default();
             locked = Some(if ls.iter().any(|l| topic(l, 0) == LOCKED && low(&l["address"]) == LOCKER && who(&topic(l, 1)) == token) { 100.0 } else { 0.0 });
             if let Some(p) = ls.iter().find(|l| topic(l, 0) == POOL && (who(&topic(l, 2)) == token || who(&topic(l, 3)) == token)) {
-                pool = topic(p, 1); let (s, l) = pool_state(net, &low(&p["address"]), &pool)?; let first_is_token = who(&topic(p, 2)) == token; let (rate, qd) = quote(&pair)?;
+                pool = topic(p, 1); let (s, l) = match last_trade(net, &pool, block(&g["blockNumber"]), head)? { Some(x) => x, None => pool_state(net, &low(&p["address"]), &pool)? }; let first_is_token = who(&topic(p, 2)) == token; sqrt = (s, first_is_token); let (rate, qd) = quote(&pair)?;
                 // the position covers every price, so the reserves follow from the depth and the price
                 if s > 0.0 && l > 0.0 { let (r0, r1) = (l / s, l * s); let (q, tk) = if first_is_token { (r1, r0) } else { (r0, r1) }; let p1 = (q / qd) / (tk / dec); if rate > 0.0 { liq = Some(2.0 * q / qd * rate); price = Some(p1 * rate); mcap = Some(p1 * rate * (supply - burned)) } }
             }
-        } else if pair == ZERO && goal > 0.0 { let b = hex(net.rpc("eth_getBalance", json!([curve, "latest"]))?.as_str().unwrap_or("0x")); progress = Some((100.0 * b / goal).min(100.0)) }
+        } else if pair == ZERO && goal > 0.0 && at.is_none() { let b = hex(net.rpc("eth_getBalance", json!([curve, "latest"]))?.as_str().unwrap_or("0x")); progress = Some((100.0 * b / goal).min(100.0)) }
     }
 
     // what the same wallet launched before
@@ -259,7 +278,7 @@ pub fn check(net: &dyn Net, token: &str, rules: &Rules, on: &mut dyn FnMut(&str)
     add("contract", open, "Contract", match open { Some(true) if pons => "the standard token of Pons, made by its factory".into(), Some(true) => "its source is verified".into(), Some(false) => "the source is not verified: nobody can read what it does".into(), None => "not made by Pons, and its source was not looked up".into() }, vec![]);
 
     let mut data = serde_json::Map::new(); data.insert("holder_map".into(), hargs); if !largs.is_null() { data.insert("liquidity_check".into(), largs); } data.insert("deployer_trace".into(), json!({"deployer": deployer, "launches": past.iter().map(|p| json!({"token": p.0})).collect::<Vec<_>>(), "rules": {"max_launches": rules.max_launches}}));
-    let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": if read { json!(count) } else { J::Null }, "transfers": mv.as_ref().map(|m| m.n), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "deployer": deployer, "launched_at": born, "block": head, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
+    let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": if read { json!(count) } else { J::Null }, "transfers": mv.as_ref().map(|m| m.n), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "sqrt": sqrt.0, "token_first": sqrt.1, "deployer": deployer, "launched_at": born, "block": head, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
         "map": holders.iter().take(40).map(|h| json!({"address": h.0, "pct": share(h.1), "kind": if h.0 == deployer { "deployer" } else if team.contains(&h.0) { "linked" } else { h.2 }})).collect::<Vec<_>>()});
     Ok(Report { address: token, name, symbol, facts, checks, data })
 }
