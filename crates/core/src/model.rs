@@ -504,7 +504,10 @@ impl Model {
         rms_fwd(x, &self.p[self.norm], n, d, self.cfg.eps, &mut ws.hxh, &mut ws.hrs, &mut ws.hy);
         let cnt = tgt[..n].iter().filter(|&&x| x >= 0).count(); let inv = 1.0 / cnt.max(1) as f32;
         if g.is_some() { ensure(&mut ws.hdy, n * d); }
-        let ch = std::env::var("PYTHIA_CH").ok().and_then(|x| x.parse().ok()).unwrap_or(((16 << 20) / v).clamp(16, 256)).min(n); // at most 64 MB of logits at a time
+        // only the places with a target need the vocabulary: gather them, and put their gradients back at the end
+        let at: Vec<usize> = if cnt < n { (0..n).filter(|&i| tgt[i] >= 0).collect() } else { vec![] }; let (all, n) = (n, cnt);
+        let some: Vec<i32>; let tgt = if at.is_empty() { tgt } else { some = at.iter().map(|&i| tgt[i]).collect(); for (k, &i) in at.iter().enumerate() { ws.hy.copy_within(i * d..i * d + d, k * d) } &some[..] };
+        let ch = std::env::var("PYTHIA_CH").ok().and_then(|x| x.parse().ok()).unwrap_or(((16 << 20) / v).clamp(16, 256)).min(n.max(1)); // at most 64 MB of logits at a time
         ensure(&mut ws.logits, ch * v);
         let mut total = 0f64; let mut r0 = 0;
         while r0 < n {
@@ -528,6 +531,7 @@ impl Model {
             r0 += cn;
         }
         if let Some(gr) = g {
+            let n = all; if cnt < n { for k in (0..at.len()).rev() { ws.hdy.copy_within(k * d..k * d + d, at[k] * d) } let mut k = 0; for i in 0..n { if k < at.len() && at[k] == i { k += 1 } else { ws.hdy[i * d..i * d + d].fill(0.0) } } }
             ensure(&mut ws.dx, n * d); ws.dx[..n * d].fill(0.0);
             let (xh, rs, dy) = (std::mem::take(&mut ws.hxh), std::mem::take(&mut ws.hrs), std::mem::take(&mut ws.hdy));
             rms_bwd(&xh, &rs, &self.p[self.norm], &dy, n, d, &mut ws.dx, &mut gr.g[self.norm]);
@@ -544,30 +548,42 @@ impl Model {
 
     /// Loss over b sequences of length t (targets < 0 are ignored). With `g`, accumulates gradients
     /// of the mean loss. Returns (sum of losses, number of target tokens).
-    pub fn forward_backward(&self, ids: &[u32], tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) {
-        let (d, nl) = (self.cfg.dim, self.cfg.layers); let n = b * t; let nd = n * d;
-        assert!(ids.len() >= n && tgt.len() >= n);
+    pub fn forward_backward(&self, ids: &[u32], tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) { self.pass(ids, None, tgt, b, t, ws, g) }
+
+    /// What `b` texts of length `t` look like on their way into layer `from`. Training the layers from there on
+    /// (`upper`) needs this once, however many steps it takes.
+    pub fn lower(&self, ids: &[u32], b: usize, t: usize, from: usize, ws: &mut Ws) -> Vec<f32> {
+        let nd = b * t * self.cfg.dim; let mut x = vec![0f32; nd]; self.embed_rows(&ids[..b * t], &mut x);
+        for l in 0..from { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) } x
+    }
+    /// The same as `forward_backward` for a model whose layers under `from` are frozen; `h` comes from `lower`.
+    pub fn upper(&self, h: &[f32], from: usize, tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) { self.pass(&[], Some((from, h)), tgt, b, t, ws, g) }
+
+    fn pass(&self, ids: &[u32], h: Option<(usize, &[f32])>, tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) {
+        let (d, nl) = (self.cfg.dim, self.cfg.layers); let n = b * t; let nd = n * d; let l0 = h.map_or(0, |x| x.0);
+        assert!((h.is_some() || ids.len() >= n) && tgt.len() >= n);
+        let start = |x: &mut [f32]| match h { Some((_, h)) => x[..nd].copy_from_slice(&h[..nd]), None => self.embed_rows(&ids[..n], x) };
         assert!(t <= self.rope_len, "sequence length {t} exceeds rope table {}", self.rope_len);
         let train = g.is_some();
         if !train {
-            let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd); self.embed_rows(&ids[..n], &mut x);
-            for l in 0..nl { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
+            let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd); start(&mut x);
+            for l in l0..nl { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
             let r = self.head_loss(&x, tgt, n, ws, None); ws.x = x; return r;
         }
         let g = g.unwrap();
         ensure(&mut ws.xs, (nl + 1) * nd);
         let mut xs = std::mem::take(&mut ws.xs); let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd);
-        self.embed_rows(&ids[..n], &mut x);
+        start(&mut x);
         let c = &self.cfg; let per_layer = 4 * n * (6 * c.dim + 2 * c.qdim() + 2 * c.kdim() + 4 * c.ffn + 7 * self.lora_r + c.heads + if c.qk_norm { 2 * c.qdim() + 2 * c.kdim() } else { 0 } + if c.gemma.is_some() { 5 * c.dim } else { 0 });
-        let keep = per_layer * nl <= ws.cache_budget;
+        let keep = per_layer * (nl - l0) <= ws.cache_budget;
         if keep { while ws.lcs.len() < nl { ws.lcs.push(Lc::default()) } } else { ws.lcs.clear() }
-        for l in 0..nl {
+        for l in l0..nl {
             xs[l * nd..(l + 1) * nd].copy_from_slice(&x[..nd]);
             if keep { self.layer_fwd(l, &mut x, b, t, &mut ws.lcs[l]) } else { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
         }
         let r = self.head_loss(&x, tgt, n, ws, Some(&mut *g));
         let mut dx = std::mem::take(&mut ws.dx); let mut xr = std::mem::take(&mut ws.xr); ensure(&mut xr, nd);
-        for l in (0..nl).rev() {
+        for l in (l0..nl).rev() {
             if keep {
                 self.layer_bwd(l, &mut dx, b, t, &ws.lcs[l], &mut ws.bw, g);
             } else {
@@ -576,7 +592,7 @@ impl Model {
                 self.layer_bwd(l, &mut dx, b, t, &ws.lc, &mut ws.bw, g);
             }
         }
-        if self.train[self.embed] {
+        if h.is_none() && self.train[self.embed] {
             let ge = &mut g.g[self.embed]; let s = self.cfg.embed_scale();
             for (i, &id) in ids[..n].iter().enumerate() { for j in 0..d { ge[id as usize * d + j] += dx[i * d + j] * s } }
         }

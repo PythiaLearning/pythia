@@ -11,6 +11,7 @@ pub mod safetensors;
 pub mod model;
 pub mod tokenizer;
 pub mod train;
+pub mod trick;
 pub mod generate;
 pub mod export;
 pub mod gguf;
