@@ -40,6 +40,25 @@ ball 0.6 at 0.8 0 0.4 sit gold
 
 `detail 2` after a round shape gives it more faces.
 
+## One body, with fur or scales
+
+`melt 0.07 { … }` joins the balls, boxes, cylinders, cones, capsules, tubes, toruses and lathes between its brackets into one
+skin, as in clay. The number says how softly they meet.
+
+```
+ginger = matte #c8691f noise #8a3f12 0.16
+melt 0.09 fur 0.055 ginger { ball 0.5 0.6 0.45 at 0 0.6 0; ball 0.38 at 0 1.35 0.1; ball 0.2 0.15 0.15 at 0 1.25 0.42 matte white }
+```
+
+- `fur 0.055` grows hairs of that length, each of the colour of the skin below it. `strands 2` makes twice as many.
+- `scales 0.07` covers what has a `coat`, or is of metal, with scales of that size: dragons, snakes, fish.
+- A shape that says `cut` takes away instead of adding: `cylinder 0.27 0.4 at 0.6 0.2 0.5 turn 90 0 0 cut` is where a wheel goes.
+- What shines, lights or lets light through stays out of the melt, as an eye does, and so does a shape that says `hard`. `all` melts everything.
+- The matter on the line of the melt is what the whole is made of. In metal, glass, wood or marble it becomes a statue, without hair.
+- `fine 150` follows small details more closely, and takes longer (80 without it).
+
+`grass 6 4 0.12 matte #6fa544` puts blades on the ground: how wide, how deep, how long.
+
 ## Where
 
 - `at x y z` puts the middle there. `sit` rests the lowest point on that height instead, which is what you want for things on a table: `ball 0.5 at 2 0 0 sit`.

@@ -49,6 +49,14 @@ pub fn make(mk: &mut Maker, _cx: &Cx, head: &str, a: &[f32], s: &[Rc<str>], said
 // ---- boards
 
 /// Letters or an SVG path, as an outline in millimetres around its middle.
+/// The same shape as a distance, for those that can melt.
+pub fn field(head: &str, a: &[f32], said: &dyn Fn(&str) -> Option<Vec<f32>>) -> Option<crate::melt::Field> {
+    use crate::melt::Field; let at = |i: usize, d: f32| a.get(i).copied().unwrap_or(d); let word = |w: &str, d: f32| said(w).map_or(d, |v| v.first().copied().unwrap_or(d));
+    Some(match head { "ball" => Field::Ball(if a.len() >= 3 { v3(a[0], a[1], a[2]) } else { V3::all(at(0, 0.5)) }), "box" => { let v = v3(at(0, 1.0), at(1, at(0, 1.0)), at(2, at(0, 1.0))) * 0.5; Field::Box(v, word("round", 0.0).min(v.x.min(v.y).min(v.z))) }
+        "cylinder" | "cone" => { let (r, h) = (at(0, 0.5), at(1, 1.0)); Field::Cone(r, word("top", if head == "cone" { 0.0 } else { r }), h, word("round", 0.0)) } "capsule" => { let (r, h) = (at(0, 0.25), at(1, 1.0)); let y = (h * 0.5 - r).max(0.0); Field::Tube(vec![(v3(0.0, -y, 0.0), r), (v3(0.0, y, 0.0), r)]) } "torus" => Field::Torus(at(0, 0.5), at(1, 0.15)),
+        "tube" => { let th = said("thick").filter(|x| !x.is_empty()).unwrap_or(vec![0.1]); let n = a.len() / 3; let p: Vec<(V3, f32)> = (0..n).map(|i| { let q = i as f32 / (n - 1).max(1) as f32 * (th.len() - 1) as f32; let j = (q.floor() as usize).min(th.len() - 1); (v3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]), th[j] + (th[(j + 1).min(th.len() - 1)] - th[j]) * (q - j as f32)) }).collect(); Field::tube(&p) }
+        "lathe" => { let q: Vec<(f32, f32)> = a.chunks(2).map(|c| (c[0].max(0.0), c[1])).collect(); let mut p = vec![]; if said("curve").is_some() || said("soft").is_some() { let f = |i: isize| q[i.clamp(0, q.len() as isize - 1) as usize]; for i in 0..q.len() - 1 { for s in 0..5 { let t = s as f32 / 5.0; let i = i as isize; let h = |a: f32, b: f32, c: f32, d: f32| 0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t); let (a, b, c, d) = (f(i - 1), f(i), f(i + 1), f(i + 2)); p.push((h(a.0, b.0, c.0, d.0).max(0.0), h(a.1, b.1, c.1, d.1))) } } p.push(*q.last().unwrap()) } else { p = q } Field::Lathe(p) } _ => return None })
+}
 pub fn flat_text(s: &str, height: Option<f32>, spacing: f32) -> Res<Vec<Part>> {
     let path = s.trim_start().starts_with(['M', 'm']).then(|| svg(s, 48).ok()).flatten().filter(|r| r.iter().any(|r| r.len() > 2)); let is = path.is_some();
     let rings = match path { Some(r) => r, None => font::write(&font::Font::new(GEIST)?, s, spacing, 24).0 }; let flip = if is { -1.0 } else { 1.0 }; let rings: Vec<Vec<flat::P>> = rings.into_iter().filter(|r| r.len() > 2).map(|r| r.into_iter().map(|q| [q[0] as f64, q[1] as f64 * flip]).collect()).collect();
