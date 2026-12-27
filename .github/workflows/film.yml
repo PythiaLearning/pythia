@@ -1,0 +1,20 @@
+# Draws a film in slices, on several machines at once, and puts them in the draft of the lab.
+name: Film
+on:
+  push:
+    branches: [teach-me]
+permissions: { contents: write }
+jobs:
+  slice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix: { n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+    env: { GH_TOKEN: "${{ github.token }}", N: "${{ matrix.n }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --release -p phidias --no-default-features --features parallel
+      - run: |
+          a=$(python3 -c "print(($N*14+.5)/30)"); b=$(python3 -c "print((($N+1)*14+.5)/30)")
+          ./target/release/phidias film film/box.phi -o f/%04d.png --size 1920x1080 --samples 20 --from $a --to $b
+          tar cf slice-$N.tar f && gh release upload teach-me-lab slice-$N.tar --clobber -R $GITHUB_REPOSITORY
