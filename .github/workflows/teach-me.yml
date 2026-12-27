@@ -5,7 +5,8 @@ permissions: { contents: write }
 jobs:
   model:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { l: [4, 6, 8, 12] } }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -14,8 +15,8 @@ jobs:
       - run: |
           cargo build --release -p pythia-core --example tm
           curl -sfL --retry 6 --retry-all-errors -o words.txt https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-usa.txt
-          wc -l words.txt; mkdir -p smol && for f in config.json tokenizer.json model.safetensors; do curl -sfL -o smol/$f https://huggingface.co/HuggingFaceTB/SmolLM2-135M/resolve/main/$f; done; ls -la smol
-          for l in 4 6 8 12; do python learn/teach-me/cut.py smol cut$l $l words.txt; for k in 1 2; do echo "== $l layers, the last $k learn"; M=cut$l K=$k N=12,24 S=4 ./target/release/examples/tm 30 0.0005 0; done; done
-          for l in 4 6 8 12; do tar czf cut$l.tgz cut$l; ls -la cut$l.tgz; done
+          mkdir -p smol && for f in config.json tokenizer.json model.safetensors; do curl -sfL --retry 6 --retry-all-errors -o smol/$f https://huggingface.co/HuggingFaceTB/SmolLM2-135M/resolve/main/$f; done
+          python learn/teach-me/cut.py smol cut${{ matrix.l }} ${{ matrix.l }} words.txt; tar czf cut${{ matrix.l }}.tgz cut${{ matrix.l }}; ls -la *.tgz
       - env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-        run: gh release view teach-me-lab >/dev/null 2>&1 || gh release create teach-me-lab --draft --title "Teach Me, the lab" --notes "The small models tried for the game. Not a version of Pythia."; gh release upload teach-me-lab cut*.tgz --clobber
+        run: gh release view teach-me-lab >/dev/null 2>&1 || gh release create teach-me-lab --draft --title "Teach Me, the lab" --notes "The small models tried for the game. Not a version of Pythia."; gh release upload teach-me-lab cut${{ matrix.l }}.tgz --clobber
+      - run: M=cut${{ matrix.l }} K=1 N=24 S=2 timeout 1500 ./target/release/examples/tm 30 0.0005 0
