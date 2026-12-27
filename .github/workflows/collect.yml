@@ -12,7 +12,4 @@ jobs:
     steps:
       - run: gh run watch $RUN -R $GITHUB_REPOSITORY --interval 20 > /dev/null || true
       - run: gh run download $RUN -R $GITHUB_REPOSITORY -p 'part-*' -D parts && find parts -name '*.mp4' | sort && mkdir film && find parts -name '*.mp4' -exec mv {} film/ \;
-      - run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-      - run: |
-          cd film; for s in a b c d; do ls $s*.mp4 | sort | sed "s/.*/file '&'/" > $s.txt; ffmpeg -v error -f concat -safe 0 -i $s.txt -c copy phidias-$s.mp4; ffprobe -v error -count_packets -select_streams v -show_entries stream=nb_read_packets,width,height -of csv phidias-$s.mp4; done
-      - run: gh release upload teach-me-lab film/phidias-*.mp4 --clobber -R $GITHUB_REPOSITORY
+      - run: gh release upload teach-me-lab film/*.mp4 --clobber -R $GITHUB_REPOSITORY
