@@ -65,7 +65,7 @@ jobs:
         run: sh install.sh && ~/.local/bin/pythia --help | head -3
       - if: runner.os == 'Windows'
         shell: powershell
-        run: Get-Content -Raw install.ps1 | iex; Get-Content -Raw install.ps1 | iex; pythia --help | Select-Object -First 3
+        run: Get-Content -Raw install.ps1 | iex; Get-Content -Raw install.ps1 | iex; pythia --help > help.txt; Get-Content help.txt -TotalCount 3
 
   wasm:
     runs-on: ubuntu-latest

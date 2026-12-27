@@ -47,7 +47,9 @@ def one(q):
         r={'0x06fdde03':st(name(t)),'0x95d89b41':st(''.join(c for c in name(t).upper() if c.isalpha())[:6]),'0x313ce567':'0x'+w(18),'0x18160ddd':'0x'+w(1e27)}.get(d,'0x'+w(1))
     return {'jsonrpc':'2.0','id':q['id'],'result':r}
 def launch(i):
-    t='0x%040x'%(0x77000000+i); START[t]=at+9_000_000+int((time.time()-T0)*7)-2_200; NEW.append((t,)); return t
+    """A new token in the next block, and five minutes go by at once."""
+    global T0
+    t='0x%040x'%(0x77000000+i); START[t]=at+9_000_000+int((time.time()-T0)*7)+3; NEW.append((t,)); T0-=320; return t
 class S(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a): pass
     def do_GET(s): b=launch(len(NEW)).encode(); s.send_response(200); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)

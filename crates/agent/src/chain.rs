@@ -300,14 +300,14 @@ impl Http {
             http: ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).user_agent(concat!("Pythia/", env!("CARGO_PKG_VERSION"), " (+https://pythialearning.fun)")).build(), record: v("PYTHIA_RECORD").map(Into::into) }
     }
     fn keep(&self, q: String, a: &J) { use std::io::Write; if let Some(p) = &self.record { let s = a.to_string(); let a = if s.len() > 300_000 { json!({"entries": a.as_array().map(|v| v.len()), "bytes": s.len()}) } else { a.clone() }; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { writeln!(f, "{}", json!({"q": q, "a": a})).ok(); } } }
-    fn wait(n: u32) { std::thread::sleep(std::time::Duration::from_millis(700u64 << n)) }
+    fn wait(n: u32) { std::thread::sleep(std::time::Duration::from_millis((700u64 << n).min(20_000))) }
     /// One request to the node, tried again when it is busy. No address of the caller, no key, nothing about the user.
     fn node(&self, body: &J) -> Res<J> {
         let b = body.to_string();
-        for n in 0..6 {
+        for n in 0..9 {
             match self.http.post(&self.node).set("Content-Type", "application/json").send_string(&b) {
-                Ok(r) | Err(ureq::Error::Status(400, r)) => { use std::io::Read; let mut s = String::new(); if r.into_reader().take(80_000_000).read_to_string(&mut s).is_err() && n < 5 { Self::wait(n); continue } return serde_json::from_str(&s).map_err(|_| "The node sent something that is not JSON".into()) }
-                Err(ureq::Error::Status(c, _)) if n == 5 || (c < 500 && c != 429) => return Err(format!("The node of Robinhood Chain answered {c}")), Err(_) if n == 5 => return Err("The node of Robinhood Chain could not be reached. Check your connection".into()), Err(_) => Self::wait(n),
+                Ok(r) | Err(ureq::Error::Status(400, r)) => { use std::io::Read; let mut s = String::new(); if r.into_reader().take(80_000_000).read_to_string(&mut s).is_err() && n < 8 { Self::wait(n); continue } return serde_json::from_str(&s).map_err(|_| "The node sent something that is not JSON".into()) }
+                Err(ureq::Error::Status(c, _)) if n == 8 || (c < 500 && c != 429) => return Err(if c == 429 { "The public node of Robinhood Chain is busy. Try again in a minute".into() } else { format!("The node of Robinhood Chain answered {c}") }), Err(_) if n >= 4 => return Err("The node of Robinhood Chain could not be reached. Check your connection".into()), Err(_) => Self::wait(n),
             }
         }
         Err("The node of Robinhood Chain does not answer".into())

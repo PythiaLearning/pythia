@@ -30,7 +30,9 @@ pub fn moved(app: &AppHandle, x: i32, y: i32) {
 }
 fn show(app: &AppHandle) -> Res<()> {
     if app.get_webview_window("pyth").is_some() { return Ok(()) }
-    let b = WebviewWindowBuilder::new(app, "pyth", WebviewUrl::App("pyth.html".into())).title("Pyth").inner_size(SMALL.0, SMALL.1).decorations(false).resizable(false).always_on_top(true).skip_taskbar(true).shadow(false).focused(false).visible(false);
+    // GTK gives a window that cannot be resized a size of its own
+    let b = WebviewWindowBuilder::new(app, "pyth", WebviewUrl::App("pyth.html".into())).title("Pyth").inner_size(SMALL.0, SMALL.1).decorations(false).resizable(cfg!(target_os = "linux")).min_inner_size(SMALL.0, SMALL.1)
+        .always_on_top(true).skip_taskbar(true).shadow(false).focused(false).visible(false);
     #[cfg(not(target_os = "macos"))]
     let b = b.transparent(true);
     let w = b.build().map_err(|e| e.to_string())?; place(app, SMALL.0, SMALL.1)?; w.show().map_err(|e| e.to_string())
