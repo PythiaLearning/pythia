@@ -85,6 +85,7 @@ About 1,700 lines of Rust and three shaders. The only things it borrows are a PN
 - A lamp lights a wall by the amount that geometry says.
 - The graphics card and the processor draw the same scene less than 1.5 levels of 255 apart. The last run: 0.13.
 - The boards of a case never share matter, and together they have exactly the volume of the box that was asked for, to a cubic millimetre: no gap in a corner or between two fingers. Eighty boxes, from 25 mm to 1.2 m.
+- Every line of a plan is compared with the outline it stands for, on hundreds of outlines with curves, letters and waves: less than 0.05 mm apart. The program does it again before it writes a file.
 - The plan is read again: parts stay on the sheet and away from each other, and the line is outside of them by half the width of the laser.
 - Every scene and every line of the guide is played.
 
