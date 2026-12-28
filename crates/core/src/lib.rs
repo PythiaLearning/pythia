@@ -24,6 +24,8 @@ pub mod block;
 pub mod big;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod shelf;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod crew;
 #[cfg(feature = "chat")]
 pub mod chat;
 #[cfg(feature = "chat")]
