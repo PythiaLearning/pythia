@@ -1,7 +1,7 @@
 //! Browser build of the Pythia engine: a tiny C ABI around pythia-core, driven from a Web Worker.
 use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::{penalized, shared, Sampler, READ}, gguf, lesson::{self, Lessons}, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
 
-struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool, talk: bool }
+struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool }
 struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)>,
     tpl: Option<ChatTemplate>, stops: Vec<u32>, lessons: Option<Lessons>, was: Vec<Vec<(u32, f32)>>, trick: Option<pythia_core::trick::Trick>, taught: String }
 static mut S: Option<St> = None;
@@ -190,21 +190,20 @@ fn remove_lora(m: &mut Model) {
     let prev = s.m.lora_on; s.m.lora_on = lora != 0 && s.m.lora_r > 0;
     let mut kv = KvCache::new(&s.m); let logits = s.m.infer(&ids, &mut kv, &mut s.ws); s.m.lora_on = prev;
     let pl = ids.len(); let shown = s.tok.decode(&ids, true).len();
-    s.gen[slot as usize & 1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: lora != 0, talk: false }); pl as i32
+    s.gen[slot as usize & 1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: lora != 0 }); pl as i32
 }
 /// A question in a conversation that goes on: only what is new since the last answer is read.
 #[no_mangle] pub extern "C" fn talk_start(p: *const u8, n: usize, seed: u32) -> i32 {
     let s = st(); let ids = s.tok.encode(&text(p, n), false); let (mut kv, have) = match s.gen[1].take() { Some(g) => (g.kv, g.ids), None => (KvCache::new(&s.m), vec![]) };
     let kept = shared(&have, &ids); kv.len = kept; let mut logits = vec![]; for c in ids[kept..].chunks(READ) { logits = s.m.infer(c, &mut kv, &mut s.ws); }
     if logits.is_empty() { return fail("the prompt is empty".into()) } let (pl, shown) = (ids.len(), s.tok.decode(&ids, true).len());
-    s.gen[1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: false, talk: true }); (pl - kept) as i32
+    s.gen[1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: false }); (pl - kept) as i32
 }
 /// Sample one token; the newly decoded text is in out_ptr/out_len. Returns -1 at end of text.
 #[no_mangle] pub extern "C" fn gen_next(slot: i32, temp: f32, top_p: f32, cont: i32) -> i32 {
     let s = st(); let g = s.gen[slot as usize & 1].as_mut().unwrap();
-    // in a conversation the words of the question, and of what it was taught, are not held against the answer
-    let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: if g.talk { 1.1 } else { 1.15 } };
-    let recent = penalized(if g.talk { &g.ids[g.prompt_len..] } else { &g.ids }, &s.stops);
+    let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: 1.1 };
+    let recent = penalized(&g.ids, g.prompt_len, &s.stops);
     let t = sm.pick(&mut g.logits, &recent, &mut g.rng);
     let end = Some(t) == s.eos || s.stops.contains(&t);
     if end && (cont == 0 || s.tpl.is_some()) { s.out.clear(); return -1; }

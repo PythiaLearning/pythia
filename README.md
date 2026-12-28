@@ -39,6 +39,14 @@ When an answer is wrong, write the right one and it learns it there. To teach it
 </p>
 <p align="center"><sub>Learning from 170,000 characters of Jane Austen: held-out loss from 4.28 to 3.54 in seven minutes, on two CPU cores.</sub></p>
 
+**Press Share, and your AI is a link.** Whoever opens it talks to it in their browser, with nothing to install, while your
+computer answers. There is no server of ours: messages are sealed between the two ends and pass through public relays
+(`crates/link`). With your computer off, a small model in the visitor's browser replies from what the link holds.
+
+<p align="center">
+  <img src="docs/share.webp" alt="On the left the app with the link of a shared AI, on the right the browser of a friend who talks to it" width="100%">
+</p>
+
 **In a terminal, type `pythia`.** Pick a model with the arrows, talk to it, write the answer it should have
 given, and it learns it on the spot.
 
@@ -60,6 +68,9 @@ pythia train Qwen/Qwen2.5-1.5B notes.txt --gpu --weights q4
 # instruction models: train on conversations, then talk to the result
 pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
 pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
+# a link that anyone can open, answered from this computer; and the other end of it
+pythia share Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct --name "My club"
+pythia talk https://pythialearning.fun/#/meet/…
 ```
 
 ## Teach one in 30 seconds
