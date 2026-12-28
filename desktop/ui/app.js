@@ -20,10 +20,10 @@ const YOURS = { model: 1, teach: 1, export: 1 };
 /** Show a page. The 3D studio is the chat's own scene, made as large as the window. */
 function go(v) {
   const on = v === 'studio' ? 'chat' : v; document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + on));
-  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (YOURS[v] ? 'model' : v === 'deck' ? 'tokens' : v)));
+  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (YOURS[v] ? 'model' : v === 'deck' ? 'tokens' : v === 'nettalk' ? 'net' : v)));
   $('tabs').hidden = !YOURS[v]; $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.t === v));
-  const m = document.querySelector('main'); m.classList.toggle('flush', on === 'chat'); m.scrollTop = 0; go.at = v;
-  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
+  const m = document.querySelector('main'); m.classList.toggle('flush', on === 'chat' || on === 'nettalk'); m.scrollTop = 0; go.at = v;
+  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'net') netLook(); if (v === 'nettalk') $('ntSay').focus(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
   Eye.page(v);
 }
 document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v)); $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));

@@ -1,0 +1,2 @@
+# AIs taken off the list of the network, one key on each line, with a word on why after a #.
+# The app and pythialearning.fun/#/network read this file. An AI on it can still be reached by its own link.
