@@ -163,6 +163,7 @@ pub struct GpuModel {
 impl GpuModel {
     /// Upload a model. Matrices are stored in `fmt`; norms, biases and LoRA adapters stay f32.
     pub fn new(m: &mut Model, fmt: WFmt) -> Res<GpuModel> {
+        if m.cfg.moe.is_some() { return Err("a mixture of experts runs on the processor only, for now: leave the graphics card out".into()) }
         let g = Gpu::new()?;
         let rope_len = m.cfg.max_pos.min(8192).max(64);
         let (c, s) = m.rope_tables(rope_len); let (lc, ls) = m.local_rope_tables(rope_len);
