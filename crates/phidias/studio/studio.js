@@ -1,8 +1,8 @@
 'use strict';
 const SCENES = __SCENES__, SAY = __SAY__, $ = i => document.getElementById(i), tx = $('tx'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const KEYS = 'melt grass box ball cylinder cone capsule torus plane floor text tube path mesh lathe group repeat camera sky sun light panel back size seconds fps film shape if else pixels sheet case board hole engrave add'.split(' '), MAT = 'matte plastic metal glass glow mirror clay wax paint velvet ceramic'.split(' '), WORDS = 'at turn scale round height depth bevel thick look lens blur focus strength color rough coat ior deep soft bump checker wood marble noise lines as top hidden closed curve sit align spacing exposure bloom shutter flat detail fade studio day dark kerf tabs margin play apart laid open lid inside cells loose'.split(' ');
-/** The app this page is in, or whose page holds it. */
-const app = () => { try { return window.__TAURI__ || (parent !== window && parent.__TAURI__) || null; } catch (e) { return null; } };
+/** The app whose page holds this one, or this one: on Windows a frame has its own way to the app, which only answers the page around it. */
+const app = () => { try { if (parent !== window && parent.__TAURI__) return parent.__TAURI__; } catch (e) {} return window.__TAURI__ || null; };
 let inside = location.hash === '#in', asleep = false; if (inside) document.body.classList.add('in'); // small, in the app's chat
 let cv = $('cv'), ctx = null, card = null, spare = null; // `card`: the graphics card at work, `spare`: put aside
 let look = { w: 1920, h: 1080, secs: 0, fps: 30 }, t = 0, job = 0, sel = 0, crew = [], dark = null, scout = null, good = '', busy = false, W = 960, H = 540, shown = 0, playing = false, cur = 0;
