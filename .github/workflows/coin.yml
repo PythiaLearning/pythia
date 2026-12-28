@@ -2,14 +2,58 @@ name: coin
 on:
   push:
     branches: [teach-me]
+concurrency:
+  group: teach-me
+  cancel-in-progress: true
 jobs:
-  shot:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb imagemagick x11-apps
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - run: xvfb-run -a -s "-screen 0 1360x900x24" python3 coin/run.py out || true
-      - run: for f in out/k*.png; do echo "@@ $f"; base64 -w 0 $f; echo; done; echo '@@ end'
+      - run: cargo test --release -p pythia-link --features net -- --ignored --nocapture
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p pythia-desktop --features selftest && cargo build --release --locked -p pythia-cli
+      - uses: actions/upload-artifact@v4
+        with: { name: bin, path: "target/release/pythia\ntarget/release/pythia-desktop" }
+  share:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: bin }
+      - run: chmod +x pythia && ./pythia pull HuggingFaceTB/SmolLM2-135M-Instruct
+      - run: timeout 600 ./pythia share HuggingFaceTB/SmolLM2-135M-Instruct --name "Test kitchen" --by "@triviaclub" --hello "Ask me about bread. I am a test, and I leave in ten minutes." --network || true
+  look:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: bin }
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-0 libappindicator3-1 xvfb x11-apps imagemagick
+      - name: From the command line, on another machine
+        run: |
+          chmod +x pythia pythia-desktop; t0=$(date +%s)
+          for i in $(seq 1 40); do ./pythia network --json > l.json 2>/dev/null; if grep -q "Test kitchen" l.json; then echo "seen $(( $(date +%s) - t0 )) s after we began to look"; break; fi; done
+          cat l.json; time ./pythia network
+          link=$(python3 -c "import json; print(next(a['link'] for a in json.load(open('l.json')) if a['name'] == 'Test kitchen'))")
+          time printf 'What is bread made of?\nAnd a croissant?\n\n' | ./pythia talk "$link"
+          for r in $(grep -A12 "pub const RELAYS" crates/link/src/lib.rs | grep -oE 'wss://[a-z0-9./-]+'); do echo "== $r"; ./pythia network --relay "$r" 2>&1 < /dev/null | grep -E "Test kitchen|Nobody|no relay" | head -2; done
+      - name: From the app
+        run: |
+          mkdir -p out; PYTHIA_SELFTEST=1 PYTHIA_SELFTEST_DIR=$PWD/out PYTHIA_SELFTEST_JS=$PWD/lab/net.js xvfb-run -a -s "-screen 0 1360x900x24" timeout 400 ./pythia-desktop > /dev/null 2>&1 &
+          for i in $(seq 1 380); do if grep -q SHARED out/log.txt 2>/dev/null; then ./pythia network; ./pythia network --json > m.json 2>/dev/null; link=$(python3 -c "import json; print(next(a['link'] for a in json.load(open('m.json')) if a['name'] == 'Second kitchen'))"); printf 'What is your name?\n\n' | ./pythia talk "$link"; break; fi; sleep 1; done
+          wait; cat out/log.txt
+          for f in out/n*.png out/error.png; do [ -f "$f" ] && convert "$f" -resize 900x -colors 64 "$f.s.png" && echo "@@ $f" && base64 -w 0 "$f.s.png" && echo; done; echo '@@ end'
