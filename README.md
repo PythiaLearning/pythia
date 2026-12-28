@@ -200,8 +200,8 @@ Or build it from source with a Rust toolchain from [rustup.rs](https://rustup.rs
 cargo install --git https://github.com/PythiaLearning/pythia pythia-cli
 ```
 
-**Releases.** `.github/workflows/release.yml` builds the installers and the command line on GitHub's Windows,
-macOS and Linux machines and attaches them to a draft release. Start it from the Actions tab (Release, Run
+**Releases.** `.github/workflows/release.yml` builds the installers and the command line on GitHub's Windows
+and Linux machines (the Mac ones on Linux too, with `desktop/mac/build.sh`) and attaches them to a draft release. Start it from the Actions tab (Release, Run
 workflow, with the version); publishing the draft creates the tag. Builds are not
 code-signed yet.
 
