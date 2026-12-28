@@ -105,7 +105,9 @@ impl ChatTemplate {
     /// Render `messages` (a JSON array of {"role", "content", ...}); `add_generation_prompt` opens the assistant turn.
     pub fn render(&self, messages: &J, tools: Option<&J>, add_generation_prompt: bool) -> Res<String> {
         let t = self.env.get_template("chat").map_err(|e| e.to_string())?;
-        let mut ctx = json!({"messages": messages, "add_generation_prompt": add_generation_prompt, "bos_token": self.bos, "eos_token": self.eos});
+        let mut ctx = json!({"messages": messages, "add_generation_prompt": add_generation_prompt, "bos_token": self.bos, "eos_token": self.eos,
+            // models that can think aloud first are asked for the answer itself
+            "enable_thinking": false});
         if let Some(t) = tools { ctx["tools"] = t.clone() }
         t.render(Value::from_serialize(&ctx)).map_err(|e| format!("chat template: {e}"))
     }

@@ -89,6 +89,10 @@ fn run_name(arg: &str) -> String { arg.trim_end_matches('/').rsplit('/').next().
 fn load_for(dir: &Path, a: &Args, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if gpu_fmt(a).is_some() && !scratch && !a.has("full") { ok(io::load_dir_lazy(dir)) } else { load(dir, scratch, seed) }
 }
+/// The same, to answer: on the processor the matrices are kept in 8 bits.
+fn load_to_answer(dir: &Path, a: &Args) -> (Model, Tokenizer) {
+    let (mut m, tok) = ok(io::load_dir_lazy(dir)); if gpu_fmt(a).is_none() { ok(m.quicken()) } (m, tok)
+}
 fn load(dir: &Path, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if scratch { return (Model::random(ok(io::load_config(dir)), seed), ok(io::load_tokenizer(dir))) }
     ok(io::load_dir(dir))
@@ -130,7 +134,7 @@ fn main() {
         }
         "train" => train(&a),
         "generate" => {
-            let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_for(dir, &a, false, 0);
+            let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let prompt = a.s("prompt").unwrap_or("");
             let s = Sampler { temperature: a.f("temp", 0.8) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.95) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
@@ -142,19 +146,19 @@ fn main() {
             } else { print!("{prompt}"); (tok.encode(prompt, true), m.cfg.eos.clone()) };
             std::io::stdout().flush().ok();
             let mut acc: Vec<u32> = vec![]; let mut shown = 0usize;
-            let t0 = Instant::now();
-            let mut show = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true);
+            let t0 = Instant::now(); let mut first = None;
+            let mut show = |t: u32| { first.get_or_insert_with(Instant::now); acc.push(t); let txt = tok.decode(&acc, true);
                 if !txt.ends_with('\u{FFFD}') { print!("{}", &txt[shown.min(txt.len())..]); shown = txt.len(); std::io::stdout().flush().ok(); }
                 true };
             let out = match gpu_fmt(&a) {
                 Some(f) => { let mut g = gpu_model(&mut m, f); gpu_generate(&mut g, &ids, a.u("max", 200), &s, a.u("seed", 0) as u64, &stop, &mut show) }
                 None => generate(&mut m, &ids, a.u("max", 200), &s, a.u("seed", 0) as u64, &stop, &mut show),
             };
-            eprintln!("\n[{} tokens, {:.1} tok/s]", out.len(), out.len() as f64 / t0.elapsed().as_secs_f64());
+            let f = first.unwrap_or(t0); eprintln!("\n[{} tokens, {:.1} tok/s, first after {:.2} s]", out.len(), out.len().saturating_sub(1) as f64 / f.elapsed().as_secs_f64().max(1e-9), f.duration_since(t0).as_secs_f64());
         }
         "chat" => {
             // a conversation in the terminal, with the model's own chat template
-            let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_for(dir, &a, false, 0);
+            let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let tpl = template(dir); let stop = tpl.stop_tokens(&tok, &m.cfg.eos);
             let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
@@ -178,7 +182,7 @@ fn main() {
             }
         }
         "serve" => {
-            let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_for(dir, &a, false, 0);
+            let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let host = a.s("host").unwrap_or("127.0.0.1"); let port = a.u("port", 8080);
             let l = std::net::TcpListener::bind((host, port as u16)).unwrap_or_else(|e| die(&format!("{host}:{port}: {e}. Try another --port")));
@@ -425,7 +429,7 @@ fn watch(a: &Args) {
 
 fn agent(a: &Args) {
     use pythia_agent::{memory::Memory, run::{Agent, Event}};
-    let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_for(dir, a, false, 0);
+    let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, a);
     if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
     let tpl = template(dir); let mem = ok(Memory::open(Path::new(a.s("memory").unwrap_or("memory.jsonl"))));
     let mut ag = Agent::new(&tpl, &tok, &m.cfg.eos);

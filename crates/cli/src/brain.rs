@@ -115,7 +115,7 @@ impl Open {
         if want {
             let f = c.fmt.unwrap_or_else(|| if p as f64 * 2.0 <= 3e9 { WFmt::F16 } else if p as f64 * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 });
             self.gm = Some(GpuModel::new(&mut self.m, f)?); self.device = format!("{} · {}", info.map(|i| i.name).unwrap_or_else(|| "GPU".into()), match f { WFmt::F32 => "32-bit", WFmt::F16 => "16-bit", WFmt::Q8 => "8-bit", WFmt::Q4 => "4-bit" });
-        } else { self.m.materialize()?; self.device = format!("processor · {} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)) }
+        } else { self.m.quicken()?; self.device = format!("processor · {} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)) }
         Ok(())
     }
 }
@@ -169,6 +169,7 @@ fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tel
     let rows = lesson::rows(&before, texts.iter().map(|s| s.as_str())); let mut ls = Lessons::new(&o.tok, tpl, &rows, 512.min(o.m.cfg.max_pos), false)?;
     let title = match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } };
     let gpu = o.gm.is_some(); if o.m.lora_r == 0 { o.m.add_lora(16, 32.0, &TARGETS, 0); if gpu { o.place(comp)? } } else if let Some(g) = o.gm.as_mut() { g.lora_on = true }
+    if o.gm.is_none() { o.m.materialize()? } // learning reads the weights in full
     o.m.lora_on = true; o.se = None; o.gs = None; let lr = if o.m.n_params() < 300_000_000 { 5e-4 } else { 3e-4 };
     let (t0, mut done, mut first) = (Instant::now(), 0f32, 0f32); let mut trained_at = None;
     let r = teach::teach(&mut o.m, &mut o.gm, &mut ls, lr, true, |n, m| {
@@ -179,6 +180,7 @@ fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tel
         };
         let secs = trained_at.map_or(t0.elapsed(), |t: Instant| t.elapsed()).as_secs_f64(); tell.send(Tell::Learning { step, done: done.min(1.0), read, secs, moved: teach::moved(m) }).ok(); !stop.load(Ordering::SeqCst)
     });
+    if o.m.is_quick() { o.m.release() }
     if r.steps == 0 && r.stopped { return Err("Stopped before it learned anything".into()) }
     let mut slug: String = o.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
     let out = home().join("runs").join(format!("{}-{:x}", slug.trim_matches('-'), now())); io::save_adapter_dir(&o.m, &o.name, &out)?;

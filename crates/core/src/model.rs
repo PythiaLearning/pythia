@@ -3,7 +3,7 @@
 //! QKV bias (Qwen2), QK norm (Qwen3), Gemma 3 (sliding windows, sandwich norms, GELU gates),
 //! tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
-use crate::{config::Cfg, gemm::*, safetensors::StFile, util::*, Res};
+use crate::{config::Cfg, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
 
 #[derive(Clone, Debug)]
@@ -35,6 +35,8 @@ pub struct Model {
     /// from these memory-mapped files one at a time, so a large model never needs a full copy in RAM.
     pub src: Option<Arc<Vec<StFile>>>,
     lazy_build: bool,
+    /// The base matrices in 8 bits, to answer on a processor (see `quicken`).
+    fast: Option<Arc<Vec<Option<Q8>>>>,
     cos: Vec<f32>,
     sin: Vec<f32>,
     /// the same tables for Gemma's sliding-window layers
@@ -144,7 +146,7 @@ impl Model {
     pub fn skeleton(cfg: Cfg) -> Model { Model::skeleton_with(cfg, false) }
     fn skeleton_with(cfg: Cfg, lazy: bool) -> Model {
         let mut m = Model { cfg: cfg.clone(), p: vec![], names: vec![], shapes: vec![], train: vec![], embed: 0, layers: vec![], norm: 0, head: None,
-            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
+            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, fast: None, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
         let (d, f, qd, kd) = (cfg.dim, cfg.ffn, cfg.qdim(), cfg.kdim());
         m.embed = m.add("model.embed_tokens.weight".into(), vec![cfg.vocab, d], 0.0);
         for i in 0..cfg.layers {
@@ -227,6 +229,19 @@ impl Model {
         for i in 0..self.p.len() { if self.p[i].is_empty() && self.numel(i) > 0 { let w = self.weight(i)?.into_owned(); self.p[i] = w } }
         Ok(())
     }
+    /// Make the base matrices ready to answer on a processor: in 8 bits, read from the files one at a time, so that
+    /// a model of 1.5 billion weights takes 1.7 GB and not 6. Small models stay as they are.
+    pub fn quicken(&mut self) -> Res<()> {
+        if self.fast.is_some() { self.release(); return Ok(()) } if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
+        let mut v = Vec::with_capacity(self.p.len());
+        for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
+        self.fast = Some(Arc::new(v)); self.release(); Ok(())
+    }
+    /// Give back the memory of the matrices that are also in the files. Learning reads them again.
+    pub fn release(&mut self) { if self.src.is_some() { for i in 0..self.p.len() { if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.train[i] { self.p[i] = vec![] } } } }
+    /// Forget the 8-bit copy, when the weights under it change.
+    pub fn unquicken(&mut self) { self.fast = None }
+    pub fn is_quick(&self) -> bool { self.fast.is_some() }
     /// Weights of the base model (LoRA adapters not counted).
     pub fn n_params(&self) -> usize { (0..self.p.len()).filter(|&i| !self.names[i].contains("lora_")).map(|i| self.numel(i)).sum() }
     pub fn n_trainable(&self) -> usize { self.p.iter().zip(&self.train).filter(|x| *x.1).map(|x| x.0.len()).sum() }
@@ -348,6 +363,14 @@ impl Model {
             let r = self.lora_r; ensure(u, n * r);
             gemm(n, r, l.inp, x, l.inp, 1, &self.p[a], 1, l.inp, u, r, false, 1.0);
             gemm(n, l.out, r, u, r, 1, &self.p[bm], 1, r, y, l.out, true, self.lora_scale);
+        }
+    }
+    /// The same from the 8-bit weights when they are there: only to answer, never to learn.
+    fn lin8(&self, fast: Option<&Vec<Option<Q8>>>, l: &Lin, x: &[f32], n: usize, y: &mut Vec<f32>, u: &mut Vec<f32>, x8: &mut X8) {
+        let Some(q) = fast.and_then(|f| f[l.w].as_ref()) else { return self.lin_fwd(l, x, n, y, false, u) }; ensure(y, n * l.out); q.mul(x, n, y, x8);
+        if let Some(b) = l.b { let b = &self.p[b]; for i in 0..n { for j in 0..l.out { y[i * l.out + j] += b[j] } } }
+        if let (Some(a), Some(bm), true) = (l.la, l.lb, self.lora_on) {
+            let r = self.lora_r; ensure(u, n * r); gemm(n, r, l.inp, x, l.inp, 1, &self.p[a], 1, l.inp, u, r, false, 1.0); gemm(n, l.out, r, u, r, 1, &self.p[bm], 1, r, y, l.out, true, self.lora_scale);
         }
     }
     /// dx (+)= dy W (+ LoRA path); accumulates weight / bias / LoRA grads when trainable.
@@ -659,14 +682,14 @@ impl Model {
         let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) }
         let cfg = self.cfg.clone(); let (d, n, qd, kd, hd) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim);
         let (nh, rep) = (cfg.heads, cfg.heads / cfg.kv_heads); let p0 = kv.len; let tot = p0 + n; let sc = cfg.attn_scale();
-        let mut x = vec![0f32; n * d]; self.embed_rows(toks, &mut x);
+        let mut x = vec![0f32; n * d]; let fast = self.fast.clone(); let fast = fast.as_deref(); let mut x8 = X8::default(); match fast.and_then(|f| f[self.embed].as_ref()) { Some(q) => { for (i, &t) in toks.iter().enumerate() { q.row(t as usize, &mut x[i * d..]) } let s = cfg.embed_scale(); if s != 1.0 { for v in &mut x { *v *= s } } } None => self.embed_rows(toks, &mut x) }
         let c = &mut ws.lc;
         for li in 0..cfg.layers {
             let ly = self.layers[li].clone(); let win = cfg.window(li);
             rms_fwd(&x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
-            self.lin_fwd(&ly.q, &c.y1, n, &mut c.q, false, &mut c.uq);
-            self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk);
-            self.lin_fwd(&ly.v, &c.y1, n, &mut c.v, false, &mut c.uv);
+            self.lin8(fast, &ly.q, &c.y1, n, &mut c.q, &mut c.uq, &mut x8);
+            self.lin8(fast, &ly.k, &c.y1, n, &mut c.k, &mut c.uk, &mut x8);
+            self.lin8(fast, &ly.v, &c.y1, n, &mut c.v, &mut c.uv, &mut x8);
             self.qk_fwd(&ly, c, n);
             self.rope(win > 0, &mut c.q[..n * qd], n, n, nh, p0, false);
             self.rope(win > 0, &mut c.k[..n * kd], n, n, cfg.kv_heads, p0, false);
@@ -685,18 +708,18 @@ impl Model {
                 let o = unsafe { po.slice(h * hd, (n - 1) * qd + hd) };
                 gemm_st(n, hd, tot, &s, tot, 1, &vv[g * hd..], kd, 1, o, qd, false, 1.0);
             });
-            self.attn_out(&ly, c, n, &mut x);
+            if fast.is_some() { self.lin8(fast, &ly.o, &c.o, n, &mut c.ao, &mut c.uo, &mut x8); match ly.pa { Some(w) => { rms_fwd(&c.ao, &self.p[w], n, d, cfg.eps, &mut c.axh, &mut c.ars, &mut c.py); add_into(&mut x, &c.py, n * d) } None => add_into(&mut x, &c.ao, n * d) } } else { self.attn_out(&ly, c, n, &mut x) }
             rms_fwd(&x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
-            self.lin_fwd(&ly.g, &c.y2, n, &mut c.gt, false, &mut c.ug);
-            self.lin_fwd(&ly.u, &c.y2, n, &mut c.up, false, &mut c.uu);
+            self.lin8(fast, &ly.g, &c.y2, n, &mut c.gt, &mut c.ug, &mut x8);
+            self.lin8(fast, &ly.u, &c.y2, n, &mut c.up, &mut c.uu, &mut x8);
             swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);
-            self.mlp_out(&ly, c, n, &mut x);
+            if fast.is_some() { self.lin8(fast, &ly.d, &c.s, n, &mut c.fo, &mut c.ud, &mut x8); match ly.pf { Some(w) => { rms_fwd(&c.fo, &self.p[w], n, d, cfg.eps, &mut c.fxh, &mut c.frs, &mut c.py); add_into(&mut x, &c.py, n * d) } None => add_into(&mut x, &c.fo, n * d) } } else { self.mlp_out(&ly, c, n, &mut x) }
         }
         kv.len = tot;
         let last = &x[(n - 1) * d..n * d]; let mut xh = vec![]; let mut rs = vec![]; let mut y = vec![];
         rms_fwd(last, &self.p[self.norm], 1, d, cfg.eps, &mut xh, &mut rs, &mut y);
         let mut lg = vec![0f32; cfg.vocab];
-        gemm(1, cfg.vocab, d, &y, d, 1, &self.p[self.head_w()], 1, d, &mut lg, cfg.vocab, false, 1.0);
+        match fast.and_then(|f| f[self.head_w()].as_ref()) { Some(q) => q.mul(&y, 1, &mut lg, &mut x8), None => gemm(1, cfg.vocab, d, &y, d, 1, &self.p[self.head_w()], 1, d, &mut lg, cfg.vocab, false, 1.0) }
         lg
     }
 }

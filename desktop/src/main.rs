@@ -45,7 +45,7 @@ impl Loaded {
         let dev = resolve(c, self.m.n_params());
         match dev {
             Dev::Gpu(f) => if self.gpu.as_ref().map_or(true, |g| g.fmt != f) { self.off_gpu(); self.gpu = Some(GpuModel::new(&mut self.m, f)?) },
-            Dev::Cpu => self.m.materialize()?,
+            Dev::Cpu => self.m.quicken()?,
         }
         Ok(dev)
     }
