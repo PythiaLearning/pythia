@@ -6,6 +6,7 @@ root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); out
 r = os.path.join(b, 'examples', 'relay' + x); relay = subprocess.Popen([r if os.path.exists(r) else os.path.join(b, 'relay' + x), '7111', '7112'], stdout=subprocess.PIPE); relay.stdout.readline(); R = 'ws://127.0.0.1:7111,ws://127.0.0.1:7112'; cli = os.path.join(b, 'pythia' + x); tmp = tempfile.mkdtemp(prefix='pythia-net-')
 def share(name, *more): return subprocess.Popen([cli, 'share', sys.argv[2], '--name', name, '--relay', R, '--keep', os.path.join(tmp, name + '.json'), *more], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 def listed(): return json.loads(subprocess.run([cli, 'network', '--json', '--relay', R], capture_output=True, text=True, encoding='utf-8', stdin=subprocess.DEVNULL, timeout=60).stdout)
+if not os.path.isdir(sys.argv[2]): subprocess.run([cli, 'pull', sys.argv[2]], cwd=tmp, check=True) # once, for the two that share it
 two = [share('Night Trader', '--by', '@zoe', '--hello', 'Ask me about charts and candles.', '--network'), share('Private one')]
 env = dict(os.environ, PYTHIA_SELFTEST='1', PYTHIA_SELFTEST_DIR=out, PYTHIA_SELFTEST_JS=os.path.join(root, 'desktop', 'tests', 'network.js'), PYTHIA_RELAYS=R); log = os.path.join(out, 'log.txt')
 if os.path.exists(log): os.remove(log)
