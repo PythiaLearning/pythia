@@ -6,7 +6,7 @@ root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); sys
 out = os.path.abspath(sys.argv[1]); os.makedirs(out, exist_ok=True); s = fake_pons.start(); home = os.environ.get('COIN_HOME') or tempfile.mkdtemp(prefix='pythia-coin-'); log = os.path.join(out, 'log.txt')
 if os.path.exists(log): os.remove(log)
 env = dict(os.environ, PYTHIA_HOME=home, XDG_DATA_HOME=home, PYTHIA_PONS='http://127.0.0.1:8962', NO_PROXY='127.0.0.1', no_proxy='127.0.0.1', PYTHIA_SELFTEST='1', PYTHIA_SELFTEST_DIR=out, PYTHIA_SELFTEST_JS=os.path.join(root, 'desktop', 'tests', 'coin.js'))
-app = subprocess.Popen([os.path.join(root, 'target', 'release', 'pythia-desktop' + ('.exe' if os.name == 'nt' else ''))], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); threading.Timer(600, app.kill).start(); seen = 0; text = ''
+app = subprocess.Popen([os.path.join(root, 'target', 'release', 'pythia-desktop' + ('.exe' if os.name == 'nt' else ''))], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); stop = threading.Timer(600, app.kill); stop.daemon = True; stop.start(); seen = 0; text = ''
 while app.poll() is None or seen < len(text):
     try: text = open(log, encoding='utf-8', errors='replace').read()
     except OSError: pass

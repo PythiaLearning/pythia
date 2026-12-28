@@ -101,6 +101,7 @@ Robinhood Chain: Pons pays the gas, and the creator fees go to your wallet.
 <p align="center">
   <img src="docs/launch.webp" alt="A coin in the chat of Pythia: its picture, the name and ticker found by the model, and the button that launches it" width="80%">
 </p>
+<p align="center"><sub>A made-up coin, named by Qwen2.5 1.5B, on a test server.</sub></p>
 
 - **It takes a Pons key**, free, made on their site with your wallet. It stays on this computer. Pythia never asks for a
   private key.
