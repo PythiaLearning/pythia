@@ -708,10 +708,14 @@ impl Model {
         out
     }
 
+    /// The same for a model used in place, with the logits of the last `last` tokens, one after the other.
+    pub fn infer_last(&mut self, toks: &[u32], kv: &mut KvCache, last: usize) -> Vec<f32> {
+        let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) } let b = self.big.clone().expect("a model used in place"); let lg = b.infer(self, toks, &mut kv.said, kv.len, last); kv.len = need; lg
+    }
     /// Incremental forward for generation. Returns logits of the last token.
     pub fn infer(&mut self, toks: &[u32], kv: &mut KvCache, ws: &mut Ws) -> Vec<f32> {
+        if self.big.is_some() { return self.infer_last(toks, kv, 1) }
         let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) }
-        if let Some(b) = self.big.clone() { let lg = b.infer(self, toks, &mut kv.said, kv.len, 1); kv.len = need; return lg }
         let cfg = self.cfg.clone(); let (d, n, qd, kd, hd) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim);
         let (nh, rep) = (cfg.heads, cfg.heads / cfg.kv_heads); let p0 = kv.len; let tot = p0 + n; let sc = cfg.attn_scale();
         let mut x = vec![0f32; n * d]; let fast = self.fast.clone(); let fast = fast.as_deref(); let mut x8 = X8::default(); match fast.and_then(|f| f[self.embed].as_ref()) { Some(q) => { for (i, &t) in toks.iter().enumerate() { q.row(t as usize, &mut x[i * d..]) } let s = cfg.embed_scale(); if s != 1.0 { for v in &mut x { *v *= s } } } None => self.embed_rows(toks, &mut x) }
