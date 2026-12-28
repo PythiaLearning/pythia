@@ -2,7 +2,7 @@ name: Mac
 on: { push: { branches: [teach-me], paths: ['mac/**', '.github/workflows/mac.yml'] } }
 jobs:
   mac:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-14, macos-15, macos-26, macos-15-intel, macos-26-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
