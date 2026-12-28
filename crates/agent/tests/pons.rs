@@ -21,9 +21,9 @@ fn what_a_message_asks_for() {
 fn what_a_model_answers() {
     let p = |s: &str, i: &str| picks(s, i).into_iter().map(|(n, t)| format!("{n}/{t}")).collect::<Vec<_>>().join(" ");
     assert_eq!(p("Night Cat | NCAT\n2. **Moon Paw** | $PAW\n- Trader's Whiskers (WHISK)\nMoon Paw | OTHER\nName | TICKER\nSure! Here are the names you asked for:", "a cat"), "Night Cat/NCAT Moon Paw/PAW Traders Whiskers/WHISKERS");
-    assert_eq!(p("<think>Bad | IDEA</think>\nGood One - GOOD\nCat: CATS\nx | 12\ny | a b c\n | NONE\nThird One | THIRD", ""), "Good One/GOOD Cat/CAT Third One/THIRD"); assert_eq!(p("I am sorry, I cannot do that.", "a sleepy banana"), "Sleepy Banana/SLEEPY"); assert_eq!(p("", ""), "");
+    assert_eq!(p("<think>Bad | IDEA</think>\nGood One - GOOD\nCat: CATS\nx | 12\ny | a b c\n | NONE\nThird One | THIRD", ""), "Good One/GOOD Cat/CAT Third One/THIRD"); assert_eq!(p("I am sorry, I cannot do that.", "a sleepy banana"), "Sleepy Banana/BANANA"); assert_eq!(p("", ""), "");
     // what small models really answered: letters made up, a list that goes on with the examples
-    assert_eq!(p("Night Trader | NIGHTTR\nPenguin Vault | PVT\nCigar Noir | CIGAR\nRobonauts | ROBOTS\nBank Boss | BANK boss", "x"), "Night Trader/TRADER Penguin Vault/PVT Cigar Noir/CIGAR Robonauts/ROBONAUT Bank Boss/BOSS");
+    assert_eq!(p("Night Trader | NIGHTTR\nPenguin Vault | PVT\nCigar Noir | CIGAR\nRobonauts | ROBOTS\nBank Boss | BANK boss", "x"), "Night Trader/TRADER Penguin Vault/PVT Cigar Noir/CIGAR Robonauts/ROBONAUT Bank Boss/BANKBOSS");
     assert_eq!(p("Monday Grandma | MGRAN\nWet Grandma | WETG\nUmbrella Grandma | UMBRA", "my grandmother's lasagna"), "Grandmother Lasagna/LASAGNA"); assert!(p("Rainy Monday | RAINY", "a monday").starts_with("Rainy Monday/RAINY"));
     assert_eq!(name("  a   name — that is much, much too long to be the name of a coin "), "a name that is much much too"); assert_eq!(name("Pneumonoultramicroscopicsilicovolcano"), "Pneumonoultramicroscopicsilicovo"); assert_eq!(symbol("$be st-coin-ever!"), "BESTCOINEV");
     for (i, n, s) in [("a cat that trades at night", "Cat Trades Night", "TRADES"), ("un canard qui fume un cigare", "Canard Fume Cigare", "CIGARE"), ("", "", "")] { assert_eq!(plain(i), (n.to_string(), s.to_string())) }

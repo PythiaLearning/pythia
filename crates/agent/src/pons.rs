@@ -99,7 +99,7 @@ pub fn picks(text: &str, idea: &str) -> Vec<(String, String)> {
 /// A name and a ticker made from the words of the idea alone, for when no model is open or none of its lines will do.
 pub fn plain(idea: &str) -> (String, String) {
     const SMALL: [&str; 44] = ["a", "an", "the", "that", "who", "which", "is", "are", "was", "of", "on", "in", "at", "to", "and", "with", "my", "his", "her", "its", "for", "un", "une", "le", "la", "les", "des", "du", "de", "qui", "que", "est", "sur", "dans", "et", "avec", "mon", "ma", "mes", "son", "sa", "au", "aux", "d"];
-    let all = name(&idea.replace(['\'', '’'], " ").chars().take(120).collect::<String>().split_whitespace().filter(|w| !SMALL.contains(&w.to_lowercase().as_str())).take(3).collect::<Vec<_>>().join(" "));
+    let all = name(&idea.replace(['\'', '’'], " ").chars().take(120).collect::<String>().split_whitespace().filter(|w| w.chars().count() > 1 && !SMALL.contains(&w.to_lowercase().as_str())).take(3).collect::<Vec<_>>().join(" "));
     let n: String = all.split(' ').map(|w| { let mut c = w.chars(); c.next().map(|x| x.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }).collect::<Vec<_>>().join(" "); let s = symbol(n.split(' ').max_by_key(|w| w.len().min(6)).unwrap_or("")); (n, s.chars().take(8).collect())
 }
 
