@@ -220,7 +220,7 @@ async function send() {
   if (!adr && !card && !C.to3d && ASKS.test(v)) { send.on = true; coin = await invoke('coin_wanted', { text: v }).catch(() => null); send.on = false; } const scene = !adr && !card && !coin && (C.to3d || IN3D.test(v)), talk = !adr && !scene && !card && !coin;
   if (talk && !S.model && waits()) return toast(D.on ? 'It answers the first one first.' : 'Your AI has to be here first.');
   $('say').value = ''; fit($('say')); C.edit = -1; C.err = null; C.learned = null;
-  if (!C.chat) C.chat = { id: newId(), title: v.replace(/\s+/g, ' ').slice(0, 60), created: now(), opt: { ...C.opt }, messages: [] };
+  if (!C.chat) C.chat = { id: newId(), title: v[0].toUpperCase() + v.slice(1).replace(/\s+/g, ' ').slice(0, 59), created: now(), opt: { ...C.opt }, messages: [] };
   C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : card ? 'card' : coin ? 'coin' : '3d' }) });
   if (adr) return tokenHere(adr[0]); if (card) return sharedHere(v); if (coin) return coinHere(coin); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
   if (!S.model) { C.chat.updated = now(); paintThread(true); await save(); listChats(); return; } return reply();
