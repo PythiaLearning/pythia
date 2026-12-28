@@ -4,16 +4,12 @@ on:
     branches: [teach-me]
 jobs:
   shot:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb imagemagick x11-apps
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.12" }
-      - run: python coin/run.py out || true
-        shell: bash
-        env: { PYTHONIOENCODING: utf-8 }
-      - shell: bash
-        run: for f in out/k*.png; do echo "@@ $f"; base64 -w 0 $f; echo; done; echo '@@ end'
+      - run: xvfb-run -a -s "-screen 0 1360x900x24" python3 coin/run.py out || true
+      - run: for f in out/k*.png; do echo "@@ $f"; base64 -w 0 $f; echo; done; echo '@@ end'
