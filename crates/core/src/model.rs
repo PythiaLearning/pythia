@@ -248,6 +248,7 @@ impl Model {
     pub fn unquicken(&mut self) { self.fast = None; self.big = None }
     pub fn is_quick(&self) -> bool { self.fast.is_some() || self.big.is_some() }
     pub fn is_big(&self) -> bool { self.big.is_some() }
+    #[cfg(not(target_arch = "wasm32"))] pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.big.as_ref()?.shelf() }
     pub(crate) fn rope_now(&self) -> (&[f32], &[f32]) { (&self.cos, &self.sin) }
     /// Weights of the base model (LoRA adapters not counted).
     pub fn n_params(&self) -> usize { (0..self.p.len()).filter(|&i| !self.names[i].contains("lora_")).map(|i| self.numel(i)).sum() }
