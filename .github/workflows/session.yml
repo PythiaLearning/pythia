@@ -1,0 +1,15 @@
+name: Session
+on: { push: { branches: [teach-me], paths: ['rec/**', '.github/workflows/session.yml'] } }
+jobs:
+  session:
+    name: The first minutes in the app, recorded
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb scrot imagemagick x11-apps libxdo-dev
+      - run: cargo build --release --locked -p pythia-desktop --features selftest
+      - run: |
+          export PYTHIA_SELFTEST=1 PYTHIA_SELFTEST_DIR=$PWD/out PYTHIA_SELFTEST_JS=$PWD/rec/session.js GTK_THEME=Adwaita:dark WEBKIT_DISABLE_DMABUF_RENDERER=1
+          timeout 3600 xvfb-run -a -s "-screen 0 1280x840x24" ./target/release/pythia-desktop 2>&1 | grep -v -i "warn\|libEGL\|dbus" || true
+          for f in out/*.png; do convert $f -resize 640x -quality 60 $f.jpg; echo "PIC $(basename $f) $(base64 -w0 $f.jpg)"; done; tail -1 out/log.txt | grep PASSED
