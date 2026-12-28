@@ -42,7 +42,7 @@
       <p class="note" id="plainNote" hidden>This model only continues text: it was never taught to hold a conversation. For a real chat, choose another one in Your AI.</p>
       <div class="thread" id="thread"><div id="flow"></div><iframe id="eye" title="The 3D scene" hidden></iframe></div>
       <div class="foot">
-        <div class="lessonbar" id="lessonBar" hidden><i id="lessonFill"></i><span id="lessonText"></span><button type="button" class="btn sm hot" id="lessonGo">Teach it</button><button type="button" class="btn sm ghost" id="lessonStop" hidden>Stop</button><button type="button" class="btn sm" id="lessonAsk" hidden>Ask it again</button></div>
+        <div class="lessonbar" id="lessonBar" hidden><i id="lessonFill"></i><span id="lessonText"></span><form id="lessonName" hidden><input class="field" id="lessonAs" maxlength="60" placeholder="Its name" spellcheck="false" autocomplete="off" aria-label="Its name"><button class="btn sm">Name it</button></form><button type="button" class="btn sm hot" id="lessonGo">Teach it</button><button type="button" class="btn sm ghost" id="lessonStop" hidden>Stop</button><button type="button" class="btn sm" id="lessonAsk" hidden>Ask it again</button></div>
         <form class="ask" id="ask"><textarea id="say" rows="1" placeholder="Ask anything" aria-label="Your message"></textarea>
           <div class="tools"><button type="button" class="tog" id="to3d" aria-pressed="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3z"/><path d="M3.8 6.4L10 10l6.2-3.6M10 10v7.2"/></svg>3D scene</button><span class="hint" id="askHint"></span><span class="gap"></span><button class="send" id="sendBtn" aria-label="Send"><svg class="ic" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.6M5 9.4l5-5 5 5"/></svg></button><button type="button" class="send" id="haltBtn" aria-label="Stop" hidden><i></i></button></div></form>
         <div class="ex" id="ideas"></div>
@@ -63,13 +63,13 @@
           <div class="card">
             <h2>On this computer</h2>
             <div class="mlist" id="mlist"></div>
-            <button type="button" class="lnk" id="openDir">Open a folder that holds a model…</button><button type="button" class="lnk" id="openShared">Open an AI somebody gave you (.pythia)…</button>
+            <div class="lnks"><button type="button" class="lnk" id="openDir">Open a folder that holds a model…</button><button type="button" class="lnk" id="openShared">Open an AI somebody gave you (.pythia)…</button></div>
           </div>
           <div class="card">
             <h2>Get another one</h2>
             <div class="mlist" id="shelf"></div>
             <div class="bar" id="dlbar" hidden><i></i></div>
-            <p class="msg" id="dlmsg" role="status"></p>
+            <div class="told"><p class="msg" id="dlmsg" role="status"></p><button type="button" class="btn ghost sm" id="dlAgain" hidden>Try again</button></div>
             <details><summary>Any other model from Hugging Face</summary>
               <p class="mid" style="font-size:13.5px;margin:8px 0 10px">Llama, Mistral, Qwen2, Qwen3, Gemma 3 or SmolLM2.</p>
               <div class="row"><input class="field mono" id="repo" placeholder="organisation/model" spellcheck="false" aria-label="Hugging Face model id"><button type="button" class="btn" id="dl">Download</button></div>
@@ -96,9 +96,13 @@
         </div>
         <div>
           <div class="card">
-            <h2>Training</h2>
-            <div class="seg" id="effort" role="group" aria-label="Effort"><button data-s="150" aria-pressed="false">Quick</button><button data-s="400" aria-pressed="true">Standard</button><button data-s="1200" aria-pressed="false">Deep</button></div>
-            <details><summary>Advanced</summary>
+            <h2>How long it studies</h2>
+            <div class="seg" id="effort" role="group" aria-label="How long it studies"><button data-s="150" aria-pressed="false">Quick</button><button data-s="400" aria-pressed="true">Standard</button><button data-s="1200" aria-pressed="false">Deep</button></div>
+            <label class="goon" id="goOn" hidden><input type="checkbox" id="goOnBox" checked> <span>Go on from <b id="goOnName"></b> and keep what it already learned</span></label>
+            <div class="row" style="margin-top:14px"><button class="btn hot" id="trainBtn">Teach it</button><button class="btn ghost" id="stopBtn" hidden>Stop</button></div>
+            <div class="bar" id="tbar" hidden><i></i></div>
+            <div class="told"><p class="msg" id="tmsg" role="status"></p><button class="btn sm" id="afterTrain" hidden>Talk to it</button></div>
+            <details id="tAdv"><summary>Advanced</summary>
               <div class="opts">
                 <label>Steps<input id="oSteps" type="number" min="1" value="400"></label>
                 <label>Adapter rank<select id="oRank"><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
@@ -106,19 +110,16 @@
                 <label>Context (tokens)<select id="oSeq"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
                 <label>Batch<select id="oBatch"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
               </div>
-            </details>
-            <label class="goon" id="goOn" hidden><input type="checkbox" id="goOnBox"> <span>Go on from <b id="goOnName"></b> and keep what it already learned</span></label>
-            <div class="row" style="margin-top:14px"><button class="btn hot" id="trainBtn">Start training</button><button class="btn ghost" id="stopBtn" hidden>Stop</button><span class="mid" id="tdev" style="font-size:13px"></span></div>
             <div class="kpis">
               <div><b id="kStep">–</b><span>step</span></div>
               <div><b id="kBase">–</b><span>held-out loss, before</span></div>
-              <div><b id="kBest" style="color:var(--hot)">–</b><span>held-out loss, now</span></div>
+              <div><b id="kBest" style="color:var(--hott)">–</b><span>held-out loss, now</span></div>
               <div><b id="kSpeed">–</b><span>tokens / s</span></div>
             </div>
             <canvas id="chart" aria-label="Loss during training"></canvas>
             <div class="legend"><span><i style="background:var(--mid)"></i>training loss</span><span><i style="background:var(--hot)"></i><span id="lgVal">held-out loss (text it never trains on)</span></span></div>
-            <p class="msg" id="tmsg"></p>
-            <button class="btn" id="afterTrain" style="margin-top:12px" hidden>Talk to it</button>
+            <p class="msg" id="tdev"></p><p class="msg" id="tmore"></p>
+            </details>
           </div>
         </div>
       </div>
@@ -137,7 +138,7 @@
       </div>
       <div class="talk">
         <div class="card out"><h2>Base model <span class="mid num" id="gBaseT"></span></h2><div class="txt mid" id="gBase">Press Write.</div></div>
-        <div class="card out yours"><h2>Your model <span class="num" id="gYoursT" style="color:var(--hot)"></span></h2><div class="txt mid" id="gYours">Train in step 2, then press Write.</div></div>
+        <div class="card out yours"><h2>Your model <span class="num" id="gYoursT" style="color:var(--hott)"></span></h2><div class="txt mid" id="gYours">Teach it something first, then press Write.</div></div>
       </div>
     </section>
 
@@ -157,13 +158,13 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
     <!-- CHECK A TOKEN -->
     <section class="view" id="v-tokens">
       <div class="head"><div><h1>Check a token</h1><p>Paste a contract from Robinhood Chain. Pythia adds up its transfers from the chain itself, then holds the result against your rules.</p></div><div class="row"><button type="button" class="btn ghost" id="toDeck">Train your eye</button><button type="button" class="btn" id="toCoin">Launch one</button></div></div>
+      <form class="row" id="tkForm"><input class="field mono" id="tkAdr" placeholder="0x…" spellcheck="false" autocomplete="off" aria-label="The token's contract"><button class="btn hot" id="tkGo">Check it</button></form>
+      <p class="msg" id="tkMsg" role="status"></p>
       <div class="meet" id="meet" hidden><svg id="meetSvg" viewBox="0 0 18 22" width="104" height="127" aria-hidden="true"></svg><div>
         <h2 id="meetH">This is Pyth. He can sleep in the corner of your screen.</h2>
         <p id="meetP">Copy the contract of a token on Robinhood Chain, anywhere on your computer. He wakes up and shows you the wallets behind it.</p>
         <div class="row"><button class="btn hot" id="meetYes">Put him there</button><button class="btn ghost" id="meetNo">Not now</button></div>
         <small id="meetS">He looks for contracts in what you copy, and only the contract leaves this computer, for the public node of the chain.</small></div></div>
-      <form class="row" id="tkForm"><input class="field mono" id="tkAdr" placeholder="0x…" spellcheck="false" autocomplete="off" aria-label="The token's contract"><button class="btn hot" id="tkGo">Check it</button></form>
-      <p class="msg" id="tkMsg" role="status"></p>
       <div class="cols tk">
         <div class="card"><p class="empty" id="tkEmpty">Who holds it, who launched it, where the liquidity is.<br>It takes ten to thirty seconds.</p><div id="tkRep" hidden></div></div>
         <div>

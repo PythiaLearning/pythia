@@ -25,6 +25,8 @@ fn what_a_model_answers() {
     // what small models really answered: letters made up, a list that goes on with the examples
     assert_eq!(p("Night Trader | NIGHTTR\nPenguin Vault | PVT\nCigar Noir | CIGAR\nRobonauts | ROBOTS\nBank Boss | BANK boss", "x"), "Night Trader/TRADER Penguin Vault/PVT Cigar Noir/CIGAR Robonauts/ROBONAUT Bank Boss/BANKBOSS");
     assert_eq!(p("Monday Grandma | MGRAN\nWet Grandma | WETG\nUmbrella Grandma | UMBRA", "my grandmother's lasagna"), "Grandmother Lasagna/LASAGNA"); assert!(p("Rainy Monday | RAINY", "a monday").starts_with("Rainy Monday/RAINY"));
+    // the idea leads: a name that speaks of it is first, and when none does, the one made from its words
+    assert_eq!(p("Misty Sunset | MISTY\nLava Island | LAVA\nTempest Storm | STORM", "a grumpy penguin"), "Grumpy Penguin/PENGUIN Misty Sunset/MISTY Lava Island/LAVA Tempest Storm/STORM"); assert_eq!(p("Lava Island | LAVA\nPenguin Pride | PRIDE\nMisty Sunset | MISTY", "a grumpy penguin"), "Penguin Pride/PRIDE Lava Island/LAVA Misty Sunset/MISTY");
     assert_eq!(name("  a   name — that is much, much too long to be the name of a coin "), "a name that is much much too"); assert_eq!(name("Pneumonoultramicroscopicsilicovolcano"), "Pneumonoultramicroscopicsilicovo"); assert_eq!(symbol("$be st-coin-ever!"), "BESTCOINEV");
     for (i, n, s) in [("a cat that trades at night", "Cat Trades Night", "TRADES"), ("un canard qui fume un cigare", "Canard Fume Cigare", "CIGARE"), ("", "", "")] { assert_eq!(plain(i), (n.to_string(), s.to_string())) }
     let a = ask("x"); assert_eq!(a.len(), 6); assert_eq!(picks(a[2]["content"].as_str().unwrap(), "turtle shell turbo").len(), 5); assert_eq!(picks(a[4]["content"].as_str().unwrap(), "monday rain wet grey umbrella puddle").len(), 5);

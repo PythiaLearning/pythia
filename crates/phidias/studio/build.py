@@ -20,7 +20,9 @@ js = lambda o: json.dumps(o, ensure_ascii=False).replace('</', '<\\/'); p = open
 card = open(f'{H}/card.js').read()
 for k in ('trace', 'develop', 'show'): card = card.replace(f'__{k.upper()}__', js(tight(open(f'{H}/../src/{k}.wgsl').read())))
 s = s.replace('__SCENES__', js([dict(id=i, name=n, at=a, text=open(f'{H}/../scenes/{i}.phi').read()) for i, n, a in S])).replace('__SAY__', js([['say-' + a, b] for a, b in SAY])).replace('__HELP__', js(help_)).replace('__GUIDE__', js(open(f'{H}/../WORDS.md').read())).replace('__MP4__', open(f'{H}/mp4.js').read()).replace('__CARD__', card)
-v = hashlib.sha1(b''.join(open(f'{H}/{f}', 'rb').read() for f in ('../phidias.wasm', 'studio.js', 'worker.js', 'card.js', '../WORDS.md'))).hexdigest()[:8]
+v = hashlib.sha1(b''.join(open(f'{H}/{f}', 'rb').read() for f in ('../phidias.wasm', 'studio.js', 'worker.js', 'card.js', 'page.html', '../WORDS.md'))).hexdigest()[:8]
 p = p.replace('fonts/geist.woff2', FONTS[0]).replace('fonts/geist-mono.woff2', FONTS[1]).replace('studio.js', f'studio.js?v={v}')
-for f, t in (('index.html', p), ('studio.js', s.replace('__V__', v))): open(f'{D}/{f}', 'w').write(t)
+out = {'index.html': p, 'studio.js': s.replace('__V__', v)}
+if len(sys.argv) < 2: a, b = p.index('<style>'), p.index('</style>'); out.update({'studio.css': p[a + 7:b] + '\n', 'index.html': p[:a] + f'<link rel="stylesheet" href="studio.css?v={v}">' + p[b + 8:]})  # the app gives a page with a style of its own a rule that shuts out every other one
+for f, t in out.items(): open(f'{D}/{f}', 'w').write(t)
 shutil.copytree(f'{H}/shots', f'{D}/shots', dirs_exist_ok=True); shutil.copy(f'{H}/worker.js', D); shutil.copy(f'{H}/../phidias.wasm', D); print({f: os.path.getsize(f'{D}/{f}') for f in sorted(os.listdir(D)) if os.path.isfile(f'{D}/{f}')})

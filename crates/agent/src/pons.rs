@@ -94,7 +94,9 @@ pub fn picks(text: &str, idea: &str) -> Vec<(String, String)> {
         let s = s.split(['|', ')', ',']).next().unwrap_or("").trim().trim_start_matches('$'); if s.split_whitespace().count() > 2 { continue } let (n, s) = (name(n), symbol(s)); if s.is_empty() || n.is_empty() || n.eq_ignore_ascii_case("name") || SAID.iter().any(|w| has(&n, w) && !has(idea, w)) || v.iter().any(|x| x.0.eq_ignore_ascii_case(&n)) { continue }
         let Some(s) = ticker(&n, &s, &|t| v.iter().any(|x| x.1 == t)) else { continue }; v.push((n, s)); if v.len() == 5 { break }
     }
-    let p = plain(idea); if v.len() < 3 && !p.0.is_empty() && p.1.len() > 1 && !v.iter().any(|x| x.0 == p.0 || x.1 == p.1) { v.push(p) } v
+    // a name that says what the coin is about comes first; when none does, the one made from the idea leads
+    let p = plain(idea); let key: Vec<String> = p.0.to_lowercase().split(' ').filter(|w| w.len() > 2).map(|w| w.chars().take(w.chars().count().max(4) - 1).collect()).collect(); let about = |n: &str| { let n = n.to_lowercase(); key.iter().any(|k| n.contains(k.as_str())) };
+    v.sort_by_key(|x| !about(&x.0)); if (v.len() < 3 || !about(&v[0].0)) && !p.0.is_empty() && p.1.len() > 1 && !v.iter().any(|x| x.0 == p.0 || x.1 == p.1) { let at = if v.first().is_some_and(|x| about(&x.0)) { v.len() } else { 0 }; v.insert(at, p) } v.truncate(5); v
 }
 
 /// A name and a ticker made from the words of the idea alone, for when no model is open or none of its lines will do.

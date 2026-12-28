@@ -26,7 +26,7 @@ async function shOpen() {
 // what it was taught is one thing to give to a friend with the link, and another to leave in a public place
 $('shNet').onchange = () => { $('shCopy').checked = !$('shNet').checked; };
 $('shNetOn').onchange = async e => { const s = await invoke('share_network', { on: e.target.checked }).catch(e => { toast(String(e)); return null; }); if (s) shPaint(s); shLook(); };
-$('shareBtn').onclick = shOpen; $('shSee').onclick = () => { $('shList').hidden = !$('shList').hidden; };
+$('shForm').addEventListener('input', () => { $('shMsg').textContent = ''; }); $('shareBtn').onclick = shOpen; $('shSee').onclick = () => { $('shList').hidden = !$('shList').hidden; };
 $('shForm').onsubmit = async e => {
   e.preventDefault(); const b = $('shGo'); b.disabled = true; b.textContent = 'Opening the line…'; $('shMsg').textContent = '';
   const s = await invoke('share_start', { opts: shOpts() }).catch(e => { $('shMsg').textContent = String(e); return null; }); b.disabled = false; b.textContent = 'Make the link'; if (s) { shPaint(s); shLook(); $('shLink').select(); shKeep(s.what); }
