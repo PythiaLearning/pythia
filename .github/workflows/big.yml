@@ -8,9 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, run: lab_quality.sh, ppl: "20", kinds: "", rp: "0" }
-          - { os: ubuntu-24.04-arm, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, run: lab_quality.sh, ppl: "", kinds: "", rp: "1" }
-          - { os: ubuntu-latest, name: 30B, url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507, run: lab_paging.sh, ppl: "", kinds: "", rp: "0" }
+          - { os: ubuntu-latest, name: 35B, url: unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q4_K_S.gguf, repo: Qwen/Qwen3.6-35B-A3B, run: lab_hybrid.sh, ppl: "", kinds: "", rp: "0" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -36,3 +34,12 @@ jobs:
       - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
       - run: bash ${{ matrix.run }} ${{ matrix.name }}
         env: { PPL: "${{ matrix.ppl }}", KINDS: "${{ matrix.kinds }}", RP: "${{ matrix.rp }}" }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release -p pythia-core --features parallel
+      - run: cargo run --release -p pythia-core --features parallel --example blocks
