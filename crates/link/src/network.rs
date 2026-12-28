@@ -112,7 +112,7 @@ impl Board {
     }
     /// Who is there. The order changes every hour and is nobody's to choose; one name shows up twice at most.
     pub fn list(&mut self, now: u64) -> Vec<Value> {
-        self.all.retain(|_, s| s.heard + STALE > now); let mut v: Vec<([u8; 32], &Seen)> = self.all.iter().filter(|(_, s)| !s.gone).map(|(k, s)| { let mut d = Sha256::new(); d.update(k); d.update((now / 3600).to_le_bytes()); (d.finalize().into(), s) }).collect(); v.sort_by_key(|x| x.0);
+        self.all.retain(|_, s| s.heard + STALE > now); let v: BTreeMap<[u8; 32], &Seen> = self.all.iter().filter(|(_, s)| !s.gone).map(|(k, s)| { let mut d = Sha256::new(); d.update(k); d.update((now / 3600).to_le_bytes()); (d.finalize().into(), s) }).collect();
         let mut names: BTreeMap<String, u32> = BTreeMap::new();
         v.into_iter().filter(|(_, s)| { let n = names.entry(s.card.name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()).or_default(); *n += 1; *n <= 2 }).map(|(_, s)| json!({"key": hex(&s.card.key.unwrap()), "name": s.card.name, "by": s.card.by, "hello": s.card.hello, "model": s.card.model, "price": s.price, "link": s.card.link().0})).collect()
     }

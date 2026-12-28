@@ -56,6 +56,10 @@ jobs:
       - run: python desktop/tests/share_check.py share-check
         env:
           PYTHONIOENCODING: utf-8
+      # an AI is found on the network and talked to, ours goes on it and off it again
+      - run: python desktop/tests/network_check.py app-check/network HuggingFaceTB/SmolLM2-135M-Instruct
+        env:
+          PYTHONIOENCODING: utf-8
       # a coin is launched from the app, from one sentence, on a pretend Pons
       - run: python desktop/tests/coin_check.py app-check/coin
         env:
