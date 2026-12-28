@@ -195,7 +195,7 @@ pub fn open(data: Bytes) -> Res<StFile> {
         tensors.insert(hf, (dt.to_string(), sh, off, off + len));
     }
     if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3" | "qwen3moe") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
-    Ok(StFile { data, start, tensors, meta })
+    Ok(StFile { data, start, tensors, meta, path: None })
 }
 /// Blocks of 32 weights back to f32, on every core. `None` for a format that is not one of these.
 pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {

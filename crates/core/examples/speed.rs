@@ -8,7 +8,9 @@ fn main() {
     let mut r = Rng::new(7); let ids: Vec<u32> = (0..p).map(|_| r.below(m.cfg.vocab) as u32).collect(); let mut ws = Ws::new();
     for _ in 0..rounds {
         let mut kv = KvCache::new(&m); let t = Instant::now(); let mut lg = vec![]; for c in ids.chunks(READ) { lg = m.infer(c, &mut kv, &mut ws) } let read = t.elapsed().as_secs_f64();
-        let t = Instant::now(); for _ in 0..g { let x = argmax(&lg) as u32; lg = m.infer(&[x], &mut kv, &mut ws) } println!("prompt {:.1} tokens/s   answer {:.2} tokens/s", p as f64 / read, g as f64 / t.elapsed().as_secs_f64());
+        let mut each = vec![]; for _ in 0..g { let t = Instant::now(); let x = argmax(&lg) as u32; lg = m.infer(&[x], &mut kv, &mut ws); each.push(t.elapsed().as_secs_f64()) } let all: f64 = each.iter().sum(); each.sort_by(f64::total_cmp);
+        println!("prompt {:.1} tokens/s   answer {:.2} tokens/s, the quickest tenth {:.2}", p as f64 / read, g as f64 / all, 1.0 / each[g / 10]);
     }
+    if let Some((a, b, h, r)) = m.shelf() { println!("at hand {a} experts of {b}, {h} times there, {r} times read") }
     if let Ok(s) = std::fs::read_to_string("/proc/self/status") { for l in s.lines().filter(|l| l.starts_with("VmHWM") || l.starts_with("RssAnon")) { println!("{l}") } }
 }
