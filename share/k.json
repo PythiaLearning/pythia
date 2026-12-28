@@ -1,0 +1,11 @@
+{
+  "about": "The key of an AI shared with Pythia. Whoever has this file can answer in its place.",
+  "key": "a963e82d19d7b73a08d75e93973f81f67b69b767e11470ee93010fe6a8d5d667",
+  "secret": "be4929610980f74518421b336e3182c0",
+  "relays": [
+    "wss://offchain.pub",
+    "wss://relay.primal.net",
+    "wss://nos.lol",
+    "wss://nostr.bitcoiner.social"
+  ]
+}

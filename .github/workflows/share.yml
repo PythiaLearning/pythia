@@ -1,0 +1,29 @@
+name: Share
+on: { push: { branches: [teach-me], paths: ['share/**', '.github/workflows/share.yml'] } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked -p pythia-cli
+      - uses: actions/upload-artifact@v4
+        with: { name: pythia, path: target/release/pythia, retention-days: 1 }
+  maker:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: pythia }
+      - run: chmod +x pythia && timeout 600 ./pythia share HuggingFaceTB/SmolLM2-360M-Instruct --name "Relay Test" --keep share/k.json || true
+  visitor:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cargo build --release --locked -p pythia-cli 2>&1 | tail -1
+          for i in 1 2 3; do date +%T; printf 'Name three fruits.\nAnd one more?\n\n' | ./target/release/pythia talk "$(cat share/link.txt)" 2>&1 | cut -c1-600; date +%T; done
