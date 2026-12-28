@@ -1,0 +1,32 @@
+# Opens the models the app offers, on a machine like a small PC, and lets each answer.
+name: Models
+on:
+  push:
+    branches: [teach-me]
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { base: "Qwen/Qwen2.5-1.5B-Instruct", light: "bartowski/Qwen2.5-1.5B-Instruct-GGUF", file: "Qwen2.5-1.5B-Instruct-Q4_0.gguf" }
+          - { base: "Qwen/Qwen3-1.7B", light: "unsloth/Qwen3-1.7B-GGUF", file: "Qwen3-1.7B-Q4_0.gguf" }
+          - { base: "Qwen/Qwen3-4B", light: "unsloth/Qwen3-4B-GGUF", file: "Qwen3-4B-Q4_0.gguf" }
+          - { base: "Qwen/Qwen2.5-0.5B-Instruct", light: "bartowski/Qwen2.5-0.5B-Instruct-GGUF", file: "Qwen2.5-0.5B-Instruct-Q4_0.gguf" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --release -p pythia-cli
+      - name: get
+        run: |
+          nproc; free -g | head -2; mkdir -p m; cd m
+          curl -s https://huggingface.co/api/models/${{ matrix.light }} | python3 -c "import json,sys; j=json.load(sys.stdin); print('SHA', j['sha'], [s['rfilename'] for s in j['siblings'] if 'Q4' in s['rfilename']])"
+          for f in config.json tokenizer.json tokenizer_config.json generation_config.json; do curl -sfL -o $f https://huggingface.co/${{ matrix.base }}/resolve/main/$f; done
+          curl -sfL -o model.gguf https://huggingface.co/${{ matrix.light }}/resolve/main/${{ matrix.file }}; ls -la
+      - name: answer
+        run: |
+          for q in "What is a smart contract? Two sentences." "Write a short gm tweet for my community." "Explique la photosynthèse à un enfant." "A train leaves at 14:10 and arrives at 16:45. How long is the trip?"; do echo "=== $q"; /usr/bin/time -f "%M KB, %e s" target/release/pythia generate m --chat --temp 0.3 --max 160 --prompt "$q"; done
+      - name: full weights, to compare
+        run: PYTHIA_FULL=1 /usr/bin/time -f "%M KB, %e s" target/release/pythia generate m --chat --temp 0 --max 60 --prompt "What is a smart contract? Two sentences." || true
