@@ -53,8 +53,8 @@ impl Shelf {
         Ok(Shelf { of: vec![NONE; parts.len()], who: vec![NONE; n], held: vec![false; n], often: vec![0.0; parts.len()], per, layers: parts.len() / per, slot, at, mem, line, hands, parts, reads: 0, hits: 0 })
     }
     pub fn room(&self) -> (usize, usize) { (self.who.len(), self.parts.len()) }
-    /// `n` tokens went through layer `l`, `many[e]` of them through its expert `e`: how often each one is used, over the last few hundred tokens.
-    pub fn count(&mut self, l: usize, n: usize, many: impl Fn(usize) -> usize) { let keep = (1.0 - 1.0 / 128f32).powi(n.min(1 << 20) as i32); for e in 0..self.per { let o = &mut self.often[l * self.per + e]; *o = *o * keep + (1.0 - keep) * many(e) as f32 / n as f32 } }
+    /// `n` tokens went through layer `l`, `many[e]` of them through its expert `e`: how often each one is used, over the last few dozen tokens.
+    pub fn count(&mut self, l: usize, n: usize, many: impl Fn(usize) -> usize) { let keep = (1.0 - 1.0 / 32f32).powi(n.min(1 << 20) as i32); for e in 0..self.per { let o = &mut self.often[l * self.per + e]; *o = *o * keep + (1.0 - keep) * many(e) as f32 / n as f32 } }
     /// Is this expert here, whole? It then stays until `leave`.
     pub fn have(&mut self, id: usize) -> bool { let s = self.of[id]; if s == NONE || self.line.left[s as usize].load(Acquire) != 0 { return false } self.held[s as usize] = true; true }
     /// Send for an expert. False when every place is taken by one that is being used.
