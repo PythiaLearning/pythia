@@ -1,0 +1,26 @@
+[package]
+name = "pythia-link"
+description = "Share an AI with a link: the link's format, and an encrypted line between a browser and the maker's computer through public relays"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+# the maker's side and a visitor's side over the network; without it the crate only computes (the browser has its own sockets)
+net = ["dep:tungstenite", "dep:getrandom"]
+# answers paid in a token, straight to the maker's wallet; this only reads the chain
+pay = ["dep:ureq", "dep:getrandom"]
+
+[dependencies]
+serde_json = "1"
+k256 = { version = "0.13", default-features = false, features = ["schnorr", "arithmetic"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+sha2 = { version = "0.10", default-features = false }
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+tungstenite = { version = "0.27", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"], optional = true }
+getrandom = { version = "0.3", optional = true }
+ureq = { version = "2", default-features = false, features = ["tls"], optional = true }

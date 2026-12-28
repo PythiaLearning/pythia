@@ -170,15 +170,25 @@ fn step(p: &Mutex<Pay>, chain: &dyn Chain, span: &mut u64) -> Res<bool> {
     let mut p = lock(p); if p.next != from { return Ok(true) }
     for l in logs { p.credit(l) } p.next = to + 1; p.save()?; Ok(p.next <= head)
 }
+/// What a visitor of a shared AI is told about paying; nothing (None) when their question can be answered.
+/// `m` is what they sent: {"answers": 10} asks for an invoice, {"key": …} says which one they paid.
+pub fn gate(p: &Mutex<Pay>, guest: &str, m: &J, take: bool) -> Option<J> {
+    let mut p = lock(p); let key = m["key"].as_str().unwrap_or(""); let terms = p.terms();
+    if take { return match p.status(key) { Ok(Some((true, n))) if n > 0 => p.take(key).err().map(|e| json!({"terms": terms, "why": e})),
+        Ok(Some((false, _))) => Some(json!({"terms": terms, "paid": false})), Ok(x) => Some(json!({"terms": terms, "left": x.map(|x| x.1)})), Err(_) => Some(json!({"terms": terms, "why": "The chain cannot be read right now. Your payment is safe: try again in a minute."})) } }
+    Some(if let Some(n) = m["answers"].as_u64() { match p.invoice(n, guest) { Ok(v) => json!({"invoice": v}), Err(No::Bad(e) | No::Many(e) | No::Down(e)) => json!({"why": e}) } }
+        else { match p.status(key) { Ok(Some((paid, left))) => json!({"paid": paid, "left": left}), Ok(None) => json!({"terms": terms}), Err(_) => json!({"paid": false, "slow": true}) } })
+}
 /// Follows the chain for as long as the server runs: closely while someone is paying, slowly otherwise.
-pub fn watch(p: &Mutex<Pay>) {
+pub fn watch(p: &Mutex<Pay>) { watch_until(p, &std::sync::atomic::AtomicBool::new(false)) }
+pub fn watch_until(p: &Mutex<Pay>, stop: &std::sync::atomic::AtomicBool) {
     let chain = lock(p).chain.clone(); let mut span = SPAN;
-    loop {
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
         let r = step(p, &*chain, &mut span); let mut l = lock(p);
         if let Err(e) = &r { if l.trouble.is_none() { eprintln!("reading the chain: {e}") } }
         l.trouble = r.as_ref().err().cloned(); let calm = if l.waiting() { 5 } else { 15 }; drop(l);
         if r == Ok(true) { continue }
-        for _ in 0..calm { std::thread::sleep(Duration::from_secs(1)); if lock(p).fresh() { break } }
+        for _ in 0..calm { std::thread::sleep(Duration::from_secs(1)); if stop.load(std::sync::atomic::Ordering::SeqCst) || lock(p).fresh() { break } }
     }
 }
 
@@ -224,6 +234,14 @@ mod tests {
         lock(&p).next = 50_000; look(&p, kb); assert_eq!(look(&p, ka), Some((true, 0)));
         let earned = lock(&p).earned; drop(p); let p = Mutex::new(Pay::open(Arc::new(Fake(n)), CHAIN, TOKEN, ME, "10", f.clone()).unwrap()); assert_eq!(lock(&p).earned, earned); assert_eq!(look(&p, kb), Some((false, 0)));
         let t = fs::read_to_string(&f).unwrap(); assert!(!t.contains(ka) && !t.contains(kb)); fs::remove_file(f).ok();
+    }
+    #[test]
+    fn a_visitor_pays_then_asks() {
+        let (p, n, f) = shop("gate"); let ask = |m: J| gate(&p, "g", &m, true);
+        assert_eq!(ask(json!({})).unwrap()["terms"]["price"], "10"); assert!(ask(json!({"key": "pyk_guess"})).is_some());
+        let v = gate(&p, "g", &json!({"answers": 2}), false).unwrap()["invoice"].clone(); let (k, u) = (v["api_key"].as_str().unwrap(), v["amount_units"].as_str().unwrap()); assert_eq!(ask(json!({"key": k})).unwrap()["paid"], false);
+        assert_eq!(gate(&p, "g", &json!({"answers": 0}), false).unwrap()["why"].is_string(), true); { let mut n = n.lock().unwrap(); n.logs = vec![(50_010, log(TOKEN, ME, u, 1))]; n.head = 60_000; } look(&p, k);
+        assert_eq!(gate(&p, "g", &json!({"key": k}), false).unwrap(), json!({"paid": true, "left": 2})); assert!(ask(json!({"key": k})).is_none()); assert!(ask(json!({"key": k})).is_none()); assert_eq!(ask(json!({"key": k})).unwrap()["left"], 0); fs::remove_file(f).ok();
     }
     #[test]
     fn one_client_cannot_block_the_others() {
