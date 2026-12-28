@@ -5,7 +5,7 @@ const K = { rep: null, busy: false };
 const withCopy = t => esc(t).replace(/0x[0-9a-f]{4}…[0-9a-f]{4}/g, m => `<button type="button" class="adr" data-s="${m}" title="Copy this address">${m}</button>`);
 
 function showToken(rep) {
-  K.rep = rep; $('tkEmpty').hidden = true; $('tkRep').hidden = false; const f = rep.facts, { parts, cells } = supply(rep), g = rep.guess, c = rep.call;
+  K.rep = rep; $('v-tokens').classList.add('has'); $('tkEmpty').hidden = true; $('tkRep').hidden = false; const f = rep.facts, { parts, cells } = supply(rep), g = rep.guess, c = rep.call;
   const line = [f.market_cap_usd && money(f.market_cap_usd) + ' market cap', f.liquidity_usd && money(f.liquidity_usd) + ' liquidity', f.holders && f.holders.toLocaleString('en-US') + ' holders', f.launched_at && 'launched ' + new Date(f.launched_at * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ');
   $('tkRep').innerHTML = `<div class="tkh"><div><h1>${esc(rep.name)} <span class="mid">${esc(rep.symbol)}</span></h1><p class="mid">${esc(line)}</p><button type="button" class="adr" data-s="${esc(rep.address)}" title="Copy the contract">${esc(rep.address)}</button></div><button type="button" class="btn ghost sm" id="tkAgain">Read again</button></div>
     <p class="verdict ${rep.flags ? 'flag' : 'ok'}">${esc(rep.verdict)}</p>

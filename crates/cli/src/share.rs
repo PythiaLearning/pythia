@@ -2,7 +2,7 @@
 use crate::*;
 use pythia_core::generate::Session;
 use pythia_gpu::GSession;
-use pythia_link::{card::{self, Card}, guest::Guest, host::{self, Host, Limits, Maker}, pay::{self, Pay}, seal::Key, RELAYS};
+use pythia_link::{card::{self, Card}, guest::Guest, host::{self, Host, Limits, Maker}, network, pay::{self, Pay}, seal::Key, watch::Watch, RELAYS};
 use serde_json::{json, Value};
 use std::{sync::{Arc, Mutex}, time::Duration};
 
@@ -50,8 +50,9 @@ pub fn share(a: &Args) {
     println!("{} is shared. This is its link:\n\n{link}\n", card.name);
     if n > 0 { println!("The link holds {n} of the answers you taught it: anyone who has it can read them. With --no-lessons they stay here.") }
     if let Some(p) = &pay { println!("Each answer costs {}, paid to {}.", pay::lock(p).price_text(), a.s("pay-to").unwrap()) }
+    let open = a.has("network"); if open { if let Err(e) = network::fit(&card.name, &card.by, &card.hello) { die(&e) } println!("It is on the network: anyone can find it, at pythialearning.fun/#/network or with  pythia network , and what they ask is answered here.") }
     println!("It answers while this window is open. Ctrl+C stops it.");
-    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), tpl, stop, max_pos, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); let mut last = String::new();
+    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), tpl, stop, max_pos, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
     loop { std::thread::sleep(Duration::from_secs(1)); let s = h.stats(); let now = format!("{} relays · {} visitors · {} questions{}", s.relays, s.visitors, s.questions, if s.waiting > 0 { format!(" · {} waiting", s.waiting) } else { String::new() }); if now != last { eprintln!("{now}"); last = now } }
 }
 
@@ -66,4 +67,16 @@ pub fn talk(link: &str) {
             Ok(v) => { let t = v["text"].as_str().unwrap_or("").to_string(); println!("{}", t.chars().skip(shown).collect::<String>()); turns.push(json!({"role": "assistant", "content": t})) } Err(e) => { eprintln!("{e}"); turns.pop(); }
         }
     }
+}
+
+/// `pythia network`: who is there right now, and a line to one of them.
+pub fn around(a: &Args) {
+    let own: Vec<String> = a.s("relay").map(|r| r.split(',').map(String::from).collect()).unwrap_or_else(|| RELAYS.iter().map(|r| r.to_string()).collect()); let w = ok(Watch::start(&own)); eprintln!("listening…"); let t0 = Instant::now();
+    // those who are there answer within two or three seconds of being asked
+    loop { std::thread::sleep(Duration::from_millis(200)); let up = w.list().1; let s = t0.elapsed().as_secs(); if s >= 5 && up > 0 || s >= 12 { break } } let (l, up) = w.list();
+    if a.has("json") { println!("{}", serde_json::to_string_pretty(&l).unwrap()); return } if up == 0 { die("no relay can be reached; check the connection") } if l.is_empty() { println!("Nobody is on the network right now. Yours could be the first:  pythia share <model> --network"); return }
+    let s = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string(); println!();
+    for (i, v) in l.iter().enumerate() { let mut d = vec![]; if !s(v, "by").is_empty() { d.push(format!("by {}", s(v, "by"))) } if !s(v, "model").is_empty() { d.push(s(v, "model")) } d.push(if s(v, "price").is_empty() { "free".into() } else { format!("{} an answer", s(v, "price")) }); println!("  {:>2}  {}  ({})", i + 1, s(v, "name"), d.join(", ")); if !s(v, "hello").is_empty() { println!("      {}", s(v, "hello")) } }
+    println!("\nThese were made by people we do not know, on their own computers, and they can read what you ask. Never give a key, a password or a phrase."); if !std::io::IsTerminal::is_terminal(&std::io::stdin()) && !a.has("ask") { return }
+    eprint!("\nTalk to which one? A number, or nothing to leave: "); let mut q = String::new(); std::io::stdin().read_line(&mut q).ok(); if let Some(v) = q.trim().parse::<usize>().ok().and_then(|n| l.get(n.wrapping_sub(1))) { drop(w); talk(&s(v, "link")) }
 }

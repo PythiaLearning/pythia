@@ -11,18 +11,22 @@ function shPaint(s) {
   Object.assign(X_, s); const b = $('shareBtn'); b.classList.toggle('on', s.on); b.textContent = !s.on ? 'Share' : s.answering ? 'Answering a visitor' : s.here ? s.visitors ? `Shared, ${some(s.visitors, 'visitor')}` : 'Shared' : 'Sharing is waiting'; b.hidden = !s.on && !(S.model && S.model.chat);
   $('shOff').hidden = s.on; $('shOn').hidden = !s.on; if (!s.on) return;
   $('shNow').textContent = !s.here ? 'It waits: another AI is open. Go back to it, and it answers again.' : !s.relays ? 'Connecting…' : s.visitors ? `${some(s.visitors, 'visitor')}, ${some(s.questions, 'question')}${s.waiting ? `, ${s.waiting} waiting` : ''}` : 'Ready. Nobody has opened the link yet.'; $('shNow').classList.toggle('ok', !!(s.here && s.relays));
+  $('shNetOn').checked = s.network; $('shNetSay').textContent = !s.network ? 'Only people who have the link can reach it.' : !s.here ? 'It is off the list while it waits.' : s.listed ? 'Anyone can find it and ask it things. Turn this off, and only the link opens it.' : 'Joining…';
   $('shTitle').textContent = `${s.opts.name} is shared`; $('shLink').value = s.link; if (shPaint.what && shPaint.what !== s.what) shKeep(s.what); shPaint.what = s.what;
 }
 async function shLook() { clearTimeout(shTimer); const s = await invoke('share_state').catch(() => null); if (s) shPaint(s); if (s && s.on) shTimer = setTimeout(shLook, 2000); }
-const shOpts = () => { const o = C.chat && C.chat.opt || C.opt; return { name: $('shName').value.trim(), by: $('shBy').value.trim(), hello: $('shHello').value.trim(), lessons: $('shCopy').checked && !!shTaught.length, system: o.system || '', temp: o.temp, price: $('shPay').open ? $('shPrice').value.trim() : '', wallet: $('shWallet').value.trim() }; };
+const shOpts = () => { const o = C.chat && C.chat.opt || C.opt; return { name: $('shName').value.trim(), by: $('shBy').value.trim(), hello: $('shHello').value.trim(), lessons: $('shCopy').checked && !!shTaught.length, system: o.system || '', temp: o.temp, price: $('shPay').open ? $('shPrice').value.trim() : '', wallet: $('shWallet').value.trim(), network: $('shNet').checked }; };
 async function shOpen() {
   if (!S.model) return toast('Get your AI first.'); if (C.live || C.learning) return toast('Let it finish first.'); await shLook(); $('shMsg').textContent = ''; $('sheet').hidden = false; if (X_.on) return $('shLink').select();
   const r = await invoke('share_ready').catch(e => { sheet(false); return fail(e); }); if (!r) return; const o = r.opts || {}, me = r.me || {}; shTaught = r.lessons || [];
-  $('shTitle').textContent = `Share ${mineName()}`; $('shName').value = o.name || mineName(); $('shBy').value = o.by || me.by || ''; $('shHello').value = o.hello || ''; $('shPrice').value = o.price || ''; $('shWallet').value = o.wallet || me.wallet || ''; $('shPay').open = !!o.price;
+  $('shTitle').textContent = `Share ${mineName()}`; $('shName').value = o.name || mineName(); $('shBy').value = o.by || me.by || ''; $('shHello').value = o.hello || ''; $('shPrice').value = o.price || ''; $('shWallet').value = o.wallet || me.wallet || ''; $('shPay').open = !!o.price; $('shNet').checked = !!o.network;
   $('shCopyBox').hidden = !shTaught.length; $('shCopy').checked = o.lessons !== false; $('shSee').textContent = `the ${shTaught.length === 1 ? 'answer' : shTaught.length + ' answers'} you taught it`; $('shRead').textContent = shTaught.length === 1 ? 'it' : 'them'; $('shList').hidden = true; $('shList').innerHTML = shTaught.map(l => `<li><b>${esc(l.at(-2))}</b>${esc(l.at(-1))}</li>`).join('');
   $('shFile').hidden = !r.trained; $('shName').focus(); $('shName').select();
 }
-$('shareBtn').onclick = shOpen; $('shSee').onclick = () => { $('shList').hidden = !$('shList').hidden; };
+// what it was taught is one thing to give to a friend with the link, and another to leave in a public place
+$('shNet').onchange = () => { $('shCopy').checked = !$('shNet').checked; };
+$('shNetOn').onchange = async e => { const s = await invoke('share_network', { on: e.target.checked }).catch(e => { toast(String(e)); return null; }); if (s) shPaint(s); shLook(); };
+$('shForm').addEventListener('input', () => { $('shMsg').textContent = ''; }); $('shareBtn').onclick = shOpen; $('shSee').onclick = () => { $('shList').hidden = !$('shList').hidden; };
 $('shForm').onsubmit = async e => {
   e.preventDefault(); const b = $('shGo'); b.disabled = true; b.textContent = 'Opening the line…'; $('shMsg').textContent = '';
   const s = await invoke('share_start', { opts: shOpts() }).catch(e => { $('shMsg').textContent = String(e); return null; }); b.disabled = false; b.textContent = 'Make the link'; if (s) { shPaint(s); shLook(); $('shLink').select(); shKeep(s.what); }

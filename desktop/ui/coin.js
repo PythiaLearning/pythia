@@ -1,7 +1,7 @@
 'use strict';
 // Launching a coin on Pons, in the chat: the AI that is open names it, the studio draws its picture, and nothing
 // is sent before the user has checked it with Pons and said yes.
-const Coin = { key: null, polls: new Set() }, ASKS = /\b(mem|shit)?coin\b|\btoken\b|\bjeton\b|\bcrypto/i;
+const Coin = { key: null, draws: null, polls: new Set() }, ASKS = /\b(mem|shit)?coin\b|\btoken\b|\bjeton\b|\bcrypto/i;
 const OPENED = ['queued', 'submitted', 'confirmed'], sent = m => ({ name: m.name.trim(), symbol: tick(m), image: m.pic || '', twitter: m.x.trim(), telegram: m.tg.trim(), website: m.web.trim() });
 
 const tick = m => m.symbol.trim().replace(/^\$/, '').toUpperCase();
@@ -14,7 +14,7 @@ function coinFoot(m) {
 }
 function coinRow(m) {
   if (m.wait) return `<div class="msg-row bot">${eyes}<p class="mid">Looking for a name…</p></div>`; const live = Eye.at === m.logo && m.logo.on, done = OPENED.includes(m.state), f = (k, l, h) => `<label>${l}<input class="field" data-c="${k}" value="${esc(m[k])}" ${h} spellcheck="false" autocomplete="off"${done ? ' disabled' : ''}></label>`;
-  return `<div class="msg-row coin"><div class="cotop"><div class="s3${live ? ' live' : ''}">${m.pic ? `<img src="${m.pic}" alt="The picture of the coin">` : live ? '' : '<span class="mid">No picture yet</span>'}</div><div class="cof"><div class="co2">${f('name', 'Name', 'maxlength="32"')}${f('symbol', 'Ticker', 'maxlength="10"')}</div>
+  return `<div class="msg-row coin"><div class="cotop"><div class="s3${live ? ' live' : ''}">${m.pic ? `<img src="${m.pic}" alt="The picture of the coin">` : live ? '' : Coin.draws === m ? DRAWS : '<span class="mid">No picture yet</span>'}</div><div class="cof"><div class="co2">${f('name', 'Name', 'maxlength="32"')}${f('symbol', 'Ticker', 'maxlength="10"')}</div>
     ${done ? '' : `<div class="ex">${m.picks.filter(p => p[0] !== m.name).map(p => `<button type="button" data-a="copick" data-n="${esc(p[0])}" data-s="${esc(p[1])}">${esc(p[0])}</button>`).join('')}${S.model && S.model.chat ? '<button type="button" data-a="comore">Other names</button>' : ''}</div>`}${done ? `<div class="cfoot">${coinFoot(m)}</div>` : ''}</div></div>
     ${done ? '' : `<div class="row codraw"><input class="field" data-c="say" value="${esc(m.say)}" placeholder="What to draw" aria-label="What to draw" autocomplete="off"><button type="button" class="btn ghost" data-a="codraw">Draw it</button><label class="btn ghost">Choose a picture…<input type="file" accept="image/png,image/jpeg,image/webp" data-c="file" hidden></label></div>${m.note ? `<p class="mid">${esc(m.note)}</p>` : ''}
     <details${m.x || m.tg || m.web ? ' open' : ''}><summary>Its links</summary><div class="co3">${f('x', 'X', 'placeholder="@handle"')}${f('tg', 'Telegram', 'placeholder="@group"')}${f('web', 'Website', 'placeholder="yoursite.com"')}</div></details><p class="mid conote">Paired with ETH. Pons pays the gas. Nobody gets coins at launch, you included: you buy after, like everyone. The creator fees go to the wallet of your key.</p><div class="cfoot">${coinFoot(m)}</div>`}</div>`;
@@ -35,8 +35,8 @@ async function coinHere(w) {
 }
 /** The studio draws it in the place of the picture, square, and leaves a still there. */
 async function coinDraw(m) {
-  const v = m.say.trim(); if (!v) return toast('Say what to draw.'); Eye.leave(); m.note = ''; const c = C.chat, p = await Eye.open(); if (p.broken) { m.note = 'The 3D engine did not start. Choose a picture instead.'; return paintThread(); }
-  p.small(true); const r = await p.say([], v); if (C.chat !== c) return; if (!r.ok) { m.note = `${r.note} Say it another way, or choose a picture.`; p.rest(true); return paintThread(); }
+  const v = m.say.trim(); if (!v) return toast('Say what to draw.'); Eye.leave(); const was = m.pic; m.note = ''; m.pic = ''; Coin.draws = m; const c = C.chat; paintThread(); const p = await Eye.open(); if (p.broken) { Coin.draws = null; m.pic = was; m.note = 'The 3D engine did not start. Choose a picture instead.'; return paintThread(); }
+  p.small(true); const r = await p.say([], v); Coin.draws = null; if (C.chat !== c) return; m.note = r.note || ''; if (!r.ok) { m.pic = was; m.note = `${r.note} Say it another way, or choose a picture.`; p.rest(true); return paintThread(); }
   const l = m.logo = { role: 'scene', lines: r.lines, text: r.text.replace(/^size \d+ \d+/m, 'size 1000 1000'), on: true }; m.pic = ''; coinEdited(m); Eye.shot = 0; Eye.at = l; paintThread(true); p.load(l); p.small(true);
 }
 /** The picture as it is now is the one. */
