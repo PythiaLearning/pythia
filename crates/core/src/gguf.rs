@@ -197,8 +197,14 @@ pub fn open(data: Bytes) -> Res<StFile> {
     if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
     Ok(StFile { data, start, tensors, meta })
 }
-/// Blocks of 32 weights back to f32. `None` for a format that is not one of these.
+/// Blocks of 32 weights back to f32, on every core. `None` for a format that is not one of these.
 pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {
+    let (size, each) = match dt { "Q8_0" => (34, 32), "Q4_0" => (18, 32), "Q4_1" => (20, 32), "Q5_0" => (22, 32), "Q5_1" => (24, 32), "Q6_K" => (210, 256), _ => return None };
+    let n = b.len() / size; let step = 1 << 12; let mut o = vec![0f32; n * each]; let p = crate::util::SPtr(o.as_mut_ptr());
+    // SAFETY: each part has its own place
+    crate::util::pfor(n.div_ceil(step), |k| if let Some(v) = part(dt, &b[k * step * size..((k + 1) * step).min(n) * size]) { unsafe { p.slice(k * step * each, v.len()) }.copy_from_slice(&v) }); Some(o)
+}
+fn part(dt: &str, b: &[u8]) -> Option<Vec<f32>> {
     let f = |c: &[u8]| f16_to_f32(u16::from_le_bytes([c[0], c[1]])); let mut o = Vec::with_capacity(b.len() * 2);
     let nib = |c: &[u8], i: usize| if i < 16 { c[i] & 15 } else { c[i - 16] >> 4 }; let hi = |c: &[u8], i: usize| (c[i / 8] >> (i % 8) & 1) << 4;
     match dt {

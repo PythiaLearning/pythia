@@ -44,6 +44,12 @@ impl Shapes {
         self.tris.extend(order.iter().map(|&i| { let t = m.tri[i as usize]; Tri { a: p(t[0]), u: p(t[1]) - p(t[0]), v: p(t[2]) - p(t[0]), i: t[0] + nb, j: t[1] + nb, k: t[2] + nb } })); self.normals.extend_from_slice(&m.n);
         self.roots.push(root); self.bounds.push(m.bounds()); self.span.push((base, self.tris.len() as u32)); self.roots.len() - 1
     }
+    /// The first shape of another list, with its tree already made.
+    pub fn take(&mut self, o: &Shapes) -> usize {
+        let (base, nb, root) = (self.tris.len() as u32, self.normals.len() as u32, self.nodes.len() as u32); let to = |at: u32, n: u32| if n > 0 { at + base } else if at > 0 { at + root } else { 0 };
+        self.nodes.extend(o.nodes.iter().map(|q| Node { at0: to(q.at0, q.n0), at1: to(q.at1, q.n1), ..*q })); self.tris.extend(o.tris.iter().map(|t| Tri { i: t.i + nb, j: t.j + nb, k: t.k + nb, ..*t })); self.normals.extend_from_slice(&o.normals);
+        self.roots.push(root); self.bounds.push(o.bounds[0]); self.span.push((base, self.tris.len() as u32)); self.roots.len() - 1
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

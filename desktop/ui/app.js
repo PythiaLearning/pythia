@@ -1,6 +1,8 @@
 'use strict';
 const T = window.__TAURI__;
-const invoke = (c, a) => T.core.invoke(c, a);
+/** The model getting ready in the background: what needs it waits for its turn. */
+let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test'.split(' '));
+const invoke = async (c, a) => { while (warming && NEEDS.has(c)) await warming; return T.core.invoke(c, a); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const human = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
@@ -14,46 +16,58 @@ function toast(msg, err) {
 const fail = e => { toast(String(e), true); return null; };
 
 // ---------- navigation ----------
+const YOURS = { model: 1, teach: 1, export: 1 };
+/** Show a page. The 3D studio is the chat's own scene, made as large as the window. */
 function go(v) {
-  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (v === 'talk' ? 'chat' : v)));
-  document.querySelector('main').classList.toggle('flush', v === 'chat'); if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
+  const on = v === 'studio' ? 'chat' : v; document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + on));
+  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (YOURS[v] ? 'model' : v === 'deck' ? 'tokens' : v)));
+  $('tabs').hidden = !YOURS[v]; $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.t === v));
+  const m = document.querySelector('main'); m.classList.toggle('flush', on === 'chat'); m.scrollTop = 0; go.at = v;
+  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
+  Eye.page(v);
 }
-document.querySelectorAll('.step').forEach(b => b.onclick = () => b.dataset.v === 'studio' ? invoke('studio_open').catch(e => alert(e)) : go(b.dataset.v));
-function marks() {
-  const d = { model: !!S.model, teach: S.trained, chat: false, export: false };
-  document.querySelectorAll('.step').forEach(b => b.classList.toggle('done', !!d[b.dataset.v]));
-}
+document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v)); $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
+$('toDeck').onclick = () => go('deck'); $('toTokens').onclick = () => go('tokens');
 function seg(id, attr, val) { $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val)); }
 
 // ---------- compute ----------
 let compute = { device: 'auto', weights: 'auto' };
 async function setCompute() {
   const r = await invoke('set_compute', compute).catch(fail);
-  if (r) { $('tdev').textContent = 'on ' + r; if (S.model) S.model.device = r; }
+  if (r) { $('tdev').textContent = 'on ' + r; if (S.model) { S.model.device = r; showModel(); warm(); } }
 }
 $('dev').querySelectorAll('button').forEach(b => b.onclick = () => { compute.device = b.dataset.d; seg('dev', 'd', b.dataset.d); setCompute(); });
 $('wfmt').querySelectorAll('button').forEach(b => b.onclick = () => { compute.weights = b.dataset.w; seg('wfmt', 'w', b.dataset.w); setCompute(); });
+let PC = { ram_gb: 16, vram_gb: 0, gpu: null };
 async function hardware() {
-  const h = await invoke('hardware').catch(fail); if (!h) return;
-  $('hw').innerHTML = h.gpu && h.gpu.kind !== 'software'
-    ? `<b>${esc(h.gpu.name)}</b>${esc(h.gpu.backend)} · ${esc(h.gpu.kind)} GPU<br>${h.threads} CPU threads`
-    : `<b>CPU · ${h.threads} threads</b>No graphics card found, so training runs on the processor.`;
+  const h = await invoke('hardware').catch(fail); if (!h) return; PC = h; const g = h.gpu && h.gpu.kind !== 'software' ? h.gpu : null, gb = x => Math.round(x) + ' GB';
+  $('hw').innerHTML = (g ? `<b>${esc(g.name)}</b>${g.kind === 'discrete' ? 'graphics card' + (h.vram_gb ? ', ' + gb(h.vram_gb) + ' of its own memory' : '') : 'graphics in the processor'}` : '<b>No graphics card</b>the processor does the work')
+    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf();
 }
 
 // ---------- model ----------
-const SUGG = [['HuggingFaceTB/SmolLM2-135M-Instruct', '92 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen2.5-0.5B-Instruct', '352 MB'], ['Qwen/Qwen3-0.6B', '382 MB'], ['unsloth/gemma-3-1b-it', '2.0 GB'],
-  ['Qwen/Qwen2.5-1.5B-Instruct', '3.1 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
-$('sugg').innerHTML = SUGG.map(([r, s]) => `<button data-r="${r}">${r.split('/')[1]} <span class="mono">${s}</span></button>`).join('');
+const short = n => String(n || '').split('/').pop();
+/** What people call a model: "Qwen/Qwen2.5-0.5B-Instruct" is Qwen2.5 0.5B. */
+const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma/, 'Gemma').replace(/-(\d+)([bm])\b/i, (_, a, b) => ' ' + a + b.toUpperCase()).replace(/-/g, ' ');
+/** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
+const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09]];
+/** The one for this computer. */
+const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : 0], size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
+const SUGG = [['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen3-0.6B', '382 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['unsloth/gemma-3-1b-it', '2.0 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
+$('sugg').innerHTML = SUGG.map(([r, s]) => `<button type="button" data-r="${r}">${nice(r)} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
+let have = []; function shelf() {
+  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${r === best()[0] || g > 2 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
+  $('shelf').querySelectorAll('button').forEach(b => b.onclick = () => getModel(b.dataset.r));
+}
 
 async function listModels() {
   const all = await invoke('list_models').catch(fail) || [], l = all.filter(m => m.source !== 'trained'), mine = all.filter(m => m.source === 'trained');
   const cur = S.model && (S.model.run || S.model.dir), on = m => cur === m.dir;
-  $('mlist').innerHTML = l.length ? l.map(m => `<button class="mi${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>${m.source} · ${mb(m.size_mb)}</small></span><span class="tag">${on(m) ? 'open' : 'open →'}</span></button>`).join('')
-    : '<p class="mid" style="font-size:14px">No models yet. Download one below or open a folder.</p>';
+  $('mlist').innerHTML = l.length ? l.map(m => `<button class="mi${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><span><b>${esc(nice(m.name))}</b><small>${m.source === 'built-in' ? 'a tiny one that comes with Pythia and only continues text' : mb(m.size_mb)}</small></span><span class="tag">${on(m) ? 'in use' : 'use it'}</span></button>`).join('')
+    : '<p class="mid" style="font-size:14px">None yet. Get one below.</p>';
   $('mineCard').hidden = !mine.length;
-  $('mine').innerHTML = mine.map(m => `<div class="mv${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><button class="mi" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>on ${esc((m.base || '').split('/').pop())}${m.when ? ' · ' + new Date(m.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></span><span class="tag">${on(m) ? 'open' : 'open →'}</span></button><button class="ren">Rename</button></div>`).join('');
+  $('mine').innerHTML = mine.map(m => `<div class="mv${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><button class="mi" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>from ${esc(nice(m.base || ''))}${m.when ? ' · ' + new Date(m.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></span><span class="tag">${on(m) ? 'in use' : 'use it'}</span></button><button class="ren">Rename</button></div>`).join('');
   document.querySelectorAll('#mlist .mi, #mine .mi').forEach(b => b.onclick = () => openModel(b.dataset.dir));
   $('mine').querySelectorAll('.ren').forEach(b => b.onclick = () => {
     const d = b.parentNode, m = mine.find(x => x.dir === d.dataset.dir); d.innerHTML = `<input class="field" value="${esc(m.name)}" maxlength="60" aria-label="Name of this version">`;
@@ -61,53 +75,67 @@ async function listModels() {
     const end = async keep => { if (over) return; over = true; if (keep && f.value.trim() && f.value.trim() !== m.name) { const t = await invoke('rename_run', { dir: m.dir, title: f.value }).catch(fail); if (t && S.model && S.model.run === m.dir) { S.model.title = t; showModel(); } } listModels(); };
     f.onkeydown = e => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }; f.onblur = () => end(true);
   });
-  return all;
+  have = l.map(m => m.name); shelf(); return all;
 }
 async function openModel(dir) {
-  $('minfo').innerHTML = '<p class="empty">Loading…</p>';
+  $('minfo').innerHTML = '<p class="empty">Opening…</p>';
   const m = await invoke('open_model', { dir }).catch(fail);
   if (!m) { $('minfo').innerHTML = '<p class="empty">Could not open this model.</p>'; return null; }
-  S.model = m; S.trained = m.adapter; S.secs = S.times = 0; showModel(); listModels(); marks(); refreshData();
+  S.model = m; S.trained = m.adapter; S.secs = S.times = 0; showModel(); listModels(); refreshData(); warm(); try { localStorage.setItem('pythia-last', dir); } catch (e) {}
   $('gYours').textContent = m.adapter ? 'Press Write.' : 'Train in step 2, then press Write.'; $('gYours').classList.add('mid'); $('cardBtn').hidden = true;
   return m;
 }
+/** Put the weights where they will answer before the first question is there. */
+function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, () => {}).finally(() => { if (warming === w) warming = null; }); return w; }
 function showModel() {
   const m = S.model;
   $('modeRow').hidden = !m.chat; if (m.chat && $('prompt').value === 'The market') $('prompt').value = 'What should I check before buying a new token?';
   const lr = m.params < 1e8 ? '1e-3' : '2e-4';
   if ($('oLr').dataset.user !== '1') $('oLr').value = 'auto';
-  $('minfo').innerHTML = `<h1 style="font-size:24px;margin-bottom:14px">${esc(m.title || m.name)}</h1>
-    <dl class="spec">
-      ${m.title ? `<dt>trained on</dt><dd>${esc(m.name)}</dd>` : ''}
+  $('minfo').innerHTML = `<p class="mid" style="font-size:13.5px">In use</p><h1 style="font-size:28px;margin:2px 0 6px">${esc(m.title || nice(m.name))}</h1>
+    <p class="mid">${m.title ? `Taught by you, from ${esc(nice(m.name))}. ` : ''}Runs on ${esc(/^CPU/.test(m.device) ? 'the processor' : m.device.split(' · ')[0])}. ${m.chat ? 'It holds a conversation.' : 'It only continues text.'}</p>
+    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>
+    <details><summary>Technical details</summary><dl class="spec" style="margin-top:8px">
+      <dt>model</dt><dd>${esc(m.name)}</dd>
       <dt>architecture</dt><dd>${esc(m.arch)}, ${m.layers} layers, ${m.heads} heads${m.kv_heads !== m.heads ? ` (${m.kv_heads} key/value)` : ''}</dd>
       <dt>weights</dt><dd class="num">${human(m.params)}</dd>
       <dt>context</dt><dd class="num">${m.context.toLocaleString()} tokens</dd>
       <dt>vocabulary</dt><dd class="num">${m.vocab.toLocaleString()} tokens</dd>
       <dt>runs on</dt><dd>${esc(m.device)}</dd>
-      <dt>chat</dt><dd>${m.chat ? 'yes, with its own template' : 'no template: plain text completion'}</dd>
       <dt>learning rate</dt><dd class="num">${lr} (auto)</dd>
     </dl>
-    <table class="mem"><thead><tr><th>GPU weights</th><th>Base model in memory</th></tr></thead><tbody>
-      ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8-bit' : f === 'q4' ? '4-bit' : f}${f === m.recommended ? ' · auto' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
+    <table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
+      ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8 bits' : f === 'q4' ? '4 bits' : f === 'f16' ? '16 bits' : '32 bits'}${f === m.recommended ? ', chosen' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="msg">On the CPU the engine keeps a 32-bit copy: ${mb(m.ram_mb)} of RAM.</p>
-    <div class="row" style="margin-top:14px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>`;
+    <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`;
   $('mTalk').onclick = () => go('chat'); $('mTeach').onclick = () => go('teach');
   $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title || 'this version';
 }
 $('openDir').onclick = async () => { const d = await T.dialog.open({ directory: true, title: 'Choose a Hugging Face model folder' }); if (d) openModel(d); };
+// one download at a time, shown on this page and in the chat of someone who has no model yet
+const D = { on: null, file: '', done: 0, total: 0, t0: 0, d0: 0, err: '' };
 T.event.listen('download', e => {
-  const { file, done, total } = e.payload; $('dlbar').hidden = false;
-  $('dlbar').firstElementChild.style.width = total ? (100 * done / total).toFixed(1) + '%' : '30%';
-  $('dlmsg').className = 'msg'; $('dlmsg').textContent = `${file} · ${mb(done / 1e6)}${total ? ' of ' + mb(total / 1e6) : ''}`;
+  const p = e.payload; if (!D.on) return; if (p.file !== D.file) { D.t0 = 0; } D.file = p.file; D.done = p.done; D.total = p.total; if (!D.t0) { D.t0 = performance.now(); D.d0 = p.done; }
+  paintGet();
 });
-$('dl').onclick = async () => {
-  const repo = $('repo').value.trim(); if (!repo) return toast('Type a model id, for example Qwen/Qwen2.5-0.5B-Instruct');
-  $('dl').disabled = true; $('dlmsg').textContent = 'Starting…';
-  const dir = await invoke('download_model', { repo }).catch(e => { $('dlmsg').className = 'msg err'; $('dlmsg').textContent = String(e); return null; });
-  $('dl').disabled = false; $('dlbar').hidden = true;
-  if (dir) { $('dlmsg').className = 'msg ok'; $('dlmsg').textContent = 'Downloaded. Opening…'; await listModels(); await openModel(dir); }
-};
+/** "312 MB of 1.1 GB, about 4 minutes left" */
+function howFar() {
+  if (!D.on) return D.err; if (D.total < 5e6) return 'Starting…'; const s = (performance.now() - D.t0) / 1000, v = (D.done - D.d0) / Math.max(s, .1), left = v > 0 ? (D.total - D.done) / v : 0;
+  return `${mb(D.done / 1e6)} of ${mb(D.total / 1e6)}` + (s > 2 && left > 1 ? `, about ${left < 55 ? Math.ceil(left / 5) * 5 + ' seconds' : Math.round(left / 60) < 2 ? 'a minute' : Math.round(left / 60) + ' minutes'} left` : '');
+}
+function paintGet() {
+  const part = D.total > 5e6 ? D.done / D.total : 0; $('dlbar').hidden = !D.on; $('dlbar').firstElementChild.style.width = part * 100 + '%'; $('dl').disabled = !!D.on;
+  $('dlmsg').className = 'msg' + (D.err ? ' err' : ''); $('dlmsg').textContent = D.on ? nice(D.on) + ': ' + howFar() : D.err; const f = $('firstBar'); if (f) { f.style.width = part * 100 + '%'; $('firstMsg').textContent = howFar(); } const h = $('soon'); if (h) h.textContent = howFar();
+}
+/** Download a model, then put it to use. */
+async function getModel(repo) {
+  repo = repo.trim(); if (!repo) { toast('Type a model id, for example Qwen/Qwen2.5-0.5B-Instruct'); return null; } if (D.on) { toast('One at a time: ' + nice(D.on) + ' is on its way.'); return null; }
+  Object.assign(D, { on: repo, file: '', done: 0, total: 0, t0: 0, err: '' }); shelf(); paintGet(); paintThread();
+  const dir = await invoke('download_model', { repo }).catch(e => { D.err = /stopped/i.test(e) ? '' : String(e); return null; }); D.on = null;
+  let m = null; if (dir) { $('dlmsg').textContent = 'Opening it…'; await listModels(); while (C.live || C.learning) await new Promise(r => setTimeout(r, 300)); m = await openModel(dir); }
+  shelf(); paintGet(); if (m) { $('dlmsg').className = 'msg ok'; $('dlmsg').textContent = nice(repo) + ' is here.'; } who(); paintThread(true); if (m) owed(); return m;
+}
+$('dl').onclick = () => getModel($('repo').value);
 
 // ---------- data ----------
 function showData(d) {
@@ -123,7 +151,7 @@ $('addText').onclick = async () => { const t = $('paste').value; if (!t.trim()) 
 $('clearData').onclick = async () => showData(await invoke('clear_data').catch(fail));
 T.webview.getCurrentWebview().onDragDropEvent(e => {
   const p = e.payload; const z = $('drop');
-  if (p.type === 'enter' || p.type === 'over') { z.classList.add('over'); if (p.type === 'enter') go('teach'); }
+  if (p.type === 'enter' || p.type === 'over') { z.classList.add('over'); if (p.type === 'enter' && go.at !== 'teach') go('teach'); }
   else if (p.type === 'drop') { z.classList.remove('over'); addPaths(p.paths); }
   else z.classList.remove('over');
 });
@@ -156,7 +184,7 @@ T.event.listen('train', e => {
   if (p.phase === 'step') { pts.push([p.step, p.ema]); $('kStep').textContent = `${p.step}/${p.steps}`; $('kSpeed').textContent = Math.round(p.tok_s).toLocaleString(); if (p.step % 2 === 0 || p.step === p.steps) chart(); }
 });
 $('trainBtn').onclick = async () => {
-  if (!S.model) { go('model'); return toast('Open a model first.'); }
+  if (!S.model) { go('model'); return toast('Choose your AI first.'); }
   const lrIn = $('oLr').value.trim(); const lr = lrIn === 'auto' || !lrIn ? (S.model.params < 1e8 ? 1e-3 : 2e-4) : parseFloat(lrIn);
   if (!(lr > 0)) return toast('The learning rate must be a number, like 2e-4.', true);
   const resume = S.trained && $('goOnBox').checked;
@@ -168,7 +196,7 @@ async function runTraining(opts) {
   $('trainBtn').disabled = true; $('stopBtn').hidden = false; $('afterTrain').hidden = true; $('kBest').textContent = '–'; $('kStep').textContent = '0'; $('kSpeed').textContent = '–';
   let r; try { r = await invoke('train', { opts }); } finally { $('trainBtn').disabled = false; $('stopBtn').hidden = true; }
   S.trained = true; S.secs = r.secs; S.times = r.held && !opts.resume ? Math.exp(r.base_val - r.best_val) : 0; $('cardBtn').hidden = true; S.model.adapter = true; S.model.run = r.out; S.model.title = r.title;
-  showModel(); marks(); listModels(); $('afterTrain').hidden = false;
+  showModel(); listModels(); $('afterTrain').hidden = false;
   const gain = Math.exp(r.base_val - r.best_val), pp = `(perplexity ${Math.exp(r.base_val).toFixed(1)} → ${Math.exp(r.best_val).toFixed(1)})`;
   $('tmsg').className = 'msg ok';
   $('tmsg').textContent = `${r.stopped ? 'Stopped' : 'Done'} after ${r.steps} steps in ${r.secs.toFixed(0)} s. ` + (r.held ? `On text it never trained on, your model is ${gain.toFixed(2)}× less surprised than ${opts.resume ? 'before' : 'the base'} ${pp}.` : `It knows your ${r.lessons === 1 ? 'answer' : r.lessons + ' answers'} now ${pp}, and went over what it already knew along the way.`) + ` Adapter saved to ${r.out}`;
@@ -195,7 +223,7 @@ async function write1(id, adapter, el, timeEl) {
   return r;
 }
 $('genBtn').onclick = async () => {
-  if (!S.model) { go('model'); return toast('Open a model first.'); }
+  if (!S.model) { go('model'); return toast('Choose your AI first.'); }
   $('genBtn').disabled = true; $('genStop').hidden = false;
   const a = await write1('base', false, $('gBase'), $('gBaseT'));
   let b = null; if (S.trained) b = await write1('yours', true, $('gYours'), $('gYoursT'));
@@ -216,7 +244,7 @@ $('toChat').onclick = () => go('chat');
 
 // ---------- export ----------
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
-  if (!S.model) { go('model'); return toast('Open a model first.'); }
+  if (!S.model) { go('model'); return toast('Choose your AI first.'); }
   const k = b.dataset.x, base = (S.model.name.split('/').pop() || 'model').replace(/[^\w.-]+/g, '-');
   const dest = k === 'gguf' ? await T.dialog.save({ defaultPath: base + '-pythia.gguf', filters: [{ name: 'GGUF', extensions: ['gguf'] }] })
     : await T.dialog.open({ directory: true, title: k === 'adapter' ? 'Folder for the adapter' : 'Folder for the full model' });
@@ -231,15 +259,16 @@ async function exportTo(kind, dest) {
   return r;
 }
 
-// ---------- start ----------
+// ---------- start: straight to the chat, with the model that was in use ----------
 (async () => {
-  hardware();
-  const l = await listModels();
-  const st = await invoke('status').catch(() => null);
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true })); // the other scripts
+  hardware(); go('chat'); const l = await listModels(), st = await invoke('status').catch(() => null);
   if (st && st.model) { S.model = st.model; S.trained = st.model.adapter; showModel(); }
-  showData(st && st.data);
-  marks(); chart();
-  window.__ready = true;
+  else {
+    let last = null; try { last = localStorage.getItem('pythia-last'); } catch (e) {}
+    const real = l.filter(m => m.source !== 'built-in'), m = l.find(m => m.dir === last) || real.filter(m => m.source === 'trained').sort((a, b) => b.when - a.when)[0] || real[0]; if (m) await openModel(m.dir);
+  }
+  showData(st && st.data); who(); paintThread(); window.__ready = true;
 })();
 
 // ---------- self-test (PYTHIA_SELFTEST=1): drives the real UI end to end ----------
@@ -247,7 +276,7 @@ window.__selftest = async () => {
   const log = l => invoke('selftest_log', { line: String(l) });
   const wait = ms => new Promise(r => setTimeout(r, ms));
   try {
-    while (!window.__ready) await wait(100);
+    while (!window.__ready) await wait(100); await invoke('selftest_shot', { name: '0-first' });
     await log('apis: dialog.open=' + typeof (T.dialog && T.dialog.open) + ' dialog.save=' + typeof (T.dialog && T.dialog.save) + ' webview=' + typeof (T.webview && T.webview.getCurrentWebview) + ' event=' + typeof T.event.listen);
     if (await invoke('selftest_env', { name: 'GPU' })) { $('dev').querySelector('[data-d=gpu]').click(); $('wfmt').querySelector('[data-w=q4]').click(); await wait(500); }
     const repo = await invoke('selftest_env', { name: 'REPO' });
@@ -293,6 +322,9 @@ async function chatSelftest(log, shot) {
     newChat(); const d = await ask('What is your name?'); await log('reopened: ' + JSON.stringify(d.text)); must(/Pyth/.test(d.text), 'the reopened version forgot');
     side = 'base'; const e = await reply(1); side = 'mine'; await log('before training: ' + JSON.stringify(e.text.slice(0, 90))); must(C.chat.messages[1].alts.length === 2, 'no second version of the answer');
   }
+  // a scene in the same box, changed by a second sentence, made large and back
+  $('say').value = 'draw a red ball on a wooden table'; const z = await send(); must(z && !z.bad && z.lines.length === 1 && Eye.at === z, 'no scene: ' + (z && z.note)); const t0 = Date.now(); while (!z.pic) { if (Date.now() - t0 > 90000) throw new Error('chat: the scene was not drawn'); await new Promise(r => setTimeout(r, 200)); } await log(`scene: ${Math.round(z.pic.length / 1000)} KB after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await shot('8-chat-scene');
+  const y = await ask('make it blue'); must(y && y.lines.length === 2 && y.text !== z.text && C.to3d, 'the scene did not change'); go('studio'); await new Promise(r => setTimeout(r, 2500)); await shot('8-chat-large'); must($('eye').classList.contains('big'), 'not large'); go('chat'); must(!$('eye').classList.contains('big') && Eye.at === y, 'not small again'); if (S.model.chat) { mode3d(false); const w = await ask('Name three fruits.'); must(w && w.text, 'no words after a scene: ' + C.err); }
   await listChats(); const n = C.list.length; must(n > 0, 'chat not kept'); const id = C.list[0].id; newChat(); await openChat(id); must(C.chat.messages.length > 1, 'chat not reopened');
   await invoke('chat_delete', { id }); newChat(); await listChats(); must(C.list.length === n - 1, 'chat not deleted'); await log(`chats kept: ${n}, one deleted`);
 }
