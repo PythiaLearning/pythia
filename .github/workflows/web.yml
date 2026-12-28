@@ -1,0 +1,9 @@
+name: Web
+on: { push: { branches: [teach-me], paths: ['web/**', '.github/workflows/web.yml'] } }
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q playwright && playwright install --with-deps chromium >/dev/null && python3 web/run.py
