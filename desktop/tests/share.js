@@ -14,6 +14,8 @@
     await ok('a visitor arrives', await till(() => X_.visitors > 0 && X_.questions > 0, 60)); newChat(); $('say').value = 'Count from one to ten.'; const r = await send(); await ok('our own question is answered at the same time', !!(r && r.text), r && r.text.slice(0, 60)); await shot('s3-visited');
     await ok('the visitor is answered too', await till(() => !X_.answering && !X_.waiting && X_.questions >= 2, 60), X_.questions + ' questions');
     const other = l.find(m => m.source === 'downloaded'); await openModel(other.dir); await warming; await shLook(); await ok('another AI does not answer in its place', X_.on && !X_.here, $('shareBtn').textContent); await openModel(mine[0].dir); await warming; await shLook(); await ok('it goes on when it is back', X_.here);
+    // closed and opened again: the same link, without asking
+    const was = X_.link; shKeep(X_.what); await invoke('share_stop'); await shLook(); const again = await shAgain(); await ok('it is shared again by itself, under the same link', !!again && again.link === was);
     // as a file
     const o = { ...shOpts(), name: 'Marmalade', by: '@triviaclub', hello: 'Hi', lessons: true, system: 'Be kind.' }, n = await invoke('share_file', { path: dir + '/m.pythia', opts: o }); const link = X_.link; await invoke('share_stop'); await shLook(); await ok('a file holds it', n > 1000, mb(n / 1e6)); const m = await openShared(dir + '/m.pythia'); await ok('and opens as an AI of ours', !!m && m.title === 'Marmalade' && S.trained && C.opt.system === 'Be kind.', m && m.title); C.opt.system = '';
     // a link in the box
