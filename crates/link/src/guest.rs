@@ -10,7 +10,7 @@ impl Guest {
         let (tx, rx) = channel(); let stop: Arc<AtomicBool> = Arc::default(); let seen = Arc::new(std::sync::Mutex::new(HashSet::new())); let (mut out, mut up) = (vec![], vec![]);
         for url in &c.relays {
             let (a, b) = channel(); let u: Arc<AtomicBool> = Arc::default(); let (tx, line, seen, stop, public, url, u2) = (tx.clone(), line.clone(), seen.clone(), stop.clone(), public.clone(), url.clone(), u.clone());
-            std::thread::spawn(move || relay::run(url, public, b, stop, u2, |e| if e.from == line.them && seen.lock().unwrap().insert(e.id) { if let Some(v) = line.open(&e).ok().and_then(|t| serde_json::from_str(&t).ok()) { let _ = tx.send(v); } })); out.push(a); up.push(u);
+            std::thread::spawn(move || relay::run(url, public, None, b, stop, u2, |e| if e.from == line.them && seen.lock().unwrap().insert(e.id) { if let Some(v) = line.open(&e).ok().and_then(|t| serde_json::from_str(&t).ok()) { let _ = tx.send(v); } })); out.push(a); up.push(u);
         }
         Ok(Guest { line, out, up, rx, stop })
     }

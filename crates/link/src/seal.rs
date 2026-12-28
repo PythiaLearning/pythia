@@ -18,10 +18,16 @@ impl Key {
     /// Any 32 random bytes make a key (one in 2^128 does not, and is refused).
     pub fn new(b: &[u8; 32]) -> Res<Key> { SigningKey::from_bytes(b).map(Key).map_err(|_| "not a key".into()) }
     pub fn public(&self) -> [u8; 32] { self.0.verifying_key().to_bytes().into() }
+    /// `content` signed as it is, in the envelope relays understand. `aux` is 32 random bytes.
+    pub fn sign(&self, to: &[u8; 32], content: &str, at: u64, aux: &[u8; 32]) -> Res<Value> {
+        if content.len() > MOST { return Err("This message is too long to send.".into()) } let (from, to) = (hex(&self.public()), hex(to)); let i = id(&from, at, &to, content);
+        let sig = self.0.sign_prehash_with_aux_rand(&i, aux).map_err(|_| "could not sign the message")?;
+        Ok(json!({"id": hex(&i), "pubkey": from, "created_at": at, "kind": KIND, "tags": [["p", to]], "content": content, "sig": hex(&sig.to_bytes())}))
+    }
 }
 
 /// What a relay hands over, once its signature holds.
-pub struct Event { pub id: [u8; 32], pub from: [u8; 32], pub to: [u8; 32], pub at: u64, content: String }
+pub struct Event { pub id: [u8; 32], pub from: [u8; 32], pub to: [u8; 32], pub at: u64, pub content: String }
 
 fn id(from: &str, at: u64, to: &str, content: &str) -> [u8; 32] { Sha256::digest(json!([0, from, at, KIND, [["p", to]], content]).to_string().as_bytes()).into() }
 
@@ -52,10 +58,7 @@ impl Line {
     /// The message, sealed and signed, ready for a relay. `r` is 56 random bytes, never used twice.
     pub fn send(&self, text: &str, at: u64, r: &[u8; 56]) -> Res<Value> {
         let c = self.tx.encrypt(XNonce::from_slice(&r[..24]), Payload::from(text.as_bytes())).map_err(|_| "could not seal the message")?;
-        let content = b64(&[&r[..24], &c[..]].concat()); if content.len() > MOST { return Err("This message is too long to send.".into()) }
-        let (from, to) = (hex(&self.me.public()), hex(&self.them)); let i = id(&from, at, &to, &content); let aux: [u8; 32] = r[24..].try_into().unwrap();
-        let sig = self.me.0.sign_prehash_with_aux_rand(&i, &aux).map_err(|_| "could not sign the message")?;
-        Ok(json!({"id": hex(&i), "pubkey": from, "created_at": at, "kind": KIND, "tags": [["p", to]], "content": content, "sig": hex(&sig.to_bytes())}))
+        self.me.sign(&self.them, &b64(&[&r[..24], &c[..]].concat()), at, r[24..].try_into().unwrap())
     }
     pub fn open(&self, e: &Event) -> Res<String> {
         if e.from != self.them || e.to != self.me.public() { return Err("not for us".into()) }

@@ -1,6 +1,6 @@
 //! The maker's side: listens on the relays, puts the questions in line and answers them one at a time.
 //! A visitor can only do one thing here: send text to the model and get text back.
-use crate::{hex, now, random, relay, seal::{Event, Key, Line, DRIFT}, Res};
+use crate::{hex, network, now, random, relay, seal::{Event, Key, Line, DRIFT}, Res};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet, VecDeque}, panic::{catch_unwind, AssertUnwindSafe}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, mpsc::{channel, Sender}, Arc, Condvar, Mutex, MutexGuard}, thread::JoinHandle, time::{Duration, Instant}};
 
@@ -19,11 +19,11 @@ impl Default for Limits { fn default() -> Limits { Limits { each: 40, all: 400, 
 #[derive(Clone, Default, Debug)]
 pub struct Stats { pub relays: usize, pub visitors: usize, pub questions: usize, pub waiting: usize, pub answering: bool }
 
-struct Guest { line: Line, on: Vec<usize>, last: u64, asked: VecDeque<u64>, stop: Arc<AtomicBool> }
+struct Guest { /** came through the network, not the link */ open: bool, line: Line, on: Vec<usize>, last: u64, asked: VecDeque<u64>, stop: Arc<AtomicBool> }
 struct Job { guest: [u8; 32], id: String, turns: Vec<Value>, stop: Arc<AtomicBool> }
 #[derive(Default)]
 struct Room { guests: HashMap<[u8; 32], Guest>, seen: HashSet<[u8; 32]>, order: VecDeque<[u8; 32]>, jobs: VecDeque<Job>, asked: VecDeque<u64>, visitors: usize, questions: usize, busy: Option<([u8; 32], String)> }
-struct Shared { me: Key, secret: Vec<u8>, limits: Limits, maker: Arc<dyn Maker>, room: Mutex<Room>, bell: Condvar, out: Vec<Sender<Value>>, up: Vec<Arc<AtomicBool>>, stop: Arc<AtomicBool> }
+struct Shared { me: Key, secret: Vec<u8>, limits: Limits, maker: Arc<dyn Maker>, room: Mutex<Room>, bell: Condvar, relays: Vec<String>, out: Vec<Sender<Value>>, up: Vec<Arc<AtomicBool>>, stop: Arc<AtomicBool>, /** on the network, and somebody just asked who is there */ net: Arc<AtomicBool>, called: AtomicBool, /** the network has been told it is there */ listed: AtomicBool }
 
 pub struct Host { s: Arc<Shared>, threads: Vec<JoinHandle<()>> }
 
@@ -43,17 +43,19 @@ impl Shared {
     /// To the visitor, on the relays they were heard on last.
     fn tell(&self, r: &Room, to: &[u8; 32], v: Value) { if let Some(g) = r.guests.get(to) { if let Ok(e) = g.line.send(&v.to_string(), now(), &random()) { for &k in g.on.iter().take(2) { let _ = self.out[k].send(e.clone()); } } } }
     fn arrives(&self, k: usize, e: Event) {
-        if e.at.abs_diff(now()) > DRIFT || e.to != self.me.public() { return }
+        if e.at.abs_diff(now()) > DRIFT { return } if e.to == network::call() { self.called.store(true, SeqCst); return } if e.to != self.me.public() { return }
         let mut r = self.lock();
         // the same message comes through several relays: the first one counts, the others tell where they can be reached
         if let Some(g) = r.guests.get_mut(&e.from) { if !g.on.contains(&k) { g.on.push(k) } }
         if !r.seen.insert(e.id) { return } r.order.push_back(e.id); if r.order.len() > 8192 { if let Some(x) = r.order.pop_front() { r.seen.remove(&x); } }
-        let line = match r.guests.get(&e.from) { Some(_) => None, None => match Line::new(self.me.clone(), e.from, &self.secret, true) { Ok(l) => Some(l), Err(_) => return } };
-        let text = match &line { Some(l) => l.open(&e), None => r.guests[&e.from].line.open(&e) }; let Some(m) = text.ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
+        let mut open = false; let (line, text) = match r.guests.get(&e.from) { Some(g) => (None, g.line.open(&e)), None => {
+            let Ok(l) = Line::new(self.me.clone(), e.from, &self.secret, true) else { return };
+            match l.open(&e) { Err(_) if self.net.load(SeqCst) => { let Ok(l) = Line::new(self.me.clone(), e.from, network::OPEN, true) else { return }; let t = l.open(&e); open = true; (Some(l), t) } t => (Some(l), t) } } };
+        let Some(m) = text.ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
         let t = now();
         if let Some(line) = line {
             if r.guests.len() >= 500 { let old = r.guests.iter().filter(|(_, g)| g.last + 600 < t).map(|(k, _)| *k).collect::<Vec<_>>(); for k in old { r.guests.remove(&k); } if r.guests.len() >= 500 { return } }
-            r.guests.insert(e.from, Guest { line, on: vec![k], last: t, asked: VecDeque::new(), stop: Arc::default() }); r.visitors += 1;
+            r.guests.insert(e.from, Guest { open, line, on: vec![k], last: t, asked: VecDeque::new(), stop: Arc::default() }); r.visitors += 1;
         }
         let g = r.guests.get_mut(&e.from).unwrap(); g.last = t; let who = hex(&e.from);
         match m["t"].as_str() {
@@ -78,6 +80,21 @@ impl Shared {
             _ => {}
         }
     }
+    /// Says on every relay that this AI is there, while it is on the network and can answer: about once a minute,
+    /// and a little after somebody asks. When it no longer can, says so once.
+    fn cry(&self) {
+        let (mut last, mut every, mut stamp, mut at) = (Instant::now(), network::EVERY, (0u64, 0u64), 0u64);
+        // a later message always carries a later second: that is how a listener puts them in order
+        let mut say = |t: &str, there: bool| { at = now().max(at + 1); if let Ok(e) = self.me.sign(&network::news(), t, at, &random()) { for o in &self.out { let _ = o.send(e.clone()); } } self.listed.store(there, SeqCst) };
+        while !self.stop.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(100)); let hello = if self.net.load(SeqCst) { self.maker.hello() } else { None };
+            let said = self.listed.load(SeqCst); let Some(h) = hello else { if said { say(&network::gone(), false) } continue }; let s = last.elapsed().as_secs(); let called = self.called.load(SeqCst) && s >= 6; if said && s < every && !called { continue }
+            // everybody who is asked at once does not speak at once
+            if called && said { std::thread::sleep(Duration::from_millis(u64::from(random::<1>()[0]) * 3)) } self.called.store(false, SeqCst);
+            let day = now() / 86400; if stamp.0 != day { match network::stamp(&self.me.public(), day, &self.stop) { Some(z) => stamp = (day, z), None => return } }
+            match network::here(&h, &self.relays, stamp.1) { Ok(t) => say(&t, true), Err(_) => if said { say(&network::gone(), false) } } last = Instant::now(); every = network::EVERY + u64::from(random::<1>()[0] % 8);
+        }
+    }
     fn work(&self) {
         loop {
             let j = { let mut r = self.lock(); loop { if self.stop.load(SeqCst) { return } if let Some(j) = r.jobs.pop_front() { r.busy = Some((j.guest, j.id.clone())); break j } r = self.bell.wait_timeout(r, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner()).0 } };
@@ -96,14 +113,23 @@ impl Shared {
 impl Host {
     pub fn start(key: [u8; 32], secret: Vec<u8>, relays: Vec<String>, limits: Limits, maker: Arc<dyn Maker>) -> Res<Host> {
         let me = Key::new(&key)?; let public = hex(&me.public()); let (out, ins): (Vec<_>, Vec<_>) = relays.iter().map(|_| channel()).unzip(); let up: Vec<Arc<AtomicBool>> = relays.iter().map(|_| Arc::default()).collect();
-        let s = Arc::new(Shared { me, secret, limits, maker, room: Mutex::default(), bell: Condvar::new(), out, up, stop: Arc::default() }); let mut threads = vec![];
-        for (k, (url, rx)) in relays.into_iter().zip(ins).enumerate() { let (s, public) = (s.clone(), public.clone()); threads.push(std::thread::spawn(move || relay::run(url, public, rx, s.stop.clone(), s.up[k].clone(), |e| s.arrives(k, e)))) }
-        let w = s.clone(); threads.push(std::thread::spawn(move || w.work())); Ok(Host { s, threads })
+        let s = Arc::new(Shared { me, secret, limits, maker, room: Mutex::default(), bell: Condvar::new(), relays: relays.clone(), out, up, stop: Arc::default(), net: Arc::default(), called: AtomicBool::new(false), listed: AtomicBool::new(false) }); let mut threads = vec![]; let c = s.clone(); let crier = std::thread::spawn(move || c.cry());
+        for (k, (url, rx)) in relays.into_iter().zip(ins).enumerate() { let (s, public) = (s.clone(), public.clone()); threads.push(std::thread::spawn(move || relay::run(url, public, Some((hex(&network::call()), s.net.clone())), rx, s.stop.clone(), s.up[k].clone(), |e| s.arrives(k, e)))) }
+        let w = s.clone(); threads.push(std::thread::spawn(move || w.work())); threads.push(crier); Ok(Host { s, threads })
     }
     pub fn stats(&self) -> Stats { let r = self.s.lock(); Stats { relays: self.s.up.iter().filter(|u| u.load(SeqCst)).count(), visitors: r.visitors, questions: r.questions, waiting: r.jobs.len(), answering: r.busy.is_some() } }
+    /// Puts this AI on the network, where anyone can find it and talk to it, or takes it off: then only the link opens it.
+    pub fn network(&self, on: bool) {
+        if self.s.net.swap(on, SeqCst) == on || on { return } let mut r = self.s.lock(); let out: Vec<[u8; 32]> = r.guests.iter().filter(|(_, g)| g.open).map(|(k, _)| *k).collect();
+        for k in out { self.s.tell(&r, &k, json!({"t": "away"})); if let Some(g) = r.guests.remove(&k) { g.stop.store(true, SeqCst) } r.jobs.retain(|j| j.guest != k) }
+    }
+    pub fn on_network(&self) -> bool { self.s.net.load(SeqCst) }
+    /// The relays have been told, so the list can show it.
+    pub fn listed(&self) -> bool { self.s.listed.load(SeqCst) }
     /// Says goodbye to whoever is here and closes the line.
     pub fn stop(mut self) {
         { let r = self.s.lock(); let t = now(); for (k, _) in r.guests.iter().filter(|(_, g)| g.last + 900 > t) { self.s.tell(&r, k, json!({"t": "away"})) } }
+        self.s.net.store(false, SeqCst); let t0 = Instant::now(); while self.s.listed.load(SeqCst) && t0.elapsed().as_millis() < 1500 { std::thread::sleep(Duration::from_millis(20)) }
         self.s.stop.store(true, SeqCst); self.s.bell.notify_all(); for t in self.threads.drain(..) { let _ = t.join(); }
     }
 }
@@ -116,7 +142,7 @@ pub fn pick(all: &[&str], n: usize) -> Vec<String> {
         let (tx, stop, url) = (tx.clone(), stop.clone(), url.to_string()); let Ok(me) = Key::new(&key) else { continue };
         std::thread::spawn(move || {
             let (a, b) = channel(); let up: Arc<AtomicBool> = Arc::default(); let (u, s2, up2) = (url.clone(), stop.clone(), up.clone()); let done: Arc<AtomicBool> = Arc::default(); let d = done.clone();
-            let public = me.public(); let t = std::thread::spawn(move || relay::run(u, hex(&public), b, s2, up2, |e| if e.from == public { d.store(true, SeqCst) }));
+            let public = me.public(); let t = std::thread::spawn(move || relay::run(u, hex(&public), None, b, s2, up2, |e| if e.from == public { d.store(true, SeqCst) }));
             let Ok(line) = Line::new(me, public, b"", true) else { return }; let t0 = Instant::now(); let mut sent = false;
             while t0.elapsed().as_secs() < 8 && !stop.load(SeqCst) { if !sent && up.load(SeqCst) { sent = true; if let Ok(e) = line.send("here", now(), &random()) { let _ = a.send(e); } } if done.load(SeqCst) { let _ = tx.send(url.clone()); break } std::thread::sleep(Duration::from_millis(20)) }
             // this relay is measured: its line closes by itself once all are

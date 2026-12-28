@@ -27,7 +27,7 @@ pub struct Card {
 
 fn clip(v: &Value, n: usize) -> String { v.as_str().unwrap_or("").trim().chars().filter(|c| !c.is_control() || *c == '\n').take(n).collect() }
 /// A relay is a secure address, or one on this same computer for tests.
-fn relay(v: &Value) -> Option<String> {
+pub(crate) fn relay(v: &Value) -> Option<String> {
     if let Some(i) = v.as_u64() { return RELAYS.get(i as usize).map(|s| s.to_string()) }
     v.as_str().filter(|s| s.len() < 120 && (s.starts_with("wss://") || s.starts_with("ws://127.0.0.1:")) && !s.contains(|c: char| c.is_whitespace() || c.is_control())).map(String::from)
 }
