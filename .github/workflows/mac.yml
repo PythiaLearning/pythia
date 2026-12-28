@@ -1,0 +1,31 @@
+name: Mac
+on: { push: { branches: [teach-me], paths: ['mac/**', '.github/workflows/mac.yml'] } }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; system_profiler SPDisplaysDataType | head -20
+      - run: cargo build --release --locked -p pythia-desktop --features selftest && cargo build --release --locked -p pythia-cli && cargo build --release --locked -p pythia-link --features net --example relay
+      - run: ./target/release/pythia gpu-info; ./target/release/pythia pc || true
+      - name: the app, from nothing
+        run: |
+          (PYTHIA_SELFTEST=1 PYTHIA_SELFTEST_DIR=$PWD/st PYTHIA_SELFTEST_REPO=HuggingFaceTB/SmolLM2-135M-Instruct PYTHIA_SELFTEST_STEPS=10 PYTHIA_SELFTEST_SEQ=64 perl -e 'alarm 600; exec @ARGV' ./target/release/pythia-desktop 2>&1 | cut -c1-300) || true
+          tail -40 st/log.txt | cut -c1-240
+      - name: sharing
+        if: always()
+        run: python3 desktop/tests/share_check.py sc
+      - name: speed on the processor and on Metal
+        if: always()
+        run: |
+          for m in HuggingFaceTB/SmolLM2-135M-Instruct Qwen/Qwen2.5-0.5B-Instruct; do for g in "" "--gpu"; do echo "== $m $g"; ./target/release/pythia generate $m --chat --prompt "Name three fruits and say why you like them." --max 120 $g 2>&1 | tail -4; done; done
+      - name: the packed app
+        if: always()
+        run: |
+          npm install -g @tauri-apps/cli@^2 >/dev/null; (cd desktop && tauri build --bundles app,dmg 2>&1 | tail -8); A=target/release/bundle/macos/Pythia.app; codesign -dv --verbose=2 $A 2>&1; codesign --verify --deep --strict $A && echo SEALED; spctl -a -vv $A 2>&1 || true; ls -la target/release/bundle/dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "mac-${{ matrix.os }}", path: "st\nsc\ntarget/release/bundle/dmg/*.dmg", retention-days: 3 }
