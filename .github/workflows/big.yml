@@ -1,0 +1,33 @@
+name: big
+on:
+  push:
+    branches: [lab-big]
+concurrency:
+  group: big
+  cancel-in-progress: false
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: machine
+        run: |
+          if command -v lscpu; then lscpu | grep -E "Model name|^CPU\(s\)|L2|L3|Thread"; lscpu | grep Flags | tr ' ' '\n' | grep -E "avx|vnni|amx|dot|i8mm|sve" | tr '\n' ' '; echo; free -m; df -h; lsblk; sudo dmidecode -t memory 2>/dev/null | grep -E "Speed|Size" | head -4; else wmic cpu get name,numberofcores; df -h; fi
+      - name: disk
+        if: runner.os == 'Linux'
+        run: |
+          for d in /home/runner /mnt; do sudo mkdir -p $d/t; sudo dd if=/dev/zero of=$d/t/f bs=1M count=6000 oflag=direct 2>&1 | tail -1; sudo dd if=$d/t/f of=/dev/null bs=1M iflag=direct 2>&1 | tail -1; sudo rm $d/t/f; done
+      - name: files
+        run: |
+          for r in Qwen/Qwen3-30B-A3B-GGUF unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF unsloth/Qwen3.6-35B-A3B-GGUF Qwen/Qwen3.6-35B-A3B Qwen/Qwen4-35B-A3B; do echo "== $r"; curl -sL "https://huggingface.co/api/models/$r?blobs=true" | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin); print(d.get('sha'), d.get('error'), d.get('lastModified'), (d.get('cardData') or {}).get('license')); [print(' ', round((s.get('size') or 0)/1e9,2), s['rfilename']) for s in d.get('siblings',[]) if s['rfilename'].endswith(('.gguf','.json'))]" | cut -c1-140; done
+          curl -sL "https://huggingface.co/api/models?search=Qwen3-16B-A3B&limit=20" | python3 -c "import json,sys; [print(x['id'],x.get('downloads')) for x in json.load(sys.stdin)]"
+          curl -sL "https://huggingface.co/api/models?search=qwen3%20moe%20gguf%20A3B&sort=downloads&limit=20" | python3 -c "import json,sys; [print(x['id'],x.get('downloads')) for x in json.load(sys.stdin)]"
