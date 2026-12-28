@@ -12,8 +12,7 @@ jobs:
       - run: cargo build --release --locked -p pythia-desktop --features selftest
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - run: python -c "import re; p='desktop/tests/coin_check.py'; s=open(p).read().replace(\"os.path.join(root, 'desktop', 'tests', 'coin.js')\", \"os.path.join(root, 'coin', 'shot.js')\").replace('600, app.kill','1500, app.kill'); open(p,'w').write(s)"
-      - run: python desktop/tests/coin_check.py out || true
+      - run: python coin/run.py out || true
         shell: bash
         env: { PYTHONIOENCODING: utf-8 }
       - uses: actions/upload-artifact@v4
