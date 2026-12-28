@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const human = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
 const mb = x => x >= 1000 ? (x / 1000).toFixed(1) + ' GB' : x.toFixed(x < 10 ? 1 : 0) + ' MB';
+/** Seconds as people say them. */
+const span = s => s < 90 ? [Math.max(1, Math.round(s)), 'second'] : s < 5400 ? [Math.round(s / 60), 'minute'] : [Math.round(s / 3600), 'hour'], spell = s => { const [n, u] = span(s); return `${n} ${u}${n > 1 ? 's' : ''}`; };
 const S = { model: null, trained: false, data: null, busy: false };
 
 function toast(msg, err) {
