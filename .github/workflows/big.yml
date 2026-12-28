@@ -2,32 +2,31 @@ name: big
 on:
   push:
     branches: [lab-big]
-concurrency:
-  group: big
-  cancel-in-progress: false
 jobs:
-  probe:
+  compare:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+        include:
+          - { os: ubuntu-latest, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, ppl: "6", kinds: "", r: "--repack 1,0", pre: "" }
+          - { os: ubuntu-24.04-arm, name: 16B-arm, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, ppl: "", kinds: "", r: "--repack 1,0", pre: "" }
+          - { os: ubuntu-latest, name: 30B, url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507, ppl: "", kinds: "", r: "--repack 0", pre: "" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 90
     steps:
-      - name: machine
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ matrix.os }}" }
+      - uses: actions/cache@v4
+        id: lc
+        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-${{ matrix.os }}-1" }
+      - name: llama.cpp
+        if: steps.lc.outputs.cache-hit != 'true'
         run: |
-          if command -v lscpu; then lscpu | grep -E "Model name|^CPU\(s\)|L2|L3|Thread"; lscpu | grep Flags | tr ' ' '\n' | grep -E "avx|vnni|amx|dot|i8mm|sve" | tr '\n' ' '; echo; free -m; df -h; lsblk; sudo dmidecode -t memory 2>/dev/null | grep -E "Speed|Size" | head -4; else wmic cpu get name,numberofcores; df -h; fi
-      - name: disk
-        if: runner.os == 'Linux'
-        run: |
-          for d in /home/runner /mnt; do sudo mkdir -p $d/t; sudo dd if=/dev/zero of=$d/t/f bs=1M count=6000 oflag=direct 2>&1 | tail -1; sudo dd if=$d/t/f of=/dev/null bs=1M iflag=direct 2>&1 | tail -1; sudo rm $d/t/f; done
-      - name: files
-        run: |
-          for r in Qwen/Qwen3-30B-A3B-GGUF unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF unsloth/Qwen3.6-35B-A3B-GGUF Qwen/Qwen3.6-35B-A3B Qwen/Qwen4-35B-A3B; do echo "== $r"; curl -sL "https://huggingface.co/api/models/$r?blobs=true" | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin); print(d.get('sha'), d.get('error'), d.get('lastModified'), (d.get('cardData') or {}).get('license')); [print(' ', round((s.get('size') or 0)/1e9,2), s['rfilename']) for s in d.get('siblings',[]) if s['rfilename'].endswith(('.gguf','.json'))]" | cut -c1-140; done
-          curl -sL "https://huggingface.co/api/models?search=Qwen3-16B-A3B&limit=20" | python3 -c "import json,sys; [print(x['id'],x.get('downloads')) for x in json.load(sys.stdin)]"
-          curl -sL "https://huggingface.co/api/models?search=qwen3%20moe%20gguf%20A3B&sort=downloads&limit=20" | python3 -c "import json,sys; [print(x['id'],x.get('downloads')) for x in json.load(sys.stdin)]"
+          git clone -q https://github.com/ggml-org/llama.cpp ~/lc && cd ~/lc && git checkout -q 5c9cd370bbf6c9fa4aaf4a73fd28c89df47d6098
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF > cfg.log && grep -E "march|mcpu|variant" cfg.log; cmake --build build -j4 --target llama-bench llama-perplexity llama-completion 2>&1 | tail -1
+      - run: cargo build --release -p pythia-cli && cargo build --release -p pythia-core --features parallel --examples
+      - run: cargo test --release -p pythia-core --features parallel --lib block && target/release/examples/blocks
+      - run: bash lab_compare.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
+        env: { PPL: "${{ matrix.ppl }}", KINDS: "${{ matrix.kinds }}", R: "${{ matrix.r }}", PRE: "${{ matrix.pre }}" }
