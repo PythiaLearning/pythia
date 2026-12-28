@@ -78,9 +78,10 @@ pub fn ask(idea: &str) -> Vec<J> {
 
 /// A ticker that reads like its name. Small models make up letters: theirs is kept when it is one of the
 /// words, or a short form with its letters in order; otherwise it is the longest word of the name.
-fn ticker(n: &str, s: &str) -> String {
-    let w: Vec<String> = n.split(' ').map(symbol).filter(|x| !x.is_empty()).collect(); let all = w.concat(); let mut at = all.chars(); let within = s.chars().all(|c| at.any(|x| x == c)) && s.chars().next() == all.chars().next();
-    if s.len() >= 3 && (w.iter().any(|x| x == s) || all == s || s.len() <= 5 && within) { return s.into() } let long = w.iter().filter(|x| (3..=8).contains(&x.len())).max_by_key(|x| x.len()).cloned().unwrap_or(all); long.chars().take(8).collect()
+fn ticker(n: &str, s: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut w: Vec<String> = n.split(' ').map(symbol).filter(|x| !x.is_empty()).collect(); let all = w.concat(); let mut at = all.chars(); let within = s.chars().all(|c| at.any(|x| x == c)) && s.chars().next() == all.chars().next();
+    if s.len() >= 3 && (w.iter().any(|x| x == s) || all == s || s.len() <= 5 && within) && !taken(s) { return Some(s.into()) }
+    w.sort_by_key(|x| std::cmp::Reverse(if x.len() <= 8 { x.len() } else { 0 })); w.push(all); w.into_iter().map(|x| x.chars().take(8).collect::<String>()).find(|x| x.len() >= 3 && x.bytes().any(|c| c.is_ascii_alphabetic()) && !taken(x))
 }
 /// The names and tickers in what a model answered about `idea`, cleaned to what Pons takes. Small models
 /// wander: a line only counts when it holds a name and a ticker, once, and does not come from the examples.
@@ -90,8 +91,8 @@ pub fn picks(text: &str, idea: &str) -> Vec<(String, String)> {
     for l in text.lines() {
         let l = l.trim().trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ')' | '-' | '*' | '•' | ' ' | '#')).replace(['*', '`', '"'], ""); if l.len() > 90 { continue }
         let Some((n, s)) = l.split_once('|').or_else(|| l.rsplit_once('(')).or_else(|| l.rsplit_once(" - ")).or_else(|| l.rsplit_once(" – ")).or_else(|| l.rsplit_once(':')).or_else(|| l.rsplit_once('$')) else { continue };
-        let s = s.split(['|', ')', ',']).next().unwrap_or("").trim().trim_start_matches('$'); if s.split_whitespace().count() > 2 { continue } let (n, s) = (name(n), symbol(s)); if s.is_empty() { continue } let s = ticker(&n, &s);
-        if n.is_empty() || s.len() < 2 || n.eq_ignore_ascii_case("name") || !s.bytes().any(|c| c.is_ascii_alphabetic()) || SAID.iter().any(|w| has(&n, w) && !has(idea, w)) || v.iter().any(|x| x.0.eq_ignore_ascii_case(&n) || x.1 == s) { continue } v.push((n, s)); if v.len() == 5 { break }
+        let s = s.split(['|', ')', ',']).next().unwrap_or("").trim().trim_start_matches('$'); if s.split_whitespace().count() > 2 { continue } let (n, s) = (name(n), symbol(s)); if s.is_empty() || n.is_empty() || n.eq_ignore_ascii_case("name") || SAID.iter().any(|w| has(&n, w) && !has(idea, w)) || v.iter().any(|x| x.0.eq_ignore_ascii_case(&n)) { continue }
+        let Some(s) = ticker(&n, &s, &|t| v.iter().any(|x| x.1 == t)) else { continue }; v.push((n, s)); if v.len() == 5 { break }
     }
     let p = plain(idea); if v.len() < 3 && !p.0.is_empty() && p.1.len() > 1 && !v.iter().any(|x| x.0 == p.0 || x.1 == p.1) { v.push(p) } v
 }
