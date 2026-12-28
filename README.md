@@ -92,6 +92,29 @@ messages as you can, the model learns from your answers in front of you, then ta
 - **Can my PC train AI?** One click in the app, or `pythia pc`. A real training run of a few seconds, then the largest model
   this computer has room for, its speed, and how long it takes to learn from a book.
 
+## Launch a coin from your own AI
+
+Type "launch a coin about a cat that trades at night" in the chat, or `pythia launch` in a terminal. The model on your
+computer finds the name and the ticker, Pythia draws the picture, and [Pons](https://ponsfamily.com) launches it on
+Robinhood Chain: Pons pays the gas, and the creator fees go to your wallet.
+
+<p align="center">
+  <img src="docs/launch.webp" alt="A coin in the chat of Pythia: its picture, the name and ticker found by the model, and the button that launches it" width="80%">
+</p>
+
+- **It takes a Pons key**, free, made on their site with your wallet. It stays on this computer. Pythia never asks for a
+  private key.
+- **Only you can launch.** Pons checks and simulates the launch first, then you confirm it by hand. The model writes names,
+  nothing else: it has no way to send anything, and neither has a visitor of an AI you share.
+- **Asked twice, made once.** Each launch carries its own key (`crates/agent/src/pons.rs`): if the line goes down in the
+  middle, trying again gives the same coin.
+
+```sh
+pythia launch --key                                      # once: paste your Pons key
+pythia launch 'a cat that trades at night'               # names, a picture, then type the ticker to launch it
+pythia launch 'a cat that trades at night' --check       # the same, and nothing is sent
+```
+
 ## Read a token before you trust it
 
 Copy a contract of Robinhood Chain, anywhere on your computer. Pyth wakes up in the corner of the screen, adds up

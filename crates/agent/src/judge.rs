@@ -53,9 +53,16 @@ impl Desk {
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); let a = s("address"); if let Some(i) = self.calls.iter().position(|c| c.address == a) { self.calls.remove(i); self.facts.remove(i); }
         if let Some(keep) = v["keep"].as_bool() { let facts = json!({"values": v["values"], "holders": v["holders"]}); self.calls.push(Call { x: features(&facts), address: a, name: s("name"), symbol: s("symbol"), keep, why: s("why"), at: v["at"].as_i64().unwrap_or(0) }); self.facts.push(facts) }
     }
-    /// The user's own key for the explorer, when they gave one. It stays in this folder.
-    pub fn key(&self) -> String { fs::read_to_string(self.dir.join("explorer.key")).unwrap_or_default().trim().into() }
-    pub fn save_key(&self, k: &str) -> Res<()> { let (k, p) = (k.trim(), self.dir.join("explorer.key")); if k.is_empty() { fs::remove_file(p).ok(); return Ok(()) } if k.len() < 8 || k.len() > 200 || !k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') { return Err("That does not look like a key".into()) } fs::create_dir_all(&self.dir).ok(); fs::write(p, k).map_err(|e| e.to_string()) }
+    /// The user's own keys: for the explorer, and for launching on Pons, when they gave one. They stay in this folder.
+    pub fn key(&self) -> String { self.secret("explorer.key") }
+    pub fn save_key(&self, k: &str) -> Res<()> { self.keep_secret("explorer.key", k) }
+    pub fn pons_key(&self) -> String { self.secret("pons.key") }
+    pub fn save_pons_key(&self, k: &str) -> Res<()> { if !k.trim().is_empty() && !k.trim().starts_with("pons_") { return Err("A Pons key starts with pons_live_".into()) } self.keep_secret("pons.key", k) }
+    fn secret(&self, f: &str) -> String { fs::read_to_string(self.dir.join(f)).unwrap_or_default().trim().into() }
+    fn keep_secret(&self, f: &str, k: &str) -> Res<()> {
+        let (k, p) = (k.trim(), self.dir.join(f)); if k.is_empty() { fs::remove_file(p).ok(); return Ok(()) } if k.len() < 8 || k.len() > 200 || !k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') { return Err("That does not look like a key".into()) }
+        fs::create_dir_all(&self.dir).ok(); fs::remove_file(&p).ok(); let mut o = fs::OpenOptions::new(); o.write(true).create_new(true); #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); } use std::io::Write; o.open(p).and_then(|mut f| f.write_all(k.as_bytes())).map_err(|e| e.to_string())
+    }
     pub fn save_rules(&self) -> Res<()> { fs::create_dir_all(&self.dir).ok(); fs::write(self.dir.join("rules.json"), serde_json::to_string_pretty(&self.rules.to_json()).unwrap()).map_err(|e| e.to_string()) }
     /// The user's call on a token: `Some(true)` to keep, `Some(false)` to pass, `None` to take a call back.
     pub fn call(&mut self, r: &J, keep: Option<bool>, why: &str) -> Res<()> {

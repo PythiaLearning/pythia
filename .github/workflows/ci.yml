@@ -29,6 +29,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pyte pexpect "pywinpty; sys_platform == 'win32'"
+      - run: python tests/launch_check.py     # a coin launched from the terminal, on a pretend Pons
+        env:
+          PYTHONIOENCODING: utf-8
       - run: python tests/terminal_check.py   # the terminal interface, in a real pseudo-terminal
         env:
           PYTHONIOENCODING: utf-8
@@ -51,6 +54,10 @@ jobs:
       - run: cargo build --release --locked -p pythia-cli
       - run: cargo build --release --locked -p pythia-link --features net --example relay
       - run: python desktop/tests/share_check.py share-check
+        env:
+          PYTHONIOENCODING: utf-8
+      # a coin is launched from the app, from one sentence, on a pretend Pons
+      - run: python desktop/tests/coin_check.py app-check/coin
         env:
           PYTHONIOENCODING: utf-8
       - uses: actions/upload-artifact@v4

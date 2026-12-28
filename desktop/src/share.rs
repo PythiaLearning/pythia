@@ -115,7 +115,7 @@ pub fn share_read(text: String) -> Res<Value> { Card::read(&text).map(|c| c.json
 /// Pages the app may open in the browser: ours, a post on X, a post on our GitHub.
 #[tauri::command]
 pub fn open_page(url: String) -> Res<()> {
-    if !["https://pythialearning.fun/", "https://x.com/intent/post?", "https://github.com/PythiaLearning/pythia/"].iter().any(|p| url.starts_with(p)) || url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') { return Err("not a page of Pythia".into()) }
+    if !["https://pythialearning.fun/", "https://x.com/intent/post?", "https://github.com/PythiaLearning/pythia/", "https://ponsfamily.com/"].iter().any(|p| url.starts_with(p)) || url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') { return Err("not a page Pythia opens".into()) }
     browse(&url)
 }
 

@@ -16,7 +16,7 @@ const Eye = {
   },
   /** Enough paths of light for a first picture to keep, then a finer one. */
   drawn(n) { if (!this.at || (this.shot >= 1 && n < 150) || this.shot >= 2 || n < 12) return; this.shot = n < 150 ? 1 : 2; const m = this.at; if (this.shot === 1) paintThread.fresh = 0; this.keep(m); },
-  async keep(m) { try { const pic = await this.p.still(960); if (this.at === m && pic.length > 2000) { m.pic = pic; save(); } } catch (e) {} },
+  async keep(m) { try { const pic = await this.p.still(960); if (this.at === m && pic.length > 2000) { m.pic = pic; if (m.on) coinShot(m); else save(); } } catch (e) {} },
   /** What was done to it in the large view goes with the chat. */
   sync() { const m = this.at; if (!m || !this.p || m.wait) return; const s = this.p.state(); if (s.text && s.text !== m.text) { Object.assign(m, s); this.shot = 0; save(); } },
   leave() { this.sync(); this.at = null; if (this.p && !this.big) this.p.rest(true); this.place(); },
