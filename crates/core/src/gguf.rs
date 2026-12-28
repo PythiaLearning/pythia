@@ -186,16 +186,17 @@ pub fn open(data: Bytes) -> Res<StFile> {
             "token_embd.weight" => "model.embed_tokens.weight".to_string(), "output_norm.weight" => "model.norm.weight".into(), "output.weight" => "lm_head.weight".into(), "rope_freqs.weight" => continue,
             _ => {
                 let mut p = n.splitn(3, '.'); let (Some("blk"), Some(i), Some(rest)) = (p.next(), p.next(), p.next()) else { return Err(format!("GGUF: unknown tensor {n}")) }; let (part, end) = rest.rsplit_once('.').unwrap_or((rest, "weight"));
-                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", "ffn_gate_inp" => "mlp.gate", "ffn_gate_exps" => "mlp.experts.gate_proj", "ffn_up_exps" => "mlp.experts.up_proj", "ffn_down_exps" => "mlp.experts.down_proj", p => return Err(format!("GGUF: unknown tensor {p}")) };
-                format!("model.layers.{i}.{part}.{end}")
+                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", "ffn_gate_inp" => "mlp.gate", "ffn_gate_exps" => "mlp.experts.gate_proj", "ffn_up_exps" => "mlp.experts.up_proj", "ffn_down_exps" => "mlp.experts.down_proj", "post_attention_norm" => "post_attention_layernorm", "attn_qkv" => "linear_attn.in_proj_qkv", "attn_gate" => "linear_attn.in_proj_z", "ssm_beta" => "linear_attn.in_proj_b", "ssm_alpha" => "linear_attn.in_proj_a", "ssm_out" => "linear_attn.out_proj", "ssm_conv1d" => "linear_attn.conv1d", "ssm_norm" => "linear_attn.norm", "ssm_dt" => "linear_attn.dt", "ssm_a" => "linear_attn.A",
+                    "ffn_gate_inp_shexp" => "mlp.shared_expert_gate", "ffn_gate_shexp" => "mlp.shared_expert.gate_proj", "ffn_up_shexp" => "mlp.shared_expert.up_proj", "ffn_down_shexp" => "mlp.shared_expert.down_proj", _ if arch == "qwen35moe" => continue, p => return Err(format!("GGUF: unknown tensor {p}")) };
+                match part { "linear_attn.dt" => format!("model.layers.{i}.linear_attn.dt_bias"), "linear_attn.A" => format!("model.layers.{i}.linear_attn.A_log"), _ => format!("model.layers.{i}.{part}.{end}") }
             }
         };
         // llama.cpp stores the rows of these two in another order, for the way it turns the positions
         if arch == "llama" && hf.ends_with("q_proj.weight") { meta.insert(format!("heads:{hf}"), heads.to_string()); } if arch == "llama" && hf.ends_with("k_proj.weight") { meta.insert(format!("heads:{hf}"), kv_heads.to_string()); }
         tensors.insert(hf, (dt.to_string(), sh, off, off + len));
     }
-    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3" | "qwen3moe") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
-    Ok(StFile { data, start, tensors, meta, path: None })
+    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3" | "qwen3moe" | "qwen35moe") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
+    meta.insert("gguf".into(), arch); Ok(StFile { data, start, tensors, meta, path: None })
 }
 /// Blocks of 32 weights back to f32, on every core. `None` for a format that is not one of these.
 pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {

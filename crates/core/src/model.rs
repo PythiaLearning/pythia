@@ -3,7 +3,7 @@
 //! QKV bias (Qwen2), QK norm (Qwen3), Gemma 3 (sliding windows, sandwich norms, GELU gates),
 //! tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
-use crate::{big::{Big, Said}, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
+use crate::{big::{Big, Said}, delta, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
 
 #[derive(Clone, Debug)]
@@ -13,7 +13,14 @@ pub struct Layer { pub n1: usize, pub q: Lin, pub k: Lin, pub v: Lin, pub o: Lin
     /// Gemma 3: norms on what attention and the MLP give back, before it joins the residual
     pub pa: Option<usize>, pub pf: Option<usize>,
     /// Mixture of experts: the router. `g`, `u` and `d` are then the matrices of all the experts, one under the other.
-    pub moe: Option<usize> }
+    pub moe: Option<usize>,
+    /// Qwen 3.5: linear attention in the place of `q`, `k`, `v` and `o`, and the expert that every token goes through
+    pub net: Option<Net>, pub shared: Option<Shared> }
+/// The matrices of a layer with linear attention, then its small weights (see `delta.rs`).
+#[derive(Clone, Debug)]
+pub struct Net { pub qkv: Lin, pub z: Lin, pub b: Lin, pub a: Lin, pub out: Lin, pub conv: usize, pub dt: usize, pub fade: usize, pub norm: usize }
+#[derive(Clone, Debug)]
+pub struct Shared { pub g: Lin, pub u: Lin, pub d: Lin, pub on: usize }
 
 const BLK: usize = 64;
 pub const TARGETS: [&str; 7] = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"];
@@ -37,6 +44,8 @@ pub struct Model {
     /// from these memory-mapped files one at a time, so a large model never needs a full copy in RAM.
     pub src: Option<Arc<Vec<StFile>>>,
     lazy_build: bool,
+    /// The weights come from a GGUF file, where a few of them are kept another way.
+    gguf: bool,
     /// The base matrices in 8 bits, to answer on a processor (see `quicken`).
     fast: Option<Arc<Vec<Option<Q8>>>>,
     /// The matrices used where they are in the file, for a model that may not fit in memory (see `big.rs`).
@@ -77,8 +86,18 @@ impl Ws {
     }
 }
 
-pub struct KvCache { pub k: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub len: usize, said: Said }
-impl KvCache { pub fn new(m: &Model) -> KvCache { KvCache { k: vec![vec![]; m.cfg.layers], v: vec![vec![]; m.cfg.layers], len: 0, said: Said::default() } } }
+pub struct KvCache { pub k: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub len: usize, said: Said, net: Tables, kept: Option<(usize, Tables)> }
+/// What the layers with linear attention remember, after how many tokens.
+#[derive(Clone, Default)]
+pub struct Tables { pub len: usize, pub t: Vec<delta::Table> }
+impl KvCache { pub fn new(m: &Model) -> KvCache { KvCache { k: vec![vec![]; m.cfg.layers], v: vec![vec![]; m.cfg.layers], len: 0, said: Said::default(), net: Tables::default(), kept: None } }
+    /// Go back to the first `len` tokens, or to fewer: linear attention cannot forget one word, only start again from where it was kept. Says how many are left.
+    pub fn back(&mut self, m: &Model, len: usize) -> usize {
+        if m.cfg.net.is_some() && len != self.net.len { self.net = self.kept.clone().filter(|k| k.0 <= len).map_or(Tables::default(), |k| k.1); self.len = self.net.len } else { self.len = len } self.len
+    }
+    /// Remember this point, to come back to it.
+    pub fn keep(&mut self, m: &Model) { if m.cfg.net.is_some() { self.kept = Some((self.len, self.net.clone())) } }
+ }
 
 
 // tanh GELU written as g * sigmoid(gz(g)), so it shares the SiLU code: 0.5 (1 + tanh a) = sigmoid(2 a)
@@ -149,7 +168,9 @@ impl Model {
     /// Models made of experts answer; they do not learn yet.
     pub fn can_learn(&self) -> Res<()> { if self.cfg.moe.is_some() { Err("this model is a mixture of experts: Pythia can run it, not train it yet".into()) } else { Ok(()) } }
     /// Gemma stores each norm weight as its distance from 1. Here every norm weight is the factor itself.
-    pub fn norm_shift(&self, i: usize) -> f32 { if self.cfg.gemma.is_some() && self.names[i].ends_with("norm.weight") { 1.0 } else { 0.0 } }
+    pub fn norm_shift(&self, i: usize) -> f32 { let n = &self.names[i]; if (self.cfg.gemma.is_some() || self.cfg.net.is_some() && !n.ends_with("linear_attn.norm.weight")) && n.ends_with("norm.weight") { 1.0 } else { 0.0 } }
+    /// The same for weights that come from these files: llama.cpp has already done it in its own.
+    fn shift_in(&self, files: &[StFile], i: usize) -> f32 { if files.iter().any(|f| f.meta.contains_key("gguf")) { 0.0 } else { self.norm_shift(i) } }
     fn add(&mut self, name: String, shape: Vec<usize>, fill: f32) -> usize {
         let n = shape.iter().product();
         self.p.push(if self.lazy_build && shape.len() == 2 { vec![] } else { vec![fill; n] }); self.names.push(name); self.shapes.push(shape); self.train.push(false); self.p.len() - 1
@@ -163,24 +184,26 @@ impl Model {
     pub fn skeleton(cfg: Cfg) -> Model { Model::skeleton_with(cfg, false) }
     fn skeleton_with(cfg: Cfg, lazy: bool) -> Model {
         let mut m = Model { cfg: cfg.clone(), p: vec![], names: vec![], shapes: vec![], train: vec![], embed: 0, layers: vec![], norm: 0, head: None,
-            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, fast: None, big: None, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
+            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, gguf: false, fast: None, big: None, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
         let (d, f, qd, kd) = (cfg.dim, cfg.ffn, cfg.qdim(), cfg.kdim());
         m.embed = m.add("model.embed_tokens.weight".into(), vec![cfg.vocab, d], 0.0);
         for i in 0..cfg.layers {
             let pre = format!("model.layers.{i}");
             let n1 = m.add(format!("{pre}.input_layernorm.weight"), vec![d], 1.0);
-            let q = m.lin(format!("{pre}.self_attn.q_proj"), qd, d, cfg.qkv_bias);
-            let k = m.lin(format!("{pre}.self_attn.k_proj"), kd, d, cfg.qkv_bias);
-            let v = m.lin(format!("{pre}.self_attn.v_proj"), kd, d, cfg.qkv_bias);
-            let o = m.lin(format!("{pre}.self_attn.o_proj"), d, qd, cfg.o_bias);
-            let (qn, kn) = if cfg.qk_norm { (Some(m.add(format!("{pre}.self_attn.q_norm.weight"), vec![cfg.head_dim], 1.0)), Some(m.add(format!("{pre}.self_attn.k_norm.weight"), vec![cfg.head_dim], 1.0))) } else { (None, None) };
+            let net = cfg.delta(i).map(|c| { let pre = format!("{pre}.linear_attn"); let inner = c.heads * c.dim; let ch = 2 * c.key_heads * c.key_dim + inner;
+                Net { qkv: m.lin(format!("{pre}.in_proj_qkv"), ch, d, false), z: m.lin(format!("{pre}.in_proj_z"), inner, d, false), b: m.lin(format!("{pre}.in_proj_b"), c.heads, d, false), a: m.lin(format!("{pre}.in_proj_a"), c.heads, d, false), out: m.lin(format!("{pre}.out_proj"), d, inner, false),
+                    conv: m.add(format!("{pre}.conv1d.weight"), vec![ch * c.conv], 0.0), dt: m.add(format!("{pre}.dt_bias"), vec![c.heads], 0.0), fade: m.add(format!("{pre}.A_log"), vec![c.heads], 0.0), norm: m.add(format!("{pre}.norm.weight"), vec![c.dim], 1.0) } });
+            let mut attn = |n: &str, out: usize, inp: usize, bias: bool| if net.is_some() { Lin { w: usize::MAX, b: None, out, inp, la: None, lb: None } } else { m.lin(format!("{pre}.self_attn.{n}"), out, inp, bias) };
+            let q = attn("q_proj", if cfg.net.is_some() { 2 * qd } else { qd }, d, cfg.qkv_bias); let (k, v) = (attn("k_proj", kd, d, cfg.qkv_bias), attn("v_proj", kd, d, cfg.qkv_bias)); let o = attn("o_proj", d, qd, cfg.o_bias);
+            let (qn, kn) = if cfg.qk_norm && net.is_none() { (Some(m.add(format!("{pre}.self_attn.q_norm.weight"), vec![cfg.head_dim], 1.0)), Some(m.add(format!("{pre}.self_attn.k_norm.weight"), vec![cfg.head_dim], 1.0))) } else { (None, None) };
             let gm = cfg.gemma.is_some(); let pa = gm.then(|| m.add(format!("{pre}.post_attention_layernorm.weight"), vec![d], 1.0));
             let n2 = m.add(format!("{pre}.{}.weight", if gm { "pre_feedforward_layernorm" } else { "post_attention_layernorm" }), vec![d], 1.0);
             let pf = gm.then(|| m.add(format!("{pre}.post_feedforward_layernorm.weight"), vec![d], 1.0));
             let (moe, mlp, f, many) = match cfg.experts(i) { Some(x) => (Some(m.add(format!("{pre}.mlp.gate.weight"), vec![x.experts, d], 0.0)), "mlp.experts", x.ffn, x.experts), None => (None, "mlp", f, 1) };
             let mut stack = |n: &str, out: usize, inp: usize| Lin { out, ..m.lin(format!("{pre}.{mlp}.{n}"), many * out, inp, false) };
             let (g, u, dn) = (stack("gate_proj", f, d), stack("up_proj", f, d), stack("down_proj", d, f));
-            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn, pa, pf, moe });
+            let shared = cfg.net.as_ref().map(|c| { let pre = format!("{pre}.mlp.shared_expert"); Shared { g: m.lin(format!("{pre}.gate_proj"), c.shared, d, false), u: m.lin(format!("{pre}.up_proj"), c.shared, d, false), d: m.lin(format!("{pre}.down_proj"), d, c.shared, false), on: m.add(format!("{pre}_gate.weight"), vec![d], 0.0) } });
+            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn, pa, pf, moe, net, shared });
         }
         m.norm = m.add("model.norm.weight".into(), vec![d], 1.0);
         if !cfg.tie { m.head = Some(m.add("lm_head.weight".into(), vec![cfg.vocab, d], 0.0)); }
@@ -202,8 +225,8 @@ impl Model {
     }
     /// Load Hugging Face weights from one or more safetensors files.
     pub fn load(cfg: Cfg, files: &[StFile]) -> Res<Model> {
-        let mut m = Model::skeleton(cfg);
-        for i in 0..m.p.len() { m.p[i] = m.fetch(files, i)?; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
+        let mut m = Model::skeleton(cfg); m.gguf = files.iter().any(|f| f.meta.contains_key("gguf"));
+        for i in 0..m.p.len() { m.p[i] = m.fetch(files, i)?; let s = m.shift_in(files, i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
         Ok(m)
     }
     /// Open a model without reading its matrices: norms and biases are loaded, every matrix is
@@ -215,9 +238,9 @@ impl Model {
             let name = m.names[i].clone(); let size = |n: &str| find(&files, n).map(|(f, n)| f.shape(&n).unwrap().iter().product::<usize>());
             let n = match size(&name) { Some(n) => n, None => apart(&name, m.cfg.moe.as_ref().map_or(0, |x| x.experts)).unwrap_or_else(|| vec![name.clone()]).iter().map(|n| size(n).ok_or_else(|| format!("weights: missing tensor {n}"))).sum::<Res<usize>>()? };
             if n != m.numel(i) { return Err(format!("{name}: expected shape {:?}, found {n} values", m.shapes[i])) }
-            if m.shapes[i].len() != 2 || m.is_router(i) { m.p[i] = m.fetch(&files, i)?; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
+            if m.shapes[i].len() != 2 || m.is_router(i) { m.p[i] = m.fetch(&files, i)?; let s = m.shift_in(&files, i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
         }
-        m.src = Some(Arc::new(files)); Ok(m)
+        m.gguf = files.iter().any(|f| f.meta.contains_key("gguf")); m.src = Some(Arc::new(files)); Ok(m)
     }
     /// Number of values in parameter `i`, whether or not it is in memory.
     pub fn numel(&self, i: usize) -> usize { self.shapes[i].iter().product() }
@@ -317,7 +340,7 @@ impl Model {
     pub fn local_rope_tables(&mut self, len: usize) -> (Vec<f32>, Vec<f32>) { self.ensure_rope(len); (self.lcos.clone(), self.lsin.clone()) }
     pub fn ensure_rope(&mut self, len: usize) {
         if len <= self.rope_len { return; }
-        let hd = self.cfg.head_dim; let h = hd / 2;
+        let hd = self.cfg.turned(); let h = hd / 2;
         let mut inv: Vec<f64> = (0..h).map(|i| 1.0 / (self.cfg.theta as f64).powf(2.0 * i as f64 / hd as f64)).collect();
         if let Some(rs) = &self.cfg.rope_scaling {
             let (lw, hw) = (rs.orig as f64 / rs.low as f64, rs.orig as f64 / rs.high as f64);
@@ -345,7 +368,7 @@ impl Model {
     /// Apply (or undo, for gradients) rotary embeddings in place. Row r is at position pos0 + r % t.
     fn rope(&self, local: bool, x: &mut [f32], n: usize, t: usize, nh: usize, pos0: usize, back: bool) {
         let _p = prof::g(5);
-        let hd = self.cfg.head_dim; let h = hd / 2; let w = nh * hd; let px = SPtr(x.as_mut_ptr());
+        let hd = self.cfg.head_dim; let h = self.cfg.turned() / 2; let w = nh * hd; let px = SPtr(x.as_mut_ptr());
         assert!(pos0 + t.min(n) <= self.rope_len, "sequence longer than rope table");
         let (cos, sin) = if local { (&self.lcos, &self.lsin) } else { (&self.cos, &self.sin) };
         prows(n, 32, |a, b| for r in a..b {
@@ -477,6 +500,10 @@ impl Model {
         let Some(w) = ly.pf else { return self.lin_fwd(&ly.d, &c.s, n, x, true, &mut c.ud) }; let d = self.cfg.dim;
         self.lin_fwd(&ly.d, &c.s, n, &mut c.fo, false, &mut c.ud); rms_fwd(&c.fo, &self.p[w], n, d, self.cfg.eps, &mut c.fxh, &mut c.frs, &mut c.py); add_into(x, &c.py, n * d);
     }
+    /// The small weights of a layer with linear attention, ready to use.
+    pub(crate) fn small<'a>(&'a self, w: &Net, fade: &'a mut Vec<f32>) -> delta::Small<'a> {
+        fade.clear(); fade.extend(self.p[w.fade].iter().map(|x| if self.gguf { *x } else { -x.exp() })); delta::Small { conv: &self.p[w.conv], dt: &self.p[w.dt], fade, norm: &self.p[w.norm], tiled: self.gguf, eps: self.cfg.eps }
+    }
     /// Which experts each token goes to, and the share of each: `used` of them for each of the `n` rows of `y`, in the order of their numbers.
     pub(crate) fn route(&self, m: &Moe, w: &[f32], y: &[f32], n: usize) -> Vec<(u32, f32)> {
         let (d, e) = (self.cfg.dim, m.experts); let mut lg = vec![0f32; n * e]; let mut out = vec![(0u32, 0f32); n * m.used]; let pl = SPtr(lg.as_mut_ptr()); let po = out.as_mut_ptr() as usize;
@@ -499,9 +526,10 @@ impl Model {
             a.clear(); for (i, _) in &who { a.extend_from_slice(&y[i * d..i * d + d]) } mul(&ly.g, e, &a, k, &mut gt); mul(&ly.u, e, &a, k, &mut up); swiglu_fwd(&gt, &up, k * f, false, &mut s, &mut sg); mul(&ly.d, e, &s, k, &mut o);
             for (r, (i, p)) in who.iter().enumerate() { for (x, o) in x[i * d..i * d + d].iter_mut().zip(&o[r * d..r * d + d]) { *x += p * o } }
         }
+        if let Some(e) = &ly.shared { let f = e.g.out; mul(&e.g, 0, y, n, &mut gt); mul(&e.u, 0, y, n, &mut up); swiglu_fwd(&gt, &up, n * f, false, &mut s, &mut sg); mul(&e.d, 0, &s, n, &mut o); for i in 0..n { let p = fsigmoid(vdot(&y[i * d..i * d + d], &self.p[e.on])); for (x, o) in x[i * d..i * d + d].iter_mut().zip(&o[i * d..i * d + d]) { *x += p * o } } }
     }
     fn layer_fwd(&self, li: usize, x: &mut Vec<f32>, b: usize, t: usize, c: &mut Lc) {
-        let cfg = &self.cfg; let (d, n) = (cfg.dim, b * t); let ly = &self.layers[li];
+        let cfg = &self.cfg; let (d, n) = (cfg.dim, b * t); let ly = &self.layers[li]; assert!(cfg.net.is_none(), "linear attention only answers, from its GGUF file");
         rms_fwd(x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
         self.lin_fwd(&ly.q, &c.y1, n, &mut c.q, false, &mut c.uq);
         self.lin_fwd(&ly.k, &c.y1, n, &mut c.k, false, &mut c.uk);
@@ -662,7 +690,7 @@ impl Model {
         assert!(t <= self.rope_len, "sequence length {t} exceeds rope table {}", self.rope_len);
         let train = g.is_some(); if train { self.can_learn().unwrap() }
         if let (Some(big), false, None) = (&self.big, train, h) {
-            let v = self.cfg.vocab; let (mut sum, mut cnt) = (0f64, 0); for s in 0..b { let lg = big.infer(self, &ids[s * t..(s + 1) * t], &mut Said::default(), 0, t);
+            let v = self.cfg.vocab; let (mut sum, mut cnt) = (0f64, 0); for s in 0..b { let lg = big.infer(self, &ids[s * t..(s + 1) * t], &mut Said::default(), &mut Tables::default(), 0, t);
                 for (r, y) in lg.chunks_exact(v).zip(&tgt[s * t..(s + 1) * t]) { if *y >= 0 { let mx = vmax(r); sum += r.iter().map(|x| ((x - mx) as f64).exp()).sum::<f64>().ln() - (r[*y as usize] - mx) as f64; cnt += 1 } } }
             return (sum, cnt)
         }
@@ -717,7 +745,7 @@ impl Model {
 
     /// The same for a model used in place, with the logits of the last `last` tokens, one after the other.
     pub fn infer_last(&mut self, toks: &[u32], kv: &mut KvCache, last: usize) -> Vec<f32> {
-        let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) } let b = self.big.clone().expect("a model used in place"); let lg = b.infer(self, toks, &mut kv.said, kv.len, last); kv.len = need; lg
+        let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) } let b = self.big.clone().expect("a model used in place"); let lg = b.infer(self, toks, &mut kv.said, &mut kv.net, kv.len, last); kv.len = need; kv.net.len = need; lg
     }
     /// Incremental forward for generation. Returns logits of the last token.
     pub fn infer(&mut self, toks: &[u32], kv: &mut KvCache, ws: &mut Ws) -> Vec<f32> {
@@ -730,7 +758,12 @@ impl Model {
         for li in 0..cfg.layers {
             let ly = self.layers[li].clone(); let win = cfg.window(li);
             rms_fwd(&x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
+            if let (Some(w), Some(nc)) = (&ly.net, &cfg.net) { let (mut qkv, mut z, mut b, mut a, mut o, mut y) = (vec![], vec![], vec![], vec![], vec![0f32; n * w.out.inp], vec![]); for (l, y) in [(&w.qkv, &mut qkv), (&w.z, &mut z), (&w.b, &mut b), (&w.a, &mut a)] { self.lin8(fast, l, &c.y1, n, y, &mut c.uq, &mut x8) }
+                if kv.net.t.is_empty() { kv.net.t = vec![Default::default(); cfg.layers] } delta::run(nc, &self.small(w, &mut vec![]), &mut kv.net.t[li], n, &qkv, &z, &b, &a, &mut o, &|n, f| pfor(n, f)); self.lin8(fast, &w.out, &o, n, &mut y, &mut c.uo, &mut x8); add_into(&mut x, &y, n * d);
+                rms_fwd(&x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2); self.moe_fwd(cfg.experts(li).unwrap(), fast, &ly, &c.y2, n, &mut x, &mut x8); continue }
             self.lin8(fast, &ly.q, &c.y1, n, &mut c.q, &mut c.uq, &mut x8);
+            // half of what this matrix gives is a gate on the answer of each head
+            let gate: Vec<f32> = if cfg.net.is_some() { let g = (0..n * nh).flat_map(|r| c.q[(2 * r + 1) * hd..(2 * r + 2) * hd].iter().map(|x| fsigmoid(*x))).collect(); for r in 1..n * nh { c.q.copy_within(2 * r * hd..(2 * r + 1) * hd, r * hd) } g } else { vec![] };
             self.lin8(fast, &ly.k, &c.y1, n, &mut c.k, &mut c.uk, &mut x8);
             self.lin8(fast, &ly.v, &c.y1, n, &mut c.v, &mut c.uv, &mut x8);
             self.qk_fwd(&ly, c, n);
@@ -751,6 +784,7 @@ impl Model {
                 let o = unsafe { po.slice(h * hd, (n - 1) * qd + hd) };
                 gemm_st(n, hd, tot, &s, tot, 1, &vv[g * hd..], kd, 1, o, qd, false, 1.0);
             });
+            for (o, g) in c.o.iter_mut().zip(&gate) { *o *= g }
             if fast.is_some() { self.lin8(fast, &ly.o, &c.o, n, &mut c.ao, &mut c.uo, &mut x8); match ly.pa { Some(w) => { rms_fwd(&c.ao, &self.p[w], n, d, cfg.eps, &mut c.axh, &mut c.ars, &mut c.py); add_into(&mut x, &c.py, n * d) } None => add_into(&mut x, &c.ao, n * d) } } else { self.attn_out(&ly, c, n, &mut x) }
             rms_fwd(&x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
             if let Some(m) = cfg.experts(li) { self.moe_fwd(m, fast, &ly, &c.y2, n, &mut x, &mut x8); continue }
@@ -759,7 +793,7 @@ impl Model {
             swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);
             if fast.is_some() { self.lin8(fast, &ly.d, &c.s, n, &mut c.fo, &mut c.ud, &mut x8); match ly.pf { Some(w) => { rms_fwd(&c.fo, &self.p[w], n, d, cfg.eps, &mut c.fxh, &mut c.frs, &mut c.py); add_into(&mut x, &c.py, n * d) } None => add_into(&mut x, &c.fo, n * d) } } else { self.mlp_out(&ly, c, n, &mut x) }
         }
-        kv.len = tot;
+        kv.len = tot; kv.net.len = tot;
         let last = &x[(n - 1) * d..n * d]; let mut xh = vec![]; let mut rs = vec![]; let mut y = vec![];
         rms_fwd(last, &self.p[self.norm], 1, d, cfg.eps, &mut xh, &mut rs, &mut y);
         let mut lg = vec![0f32; cfg.vocab];
