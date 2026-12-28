@@ -7,6 +7,8 @@
 //! in whole numbers and add the few real ones in the same order, so they give the same bits: what a token gets never
 //! depends on who it was read with.
 use crate::{gguf, util::*};
+#[cfg(not(target_arch = "wasm32"))] use crate::crew::rows;
+#[cfg(target_arch = "wasm32")] use crate::util::prows as rows;
 
 /// Weights in a block.
 pub const S: usize = 256;
@@ -63,7 +65,7 @@ impl X {
             match kind { #[cfg(target_arch = "x86_64")] Kind::Avx512 | Kind::Vnni | Kind::Avx2 => x86::round(v, q, s, s16, s32), _ => round(v, q, s, s16, s32) } }
     }
     /// `n` vectors at once, on every core when there are many.
-    pub fn set(&mut self, kind: Kind, x: &[f32], n: usize, cols: usize) { self.room(n, cols); let t = &*self; let one = |a: usize, b: usize| for i in a..b { unsafe { t.put(kind, i, &x[i * cols..(i + 1) * cols]) } }; if n * cols < 1 << 15 { one(0, n) } else { prows(n, (1usize << 14).div_ceil(cols), one) } }
+    pub fn set(&mut self, kind: Kind, x: &[f32], n: usize, cols: usize) { self.room(n, cols); let t = &*self; let one = |a: usize, b: usize| for i in a..b { unsafe { t.put(kind, i, &x[i * cols..(i + 1) * cols]) } }; if n * cols < 1 << 15 { one(0, n) } else { rows(n, (1usize << 14).div_ceil(cols), one) } }
 }
 #[inline(always)]
 fn round(v: &[f32; S], q: &mut [i8; S], s: &mut f32, s16: &mut [i16; 16], s32: &mut [i16; 8]) {

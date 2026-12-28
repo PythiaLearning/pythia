@@ -6,6 +6,9 @@ use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, eight::{Q8, X8}, mode
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))] use crate::shelf::{self, Part, Shelf};
 
+#[cfg(not(target_arch = "wasm32"))] use crate::crew::{each as each_job, rows};
+#[cfg(target_arch = "wasm32")] use crate::util::{pfor as each_job, prows as rows};
+
 /// Where a matrix is: in the file, or in memory in 8 bits when its format there is not one the kernels read.
 enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem(Q8), None }
 pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
@@ -124,7 +127,7 @@ impl Big {
             w @ W::File { rows, cols, .. } => { let m = self.mat(w); let step = ((1usize << 19) / (n * cols)).next_multiple_of(16).clamp(16, 256); for a in (0..*rows).step_by(step) { jobs.push(Job { m, a, b: (a + step).min(*rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: *rows }) } }
             W::Mem(q) => q.mul(xf, n, unsafe { out.slice(0, n * q.rows) }, &mut X8::default()), W::None => unreachable!(),
         } }
-        pfor(jobs.len(), |k| self.work(&jobs[k]));
+        each_job(jobs.len(), |k| self.work(&jobs[k]));
     }
 
     /// Reads `toks` after what `kv` holds, and says what may come after each of the last `last` of them.
@@ -134,7 +137,7 @@ impl Big {
         let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { let o = &mut x[i * d..i * d + d]; match &self.w[m.embed] { W::Mem(q) => q.row(*t as usize, o), w => self.mat(w).row(*t as usize, o) } }
         let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = hd / 2;
         // each token on its own, on every core when there are many
-        let each = |f: &(dyn Fn(usize) + Sync)| if n < 8 { for i in 0..n { f(i) } } else { prows(n, 8, |a, b| for i in a..b { f(i) }) };
+        let each = |f: &(dyn Fn(usize) + Sync)| if n < 8 { for i in 0..n { f(i) } } else { rows(n, 8, |a, b| for i in a..b { f(i) }) };
         for (li, ly) in m.layers.iter().enumerate() {
             let (py, px, pq, pk) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr()), SPtr(q.as_mut_ptr()), SPtr(k.as_mut_ptr())); xq.room(n, d);
             // SAFETY: token `i` has its own rows everywhere
@@ -145,7 +148,7 @@ impl Big {
             for g in 0..nkv { let l = li * nkv + g; for (all, sc, y) in [(&mut said.k[l], &mut said.ks[l], &k), (&mut said.v[l], &mut said.vs[l], &v)] { all.resize((p0 + n) * hd, 0); sc.resize(p0 + n, 0.0); for i in 0..n { let at = p0 + i; sc[at] = small(&y[i * kd + g * hd..i * kd + g * hd + hd], &mut all[at * hd..at * hd + hd]) } } }
             // every head looks back: by groups of heads that share their keys, and by tokens
             { let po = SPtr(o.as_mut_ptr()); let said = &*said; let (four, sc, q, tot) = (rep.div_ceil(4), cfg.attn_scale(), &q, p0 + n); let by = 8.min(n);
-                pfor(nkv * four * n.div_ceil(by), |t| { let (tok, t) = (t / (nkv * four), t % (nkv * four)); let (g, f) = (t / four, t % four); let (l, heads, i0, i1) = (li * nkv + g, (rep - 4 * f).min(4), tok * by, ((tok + 1) * by).min(n)); let rows = (i1 - i0) * heads; let see = p0 + i1;
+                each_job(nkv * four * n.div_ceil(by), |t| { let (tok, t) = (t / (nkv * four), t % (nkv * four)); let (g, f) = (t / four, t % four); let (l, heads, i0, i1) = (li * nkv + g, (rep - 4 * f).min(4), tok * by, ((tok + 1) * by).min(n)); let rows = (i1 - i0) * heads; let see = p0 + i1;
                     let (mut dot, mut w, mut qb, mut to) = (vec![0i32; see], vec![0f32; rows * see], vec![0i8; hd], vec![0f32; rows * hd]); debug_assert!(see <= tot);
                     // what a token must not see yet keeps a share of zero
                     for i in i0..i1 { let e = p0 + i + 1; for h in 0..heads { let at = i * qd + (g * rep + 4 * f + h) * hd; let s = small(&q[at..at + hd], &mut qb); near(self.kind, &qb, &said.k[l][..e * hd], &mut dot[..e]); share(&dot[..e], &said.ks[l][..e], &said.vs[l][..e], s * sc, &mut w[((i - i0) * heads + h) * see..][..e]) } }
@@ -178,12 +181,12 @@ impl Big {
         let len = |i: usize| t.start[i + 1] - t.start[i]; let slots: usize = which.iter().map(|i| len(*i)).sum(); let (mut g, mut u) = (vec![0f32; slots * f], vec![0f32; slots * f]); let mut jobs = vec![]; let mut s0 = 0;
         for &i in which { let n = len(i); let step = ((1usize << 19) / (n * d)).next_multiple_of(16).clamp(16, 256);
             for (k, o) in [&mut g, &mut u].into_iter().enumerate() { let o = SPtr(o.as_mut_ptr()); let m = mat(i, k); for r in (0..f).step_by(step) { jobs.push(Job { m, a: r, b: (r + step).min(f), x: xq, who: &t.who[t.start[i]..t.start[i + 1]], out: SPtr(unsafe { o.p().add(s0 * f + r) }), ld: f }) } } s0 += n }
-        pfor(jobs.len(), |k| self.work(&jobs[k]));
+        each_job(jobs.len(), |k| self.work(&jobs[k]));
         let mut z = X::default(); z.room(slots, f); let pg = SPtr(g.as_mut_ptr()); let one = |k: usize| { let g = unsafe { pg.slice(k * f, f) }; swiglu(g, &u[k * f..k * f + f]); unsafe { z.put(self.kind, k, g) } };
-        if slots < 32 { for k in 0..slots { one(k) } } else { prows(slots, 32, |a, b| for k in a..b { one(k) }) }
+        if slots < 32 { for k in 0..slots { one(k) } } else { rows(slots, 32, |a, b| for k in a..b { one(k) }) }
         // going back, each core takes some of the numbers of every token and adds up the experts in their order: no two meet, and the sum is always the same
         let px = SPtr(x.as_mut_ptr()); let step = 32; let ids: Vec<u32> = (0..slots as u32).collect(); let down: Vec<Mat> = which.iter().map(|i| mat(*i, 2)).collect();
-        prows(d, step, |a, b| { let mut o = vec![0f32; which.iter().map(|i| len(*i)).max().unwrap_or(0) * step]; let mut s = 0;
+        rows(d, step, |a, b| { let mut o = vec![0f32; which.iter().map(|i| len(*i)).max().unwrap_or(0) * step]; let mut s = 0;
             for (&i, m) in which.iter().zip(&down) { let n = len(i); m.mul(self.kind, a, b, &z, &ids[s..s + n], &mut o, step); s += n;
                 for (k, o) in (t.start[i]..t.start[i + 1]).zip(o.chunks_exact(step)) { match &apart { None => more(unsafe { px.slice(t.who[k] as usize * d + a, b - a) }, o, t.part[k]), Some(p) => unsafe { p.slice(k * d + a, b - a) }.copy_from_slice(&o[..b - a]) } } } });
     }
@@ -201,7 +204,7 @@ impl Big {
             self.some(f, d, t, &ready, &mats(s, l, fmt, d, f), xq, x, Some(SPtr(p.p()))); for i in ready.drain(..) { s.leave(l + i) }
         }
         let px = SPtr(x.as_mut_ptr()); let n = x.len() / d; let mut own: Vec<Vec<u32>> = vec![vec![]; n]; for (k, w) in t.who.iter().enumerate() { own[*w as usize].push(k as u32) }
-        prows(n, 8, |a, b| for i in a..b { for &k in &own[i] { let k = k as usize; more(unsafe { px.slice(i * d, d) }, &apart[k * d..k * d + d], t.part[k]) } });
+        rows(n, 8, |a, b| for i in a..b { for &k in &own[i] { let k = k as usize; more(unsafe { px.slice(i * d, d) }, &apart[k * d..k * d + d], t.part[k]) } });
     }
 }
 /// The experts of each token and their shares, `used` for each, in the order of their numbers.
@@ -213,7 +216,7 @@ fn route(e: &Moe, w: &[f32], y: &[f32], n: usize, d: usize) -> Vec<(u32, f32)> {
         // SAFETY: each token has its own place
         let z = if e.norm { best.iter().map(|&k| l[k as usize]).sum() } else { z }; for (k, b) in best.into_iter().enumerate() { unsafe { *(po as *mut (u32, f32)).add(i * e.used + k) = (b, l[b as usize] / z) } }
     } };
-    if n < 4 { some(0, n) } else { prows(n, 12, some) } out
+    if n < 4 { some(0, n) } else { rows(n, 12, some) } out
 }
 /// One query against every key, in whole numbers.
 fn near(kind: Kind, q: &[i8], k: &[i8], o: &mut [i32]) {
