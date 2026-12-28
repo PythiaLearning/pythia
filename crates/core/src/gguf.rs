@@ -178,7 +178,7 @@ pub fn open(data: Bytes) -> Res<StFile> {
     let arch = kv.get("general.architecture").cloned().unwrap_or_default(); let num = |k: &str| kv.get(&format!("{arch}.{k}")).and_then(|v| v.parse::<usize>().ok());
     let heads = num("attention.head_count").ok_or("GGUF: no head count")?; let kv_heads = num("attention.head_count_kv").unwrap_or(heads);
     let (mut tensors, mut meta) = (std::collections::HashMap::new(), std::collections::HashMap::new()); let mut list = vec![];
-    for _ in 0..nt { let n = r.str()?; let d = r.u32()? as usize; if d > 4 { return Err(format!("{n}: {d} dimensions")) } let mut sh = vec![]; for _ in 0..d { sh.push(r.u64()?) } sh.reverse(); let ty = r.u32()?; list.push((n, sh, ty, r.u64()?)) }
+    for _ in 0..nt { let n = r.str()?; let d = r.u32()? as usize; if d > 4 { return Err(format!("{n}: {d} dimensions")) } let mut sh = vec![]; for _ in 0..d { sh.push(r.u64()?) } while sh.len() > 1 && sh.last() == Some(&1) { sh.pop(); } sh.reverse(); let ty = r.u32()?; list.push((n, sh, ty, r.u64()?)) }
     let al = kv.get("general.alignment").and_then(|a| a.parse().ok()).unwrap_or(32usize).max(1); let start = r.p.div_ceil(al) * al;
     for (n, sh, ty, off) in list {
         let count = sh.iter().try_fold(1usize, |a, b| a.checked_mul(*b)).ok_or("GGUF: a tensor is too large")?; let (dt, len) = match ty { 0 => ("F32", count * 4), 1 => ("F16", count * 2), 30 => ("BF16", count * 2), 12 | 13 | 14 if sh.last().map_or(true, |n| n % 256 != 0) => return Err(format!("{n}: rows of a length its format does not allow")), 12 => ("Q4_K", count / 256 * 144), 14 => ("Q6_K", count / 256 * 210), 13 => ("Q5_K", count / 256 * 176), 2 => ("Q4_0", count / 32 * 18), 3 => ("Q4_1", count / 32 * 20), 6 => ("Q5_0", count / 32 * 22), 7 => ("Q5_1", count / 32 * 24), 8 => ("Q8_0", count / 32 * 34), t => return Err(format!("{n}: this GGUF file uses a weight format (type {t}) that is not supported. F16, Q8_0, Q6_K, Q5_K, Q5_0, Q5_1, Q4_K, Q4_0 and Q4_1 are")) };
@@ -186,16 +186,22 @@ pub fn open(data: Bytes) -> Res<StFile> {
             "token_embd.weight" => "model.embed_tokens.weight".to_string(), "output_norm.weight" => "model.norm.weight".into(), "output.weight" => "lm_head.weight".into(), "rope_freqs.weight" => continue,
             _ => {
                 let mut p = n.splitn(3, '.'); let (Some("blk"), Some(i), Some(rest)) = (p.next(), p.next(), p.next()) else { return Err(format!("GGUF: unknown tensor {n}")) }; let (part, end) = rest.rsplit_once('.').unwrap_or((rest, "weight"));
-                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", "ffn_gate_inp" => "mlp.gate", "ffn_gate_exps" => "mlp.experts.gate_proj", "ffn_up_exps" => "mlp.experts.up_proj", "ffn_down_exps" => "mlp.experts.down_proj", p => return Err(format!("GGUF: unknown tensor {p}")) };
-                format!("model.layers.{i}.{part}.{end}")
+                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", "ffn_gate_inp" => "mlp.gate", "ffn_gate_exps" => "mlp.experts.gate_proj", "ffn_up_exps" => "mlp.experts.up_proj", "ffn_down_exps" => "mlp.experts.down_proj", "post_attention_norm" => "post_attention_layernorm", "attn_qkv" => "linear_attn.in_proj_qkv", "attn_gate" => "linear_attn.in_proj_z", "ssm_beta" => "linear_attn.in_proj_b", "ssm_alpha" => "linear_attn.in_proj_a", "ssm_out" => "linear_attn.out_proj", "ssm_conv1d" => "linear_attn.conv1d", "ssm_norm" => "linear_attn.norm", "ssm_dt" => "linear_attn.dt", "ssm_a" => "linear_attn.A", "attn_qkv_gate" | "ssm_beta_alpha" => part,
+                    "ffn_gate_inp_shexp" => "mlp.shared_expert_gate", "ffn_gate_shexp" => "mlp.shared_expert.gate_proj", "ffn_up_shexp" => "mlp.shared_expert.up_proj", "ffn_down_shexp" => "mlp.shared_expert.down_proj", _ if arch == "qwen35moe" => continue, p => return Err(format!("GGUF: unknown tensor {p}")) };
+                match part { "linear_attn.dt" => format!("model.layers.{i}.linear_attn.dt_bias"), "linear_attn.A" => format!("model.layers.{i}.linear_attn.A_log"), _ => format!("model.layers.{i}.{part}.{end}") }
             }
         };
         // llama.cpp stores the rows of these two in another order, for the way it turns the positions
         if arch == "llama" && hf.ends_with("q_proj.weight") { meta.insert(format!("heads:{hf}"), heads.to_string()); } if arch == "llama" && hf.ends_with("k_proj.weight") { meta.insert(format!("heads:{hf}"), kv_heads.to_string()); }
+        // recent files keep two matrices of the linear attention as one, the rows of the second under those of the first
+        if let Some((l, two)) = hf.strip_suffix(".weight").and_then(|h| h.rsplit_once('.')).filter(|x| matches!(x.1, "attn_qkv_gate" | "ssm_beta_alpha")) {
+            let rows = sh[0]; let ((a, b), second) = if two == "ssm_beta_alpha" { (("in_proj_b", "in_proj_a"), rows / 2) } else { (("in_proj_qkv", "in_proj_z"), num("ssm.inner_size").ok_or("GGUF: no size for the linear attention")?) }; if second >= rows || len % rows != 0 { return Err(format!("{hf}: rows that do not fit")) } let cut = len / rows * (rows - second);
+            tensors.insert(format!("{l}.linear_attn.{a}.weight"), (dt.to_string(), vec![rows - second, sh[1]], off, off + cut)); tensors.insert(format!("{l}.linear_attn.{b}.weight"), (dt.to_string(), vec![second, sh[1]], off + cut, off + len)); continue
+        }
         tensors.insert(hf, (dt.to_string(), sh, off, off + len));
     }
-    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3" | "qwen3moe") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
-    Ok(StFile { data, start, tensors, meta, path: None })
+    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3" | "qwen3moe" | "qwen35moe") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
+    meta.insert("gguf".into(), arch); Ok(StFile { data, start, tensors, meta, path: None })
 }
 /// Blocks of 32 weights back to f32, on every core. `None` for a format that is not one of these.
 pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {

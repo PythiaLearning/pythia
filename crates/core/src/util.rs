@@ -1,3 +1,9 @@
+/// The same code compiled twice, the second time for the wide vectors of recent processors.
+macro_rules! wide { ($($(#[$m:meta])* fn $n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block)*) => { $($(#[$m])* fn $n($($a: $t),*) $(-> $r)? {
+    #[inline(always)] fn go($($a: $t),*) $(-> $r)? $b
+    #[cfg(target_arch = "x86_64")] { #[target_feature(enable = "avx2,fma")] unsafe fn on($($a: $t),*) $(-> $r)? { go($($a),*) } if $crate::block::kind() != $crate::block::Kind::Plain { return unsafe { on($($a),*) } } }
+    go($($a),*)
+})* } }
 /// Raw pointer that can cross thread boundaries. Callers guarantee disjoint writes.
 #[derive(Clone, Copy)]
 pub struct SPtr(pub *mut f32);

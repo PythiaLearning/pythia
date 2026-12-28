@@ -4,6 +4,7 @@
 //! (multithreaded with the `parallel` feature) and to WebAssembly.
 // the threaded WebAssembly build (nightly features through RUSTC_BOOTSTRAP) parks helpers with atomic waits
 #![cfg_attr(all(target_arch = "wasm32", target_feature = "atomics"), feature(stdarch_wasm_atomic_wait))]
+#[macro_use]
 pub mod util;
 pub mod gemm;
 pub mod config;
@@ -22,6 +23,7 @@ pub mod pack;
 pub mod eight;
 pub mod block;
 pub mod big;
+pub mod delta;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod shelf;
 #[cfg(not(target_arch = "wasm32"))]
