@@ -2,15 +2,15 @@
 //! mixture of experts only the few that a word goes through are read. What was said before is kept in bytes.
 //!
 //! Nothing here depends on how many tokens are read at once: a prompt read whole, or word by word, gives the same bits.
-use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, eight::{Q8, X8}, model::Model, safetensors::StFile, util::*, Res};
+use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, model::{Model, Tables}, safetensors::StFile, util::*, Res};
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))] use crate::shelf::{self, Part, Shelf};
 
 #[cfg(not(target_arch = "wasm32"))] use crate::crew::{each as each_job, rows};
 #[cfg(target_arch = "wasm32")] use crate::util::{pfor as each_job, prows as rows};
 
-/// Where a matrix is: in the file, or in memory in 8 bits when its format there is not one the kernels read.
-enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem(Q8), None }
+/// Where a matrix is: in the file, or in memory in 7 bits when its format there is not one the kernels read.
+enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, rows: usize, cols: usize }, None }
 pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
     /// The experts at hand, when the file is larger than the memory that is free.
     #[cfg(not(target_arch = "wasm32"))] shelf: Option<Mutex<Shelf>> }
@@ -20,16 +20,12 @@ struct Sorted { start: Vec<usize>, who: Vec<u32>, part: Vec<f32>, used: Vec<usiz
 #[derive(Default)]
 pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>> }
 
-/// The same code compiled twice, the second time for the wide vectors of recent processors.
-macro_rules! wide { ($($(#[$m:meta])* fn $n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block)*) => { $($(#[$m])* fn $n($($a: $t),*) $(-> $r)? {
-    #[inline(always)] fn go($($a: $t),*) $(-> $r)? $b
-    #[cfg(target_arch = "x86_64")] { #[target_feature(enable = "avx2,fma")] unsafe fn on($($a: $t),*) $(-> $r)? { go($($a),*) } if block::kind() != Kind::Plain { return unsafe { on($($a),*) } } }
-    go($($a),*)
-})* } }
 wide! {
     fn norm(x: &[f32], w: &[f32], eps: f32, y: &mut [f32]) { let s = 1.0 / (vdot(x, x) / x.len() as f32 + eps).sqrt(); for ((y, x), w) in y.iter_mut().zip(x).zip(w) { *y = x * s * w } }
     fn turn(v: &mut [f32], c: &[f32], s: &[f32]) { let (a, b) = v.split_at_mut(c.len()); for i in 0..c.len() { let (x, y) = (a[i], b[i]); a[i] = x * c[i] - y * s[i]; b[i] = y * c[i] + x * s[i] } }
     fn add(x: &mut [f32], y: &[f32]) { for (x, y) in x.iter_mut().zip(y) { *x += y } }
+    fn gate(x: &mut [f32], g: &[f32]) { for (x, g) in x.iter_mut().zip(g) { *x *= fsigmoid(*g) } }
+    fn one(x: &[f32], w: &[f32]) -> f32 { fsigmoid(vdot(x, w)) }
     fn more(x: &mut [f32], y: &[f32], p: f32) { for (x, y) in x.iter_mut().zip(y) { *x += p * y } }
     fn swiglu(g: &mut [f32], u: &[f32]) { for (g, u) in g.iter_mut().zip(u) { *g = *g * fsigmoid(*g) * u } }
     /// To bytes, with one scale.
@@ -114,12 +110,11 @@ impl Big {
             w.push(match place { Some(p) => { some = true; if let W::File { at, to, .. } = &p { if *to > files[*at].data.len() { return Err(format!("{}: the file is cut short", m.names[i])) } } p } None => W::None });
         }
         if !some { return Ok(None) }
-        for l in &m.layers { if l.moe.is_some() && [l.g.w, l.u.w, l.d.w].iter().any(|i| matches!(w[*i], W::None)) { return Ok(None) } }
-        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) { w[i] = W::Mem(Q8::new(&m.weight(i)?, m.shapes[i][0], m.shapes[i][1])) } }
+        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) { let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]); if cols % block::S != 0 { return Ok(None) } w[i] = W::Mem { b: block::pack(&m.weight(i)?), rows, cols } } }
         #[cfg(not(target_arch = "wasm32"))] let shelf = {
             // the rest of the file, the memory of the conversation and some room to work come first
-            let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
-            let parts: Vec<[Part; 3]> = m.layers.iter().filter(|l| l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let all: usize = files.iter().map(|f| f.data.len()).sum(); let work = 700 << 20;
+            let inside = m.layers.iter().filter(|l| l.moe.is_some()).all(|l| [l.g.w, l.u.w, l.d.w].iter().all(|i| matches!(w[*i], W::File { .. }))); let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
+            let parts: Vec<[Part; 3]> = m.layers.iter().filter(|l| inside && l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let all: usize = files.iter().map(|f| f.data.len()).sum(); let work = 700 << 20;
             match shelf::free() { Some(free) if size > 0 && all + work > free && files.iter().all(|f| f.path.is_some()) => Some(Mutex::new(Shelf::new(&files, parts, n, free.saturating_sub(all - size + work))?)), _ => None }
         };
         Ok(Some(Big { files, w, kind: block::kind(), #[cfg(not(target_arch = "wasm32"))] shelf }))
@@ -127,39 +122,44 @@ impl Big {
     /// How many experts are kept at hand and how many there are, then how many times one was there and how many times it had to be read.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.shelf.as_ref().map(|s| { let s = s.lock().unwrap(); (s.room().0, s.room().1, s.hits, s.reads) }) }
-    fn mat(&self, w: &W) -> Mat<'_> { let W::File { at, from, to, fmt, rows, cols } = w else { unreachable!() }; Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]) }
+    fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, rows, cols } => Mat::new(Fmt::Q7, *rows, *cols, b), W::None => unreachable!() } }
     fn work(&self, j: &Job) {
         // SAFETY: jobs of one list never share a place to write
         let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; j.m.mul(self.kind, j.a, j.b, j.x, j.who, out, j.ld)
     }
-    /// y = x W for whole matrices that meet the same `n` vectors, all in one go. `x8`: the vectors in full, for the matrices kept in 8 bits.
-    fn mul(&self, l: &[(usize, SPtr)], xf: &[f32], x: &X, all: &[u32]) {
-        let n = x.n; let mut jobs = vec![];
-        for (i, out) in l { match &self.w[*i] {
-            w @ W::File { rows, cols, .. } => { let m = self.mat(w); let step = ((1usize << 19) / (n * cols)).next_multiple_of(16).clamp(16, 256); for a in (0..*rows).step_by(step) { jobs.push(Job { m, a, b: (a + step).min(*rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: *rows }) } }
-            W::Mem(q) => q.mul(xf, n, unsafe { out.slice(0, n * q.rows) }, &mut X8::default()), W::None => unreachable!(),
-        } }
+    /// y = x W for whole matrices that meet the same vectors, all in one go.
+    fn mul(&self, l: &[(usize, SPtr)], x: &X, all: &[u32]) {
+        let n = all.len(); let mut jobs = vec![]; for (i, out) in l { let m = self.mat(&self.w[*i]); let step = ((1usize << 19) / (n * m.nb * block::S)).next_multiple_of(16).clamp(16, 256);
+            for a in (0..m.rows).step_by(step) { jobs.push(Job { m, a, b: (a + step).min(m.rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: m.rows }) } }
         each_job(jobs.len(), |k| self.work(&jobs[k]));
     }
 
     /// Reads `toks` after what `kv` holds, and says what may come after each of the last `last` of them.
-    pub fn infer(&self, m: &Model, toks: &[u32], said: &mut Said, p0: usize, last: usize) -> Vec<f32> {
+    pub fn infer(&self, m: &Model, toks: &[u32], said: &mut Said, net: &mut Tables, p0: usize, last: usize) -> Vec<f32> {
         let cfg = &m.cfg; let (d, n, qd, kd, hd, nkv, rep) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim, cfg.kv_heads, cfg.heads / cfg.kv_heads); let all: Vec<u32> = (0..n as u32).collect();
         if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l] } }
-        let last = last.clamp(1, n); let (mut n, mut p0) = (n, p0); let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { let o = &mut x[i * d..i * d + d]; match &self.w[m.embed] { W::Mem(q) => q.row(*t as usize, o), w => self.mat(w).row(*t as usize, o) } }
-        let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = hd / 2;
+        let last = last.clamp(1, n); let (mut n, mut p0) = (n, p0); let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { self.mat(&self.w[m.embed]).row(*t as usize, &mut x[i * d..i * d + d]) }
+        let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = cfg.turned() / 2; let gated = cfg.net.is_some(); let mut q2 = vec![0f32; if gated { 2 * n * qd } else { 0 }];
         // each token on its own, on every core when there are many
         let each = |n: usize, f: &(dyn Fn(usize) + Sync)| if n < 8 { for i in 0..n { f(i) } } else { rows(n, 8, |a, b| for i in a..b { f(i) }) };
         for (li, ly) in m.layers.iter().enumerate() {
             let (py, px, pq, pk) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr()), SPtr(q.as_mut_ptr()), SPtr(k.as_mut_ptr())); xq.room(n, d);
             // SAFETY: token `i` has its own rows everywhere
             each(n, &|i| unsafe { let y = py.slice(i * d, d); norm(px.slice(i * d, d), &m.p[ly.n1], cfg.eps, y); xq.put(self.kind, i, y) });
-            self.mul(&[(ly.q.w, pq), (ly.k.w, pk), (ly.v.w, SPtr(v.as_mut_ptr()))], &y, &xq, &all);
+            if let (Some(w), Some(c)) = (&ly.net, &cfg.net) {
+                let (mut a, mut z, mut b, mut qkv) = (vec![0f32; n * c.heads], vec![0f32; n * w.z.out], vec![0f32; n * c.heads], vec![0f32; n * w.qkv.out]); self.mul(&[(w.qkv.w, SPtr(qkv.as_mut_ptr())), (w.z.w, SPtr(z.as_mut_ptr())), (w.b.w, SPtr(b.as_mut_ptr())), (w.a.w, SPtr(a.as_mut_ptr()))], &xq, &all);
+                if net.t.is_empty() { net.t = vec![Default::default(); cfg.layers] } let mut o = vec![0f32; n * w.out.inp]; delta::run(c, &m.small(w, &mut vec![]), &mut net.t[li], n, &qkv, &z, &b, &a, &mut o, &|n, f| each_job(n, f));
+                if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); o.copy_within(k * w.out.inp.., 0); x.truncate(last * d); o.truncate(last * w.out.inp); n = last; p0 += k }
+                xq.set(self.kind, &o, n, w.out.inp); self.mul(&[(w.out.w, SPtr(y.as_mut_ptr()))], &xq, &all[..n]);
+            } else {
+            self.mul(&[(ly.q.w, if gated { SPtr(q2.as_mut_ptr()) } else { pq }), (ly.k.w, pk), (ly.v.w, SPtr(v.as_mut_ptr()))], &xq, &all);
+            // half of what the first matrix gives is a gate on the answer of each head
+            if gated { for (r, t) in q2[..2 * n * qd].chunks_exact(2 * hd).enumerate() { q[r * hd..(r + 1) * hd].copy_from_slice(&t[..hd]) } }
             for (l, y) in [(&ly.q, &mut q), (&ly.k, &mut k), (&ly.v, &mut v)] { if let Some(b) = l.b { for r in y.chunks_exact_mut(l.out) { add(r, &m.p[b]) } } }
-            each(n, &|i| for (p, dim, w) in [(pq, qd, ly.qn), (pk, kd, ly.kn)] { for r in unsafe { p.slice(i * dim, dim) }.chunks_exact_mut(hd) { if let Some(w) = w { let t: &[f32] = unsafe { std::slice::from_raw_parts(r.as_ptr(), hd) }; norm(t, &m.p[w], cfg.eps, r) } let at = (p0 + i) * h2; turn(r, &cos[at..at + h2], &sin[at..at + h2]) } });
+            each(n, &|i| for (p, dim, w) in [(pq, qd, ly.qn), (pk, kd, ly.kn)] { for r in unsafe { p.slice(i * dim, dim) }.chunks_exact_mut(hd) { if let Some(w) = w { let t: &[f32] = unsafe { std::slice::from_raw_parts(r.as_ptr(), hd) }; norm(t, &m.p[w], cfg.eps, r) } let at = (p0 + i) * h2; turn(&mut r[..2 * h2], &cos[at..at + h2], &sin[at..at + h2]) } });
             for g in 0..nkv { let l = li * nkv + g; for (all, sc, y) in [(&mut said.k[l], &mut said.ks[l], &k), (&mut said.v[l], &mut said.vs[l], &v)] { all.resize((p0 + n) * hd, 0); sc.resize(p0 + n, 0.0); for i in 0..n { let at = p0 + i; sc[at] = small(&y[i * kd + g * hd..i * kd + g * hd + hd], &mut all[at * hd..at * hd + hd]) } } }
             // after the last keys and values, only the tokens that somebody asks about go on
-            if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); q.copy_within(k * qd..n * qd, 0); x.truncate(last * d); n = last; p0 += k }
+            if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); q.copy_within(k * qd..n * qd, 0); if gated { q2.copy_within(2 * k * qd..2 * n * qd, 0) } x.truncate(last * d); n = last; p0 += k }
             // every head looks back: by groups of heads that share their keys, and by tokens
             { let po = SPtr(o.as_mut_ptr()); let said = &*said; let (four, sc, q, tot) = (rep.div_ceil(4), cfg.attn_scale(), &q, p0 + n); let by = 8.min(n);
                 each_job(nkv * four * n.div_ceil(by), |t| { let (tok, t) = (t / (nkv * four), t % (nkv * four)); let (g, f) = (t / four, t % four); let (l, heads, i0, i1) = (li * nkv + g, (rep - 4 * f).min(4), tok * by, ((tok + 1) * by).min(n)); let rows = (i1 - i0) * heads; let see = p0 + i1;
@@ -169,16 +169,22 @@ impl Big {
                     mix(&w, see, rows, see, &said.v[l], hd, &mut to);
                     // SAFETY: each group of heads of each token has its own place
                     for (r, to) in to.chunks_exact(hd).enumerate() { unsafe { po.slice((i0 + r / heads) * qd + (g * rep + 4 * f + r % heads) * hd, hd) }.copy_from_slice(to) } }) }
-            xq.set(self.kind, &o, n, qd); self.mul(&[(ly.o.w, SPtr(y.as_mut_ptr()))], &o, &xq, &all[..n]); if let Some(b) = ly.o.b { for r in y.chunks_exact_mut(d) { add(r, &m.p[b]) } }
+            if gated { for (o, t) in o[..n * qd].chunks_exact_mut(hd).zip(q2.chunks_exact(2 * hd)) { gate(o, &t[hd..]) } }
+            xq.set(self.kind, &o, n, qd); self.mul(&[(ly.o.w, SPtr(y.as_mut_ptr()))], &xq, &all[..n]); if let Some(b) = ly.o.b { for r in y.chunks_exact_mut(d) { add(r, &m.p[b]) } }
+            }
             let (py, px) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr())); xq.room(n, d);
             each(n, &|i| unsafe { let (x, y) = (px.slice(i * d, d), py.slice(i * d, d)); add(x, y); norm(x, &m.p[ly.n2], cfg.eps, y); xq.put(self.kind, i, y) });
-            match cfg.experts(li) { Some(e) => self.experts(m, e, li, &y[..n * d], &xq, n, &mut x), None => {
-                let f = cfg.ffn; let (mut g, mut u, mut z) = (vec![0f32; n * f], vec![0f32; n * f], vec![0f32; n * d]); self.mul(&[(ly.g.w, SPtr(g.as_mut_ptr())), (ly.u.w, SPtr(u.as_mut_ptr()))], &y, &xq, &all[..n]);
-                let pg = SPtr(g.as_mut_ptr()); each(n, &|i| swiglu(unsafe { pg.slice(i * f, f) }, &u[i * f..i * f + f])); let mut xg = X::default(); xg.set(self.kind, &g, n, f); self.mul(&[(ly.d.w, SPtr(z.as_mut_ptr()))], &g, &xg, &all[..n]); add(&mut x, &z)
+            match cfg.experts(li) { Some(e) => { self.experts(m, e, li, &y[..n * d], &xq, n, &mut x); if let Some(e) = &ly.shared { let (mut z, px) = (vec![0f32; n * d], SPtr(x.as_mut_ptr())); self.plain([e.g.w, e.u.w, e.d.w], e.g.out, &xq, &all[..n], &mut z); each(n, &|i| more(unsafe { px.slice(i * d, d) }, &z[i * d..i * d + d], one(&y[i * d..i * d + d], &m.p[e.on]))) } } None => {
+                let mut z = vec![0f32; n * d]; self.plain([ly.g.w, ly.u.w, ly.d.w], cfg.ffn, &xq, &all[..n], &mut z); add(&mut x, &z)
             } }
         }
         let mut y = vec![0f32; last * d]; for i in 0..last { norm(&x[i * d..i * d + d], &m.p[m.norm], cfg.eps, &mut y[i * d..i * d + d]) }
-        let mut lg = vec![0f32; last * cfg.vocab]; xq.set(self.kind, &y, last, d); self.mul(&[(m.head.unwrap_or(m.embed), SPtr(lg.as_mut_ptr()))], &y, &xq, &all[..last]); lg
+        let mut lg = vec![0f32; last * cfg.vocab]; xq.set(self.kind, &y, last, d); self.mul(&[(m.head.unwrap_or(m.embed), SPtr(lg.as_mut_ptr()))], &xq, &all[..last]); lg
+    }
+    /// One MLP for every token.
+    fn plain(&self, w: [usize; 3], f: usize, x: &X, all: &[u32], out: &mut [f32]) {
+        let n = all.len(); let (mut g, mut u) = (vec![0f32; n * f], vec![0f32; n * f]); self.mul(&[(w[0], SPtr(g.as_mut_ptr())), (w[1], SPtr(u.as_mut_ptr()))], x, all);
+        let mut z = X::default(); z.room(n, f); let pg = SPtr(g.as_mut_ptr()); let part = |i: usize| { let g = unsafe { pg.slice(i * f, f) }; swiglu(g, &u[i * f..i * f + f]); unsafe { z.put(self.kind, i, g) } }; if n < 8 { for i in 0..n { part(i) } } else { rows(n, 8, |a, b| for i in a..b { part(i) }) } self.mul(&[(w[2], SPtr(out.as_mut_ptr()))], &z, all);
     }
 
     /// x += what the experts say of each row of `y`. The tokens are sorted by expert: each expert is read once, for all of its tokens.
@@ -207,7 +213,7 @@ impl Big {
     /// The same when some of the experts have to be read from the disk: those at hand first, the others as they come, then everything added up in the usual order.
     #[cfg(not(target_arch = "wasm32"))]
     fn from_shelf(&self, m: &Model, e: &Moe, li: usize, t: &Sorted, s: &mut Shelf, xq: &X, x: &mut [f32]) {
-        let ly = &m.layers[li]; let (d, f) = (m.cfg.dim, e.ffn); let l = m.layers[..li].iter().filter(|l| l.moe.is_some()).count() * e.experts; let fmt = [ly.g.w, ly.u.w, ly.d.w].map(|i| match &self.w[i] { W::File { fmt, .. } => *fmt, _ => unreachable!() });
+        let ly = &m.layers[li]; let (d, f) = (m.cfg.dim, e.ffn); let l = m.layers[..li].iter().filter(|l| l.moe.is_some()).count() * e.experts; let fmt = [ly.g.w, ly.u.w, ly.d.w].map(|i| match &self.w[i] { W::File { fmt, .. } => *fmt, _ => Fmt::Q7 });
         s.count(l / e.experts, x.len() / d, |i| t.start[i + 1] - t.start[i]); let (here, mut away): (Vec<usize>, Vec<usize>) = t.used.iter().partition(|i| s.have(l + **i)); s.hits += here.len() as u64;
         fn mats<'a>(s: &'a Shelf, l: usize, fmt: [Fmt; 3], d: usize, f: usize) -> impl Fn(usize, usize) -> Mat<'a> { move |i, k| Mat::new(fmt[k], if k == 2 { d } else { f }, if k == 2 { f } else { d }, s.bytes(l + i, k)) }
         if away.is_empty() { self.some(f, d, t, &here, &mats(s, l, fmt, d, f), xq, x, None); for i in here { s.leave(l + i) } return }

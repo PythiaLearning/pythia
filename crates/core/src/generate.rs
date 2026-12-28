@@ -70,13 +70,13 @@ pub fn generate(m: &mut Model, prompt: &[u32], max: usize, s: &Sampler, seed: u6
 /// The same inside a conversation: only the part of `prompt` that `se` has not seen is read.
 /// Returns the new tokens and how many tokens of the prompt were already in mind.
 pub fn generate_in(m: &mut Model, se: &mut Session, prompt: &[u32], max: usize, s: &Sampler, seed: u64, stop: &[u32], mut on_token: impl FnMut(u32) -> bool) -> (Vec<u32>, usize) {
-    let mut ws = Ws::new(); let mut rng = Rng::new(seed); let kept = shared(&se.ids, prompt);
-    se.kv.len = kept; se.ids.truncate(kept);
+    let mut ws = Ws::new(); let mut rng = Rng::new(seed); let kept = shared(&se.ids, prompt); let kept = se.kv.back(m, kept);
+    se.ids.truncate(kept);
     let mut out = vec![]; let mut lg = vec![]; let mut hist: Vec<u32> = prompt.to_vec();
     for c in prompt[kept..].chunks(if m.is_big() { READ_BIG } else { READ }) { lg = m.infer(c, &mut se.kv, &mut ws); se.ids.extend(c); }
-    if lg.is_empty() { return (out, kept) }
+    if lg.is_empty() { return (out, kept) } se.kv.keep(m);
     let (v, mut guess, mut ahead) = (m.cfg.vocab, Guess { sure: 0.6 }, std::collections::VecDeque::<u32>::new()); // `ahead`: tokens already read, whose logits follow in `lg`
-    let guesses = m.is_big() && std::env::var_os("PYTHIA_NO_GUESS").is_none();
+    let guesses = m.is_big() && m.cfg.net.is_none() && std::env::var_os("PYTHIA_NO_GUESS").is_none();
     for _ in 0..max {
         let recent = penalized(&hist, prompt.len(), stop);
         let t = s.pick(&mut lg[..v], &recent, &mut rng);
@@ -85,10 +85,10 @@ pub fn generate_in(m: &mut Model, se: &mut Session, prompt: &[u32], max: usize, 
         if !on_token(t) { break; }
         if let Some(g) = ahead.pop_front() { let right = g == t; guess.learn(right as usize, !right); if right { se.ids.push(t); lg.drain(..v); continue } ahead.clear() }
         // forget the guesses that were read for nothing, then read this word, and new guesses with it
-        se.kv.len = se.ids.len(); if !guesses { lg = m.infer(&[t], &mut se.kv, &mut ws); se.ids.push(t); continue }
+        se.kv.back(m, se.ids.len()); if !guesses { lg = m.infer(&[t], &mut se.kv, &mut ws); se.ids.push(t); continue }
         let mut read = vec![t]; read.extend(guess.next(&hist, (max - out.len()).min(m.cfg.max_pos.saturating_sub(hist.len() + 1)))); lg = m.infer_last(&read, &mut se.kv, read.len()); se.ids.push(t); ahead.extend(&read[1..]);
     }
-    se.kv.len = se.ids.len();
+    se.kv.back(m, se.ids.len());
     (out, kept)
 }
 
