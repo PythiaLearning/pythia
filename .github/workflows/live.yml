@@ -1,0 +1,9 @@
+name: Live
+on: { push: { branches: [teach-me], paths: ['live/**', '.github/workflows/live.yml'] } }
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked -p pythia-cli 2>&1 | tail -1; pip install -q playwright && playwright install --with-deps chromium firefox webkit >/dev/null 2>&1; python3 live/run.py
