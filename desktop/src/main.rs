@@ -576,7 +576,9 @@ mod selftest {
     #[tauri::command] pub async fn selftest_shot(name: String) {
         std::thread::sleep(std::time::Duration::from_millis(600));
         let d = dir(); std::fs::create_dir_all(&d).ok(); let out = d.join(format!("{name}.png"));
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("screencapture").arg("-x").arg(&out).status();
+        #[cfg(not(any(windows, target_os = "macos")))]
         let _ = std::process::Command::new("import").args(["-window", "root", "-crop", "1280x840+0+0"]).arg(&out).status();
         #[cfg(windows)]
         let _ = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &format!("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.SystemInformation]::VirtualScreen; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.X,$s.Y,0,0,$b.Size); $b.Save('{}')", out.display())]).status();
