@@ -109,7 +109,7 @@ function newChat() {
 async function openChat(id) {
   if (C.live) return toast('Let it finish first.');
   const c = await invoke('chat_get', { id }).catch(fail); if (!c || !Array.isArray(c.messages)) return;
-  Eye.leave(); C.chat = { ...c, id }; C.edit = -1; C.learned = null; C.owes = false; if (go.at !== 'chat') go('chat'); const z = c.messages.at(-1); mode3d(!!z && z.role === 'scene'); settings(); paintThread(true); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.toggle('on', d.dataset.id === id)); $('say').focus();
+  Eye.leave(); C.chat = { ...c, id }; C.edit = -1; C.learned = null; C.owes = false; if (go.at !== 'chat') go('chat'); const z = c.messages.at(-1); mode3d(!!z && z.role === 'scene'); settings(); coinAgain(C.chat); paintThread(true); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.toggle('on', d.dataset.id === id)); $('say').focus();
 }
 $('newChat').onclick = newChat;
 
@@ -119,7 +119,7 @@ function row(m, i) {
     <div class="acts on"><button type="button" class="btn sm hot" data-a="saveedit">${m.role === 'user' ? 'Ask again' : 'This is the right answer'}</button><button type="button" class="btn sm ghost" data-a="cancel">Cancel</button></div></div>`;
   if (m.role === 'user') return `<div class="msg-row user"><div class="bub">${esc(m.content)}</div><div class="acts">${m.to ? '' : '<button type="button" data-a="edit">Edit</button>'}<button type="button" data-a="copy">Copy</button></div></div>`;
   if (m.role === 'scene') return sceneRow(m, i);
-  if (m.role === 'token') return tokenRow(m); if (m.role === 'card') return cardRow(m);
+  if (m.role === 'token') return tokenRow(m); if (m.role === 'card') return cardRow(m); if (m.role === 'coin') return coinRow(m);
   const a = m.alts.length ? alt(m) : null, live = C.live && C.live.i === i;
   const last = C.chat && i === C.chat.messages.length - 1;
   const mark = a && a.lesson ? `<span class="mark">${a.lesson === 'fixed' ? 'corrected by you' : 'good answer'}</span>` : '';
@@ -129,7 +129,8 @@ function row(m, i) {
     <div class="ans">${live ? (C.live.text ? answer(C.live.text, true) : eyes) : a ? answer(a.content) || '<p class="mid">(an empty answer)</p>' : ''}${a && a.bad ? `<p class="invent">Not in the report: ${esc(a.bad.join(', '))}. The model came up with ${a.bad.length > 1 ? 'these numbers' : 'this number'}.</p>` : ''}</div>
     <div class="acts${last ? ' on' : ''}">${live || !a ? '' : `${n > 1 ? `<span class="alts"><button type="button" data-a="prev" aria-label="Previous answer"${m.at ? '' : ' disabled'}>‹</button>${m.at + 1}/${n}<button type="button" data-a="next" aria-label="Next answer"${m.at < n - 1 ? '' : ' disabled'}>›</button></span>` : ''}<button type="button" data-a="fix">Correct it</button><button type="button" data-a="good">${a.lesson === 'good' ? 'Not a lesson' : 'Good answer'}</button>${last ? '<button type="button" data-a="again">Answer again</button>' : ''}<button type="button" data-a="copy">Copy</button><span class="num">${meta}</span>`}</div></div>`;
 }
-const IDEAS = [['Explain a smart contract in two sentences'], ['Write a short gm for my community'], ['A cat with sunglasses on a red sofa', 1], ['A dragon on a castle at sunset', 1]], IDEAS3 = ['a cat with sunglasses on a red sofa', 'a 30 x 30 cm box with a lid', 'an astronaut riding a horse on the moon', 'the word HELLO in gold'];
+// a scene to draw is marked 1, and what needs no model 2
+const IDEAS = [['Explain a smart contract in two sentences'], ['Write a short gm for my community'], ['Launch a coin about a sleepy cat', 2], ['A cat with sunglasses on a red sofa', 1]], IDEAS3 = ['a cat with sunglasses on a red sofa', 'a 30 x 30 cm box with a lid', 'an astronaut riding a horse on the moon', 'the word HELLO in gold'];
 /** Before the first message: what this is, and the model to get when there is none. */
 function hello() {
   const m = S.model, b = best(), el = $('flow'); $('v-chat').classList.add('fresh');
@@ -139,7 +140,7 @@ function hello() {
     <div class="first"><div class="row"><span><b>${esc(nice(b[0]))}</b><small>${b[1]}</small></span><span class="gap"></span><button type="button" class="btn hot" id="firstGet">Get it, ${size(b[2])}</button></div>${D.err ? `<p class="msg err">${esc(D.err)}</p>` : ''}</div><button type="button" class="lnk" id="firstMore">Another size</button></div>`;
   if ($('firstGet')) { $('firstGet').onclick = () => getModel(b[0]); $('firstMore').onclick = () => go('model'); } if ($('firstStop')) { $('firstStop').onclick = () => invoke('download_stop'); paintGet(); }
   const ex = C.to3d ? IDEAS3.map(x => [x, 1]) : !m ? D.on ? IDEAS : IDEAS.filter(x => x[1]) : m.chat ? IDEAS : [['The market'], ['Once upon a time']];
-  $('ideas').innerHTML = ex.map(([x, d]) => `<button type="button"${d ? ' data-d="1"' : ''}>${d ? CUBE : ''}${esc(x)}</button>`).join(''); $('ideas').hidden = false;
+  $('ideas').innerHTML = ex.map(([x, d]) => `<button type="button"${d === 1 ? ' data-d="1"' : ''}>${d === 1 ? CUBE : ''}${esc(x)}</button>`).join(''); $('ideas').hidden = false;
   $('ideas').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.d) mode3d(true, true); $('say').value = b.textContent; send(); });
 }
 function paintThread(bottom) {
@@ -158,7 +159,7 @@ $('thread').onclick = async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const act = b.dataset.a;
   if (act === 'retry') { C.err = null; return reply(); }
   const r = b.closest('.msg-row'), i = +r.dataset.i, m = C.chat.messages[i];
-  if (m.role === 'scene' || m.role === 'token') return act3d(act, m, b); if (m.role === 'card') return actCard(act, m);
+  if (m.role === 'scene' || m.role === 'token') return act3d(act, m, b); if (m.role === 'card') return actCard(act, m); if (m.role === 'coin') return actCoin(act, m, b);
   if (act === 'copy') return copy(m.role === 'user' ? m.content : alt(m).content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, ''));
   if (C.live || C.learning) return toast('Let it finish first.');
   if (act === 'edit' || act === 'fix') { C.edit = i; paintThread(); }
@@ -204,12 +205,13 @@ async function reply(i) {
 const ADR = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/, IN3D = /^\s*(draw|render|sculpt|dessine|dessines|modélise|modelise)\b(?!.*\b(conclusion|comparison|comparaison|parallel|line between)\b)|\b(in|en) 3d\b|^\s*3d\b/i;
 /** One box for all of it: a contract is checked, a scene is drawn, the rest is for the model. */
 async function send() {
-  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning) return; const adr = ADR.exec(v), card = !adr && LINK.test(v), scene = !adr && !card && (C.to3d || IN3D.test(v)), talk = !adr && !scene && !card;
+  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning || send.on || $('sendBtn').disabled) return; const adr = ADR.exec(v), card = !adr && LINK.test(v); let coin = null;
+  if (!adr && !card && !C.to3d && ASKS.test(v)) { send.on = true; coin = await invoke('coin_wanted', { text: v }).catch(() => null); send.on = false; } const scene = !adr && !card && !coin && (C.to3d || IN3D.test(v)), talk = !adr && !scene && !card && !coin;
   if (talk && !S.model && !D.on) { const f = $('firstGet'); toast('Get your AI first, or turn on 3D scene.'); if (f) f.focus(); else go('model'); return; } if (talk && !S.model && C.owes) return toast('It answers this one first.');
   $('say').value = ''; fit($('say')); C.edit = -1; C.err = null; C.learned = null;
   if (!C.chat) C.chat = { id: newId(), title: v.replace(/\s+/g, ' ').slice(0, 60), created: now(), opt: { ...C.opt }, messages: [] };
-  C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : card ? 'card' : '3d' }) });
-  if (adr) return tokenHere(adr[0]); if (card) return sharedHere(v); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
+  C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : card ? 'card' : coin ? 'coin' : '3d' }) });
+  if (adr) return tokenHere(adr[0]); if (card) return sharedHere(v); if (coin) return coinHere(coin); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
   if (!S.model) { C.owes = true; paintThread(true); save(); return; } return reply();
 }
 /** The question that waited for the model. */

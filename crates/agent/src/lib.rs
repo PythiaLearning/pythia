@@ -13,6 +13,7 @@
 //! investigations (with their corrections) become the data the model is fine-tuned on.
 pub mod chain;
 pub mod judge;
+pub mod pons;
 pub mod watch;
 pub mod tools;
 pub mod calls;

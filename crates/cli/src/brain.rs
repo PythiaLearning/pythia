@@ -62,7 +62,7 @@ pub fn chats() -> Vec<Choice> {
     v.sort_by(|a, b| b.0.total_cmp(&a.0)); v.into_iter().map(|x| x.1).take(200).collect()
 }
 /// The model folder a trained version sits on, found again by name when its path has changed.
-fn base_of(run: &Path) -> Res<PathBuf> {
+pub fn base_of(run: &Path) -> Res<PathBuf> {
     let (log, cfg) = (read_json(&run.join("train_log.json")), read_json(&run.join("adapter_config.json"))); let name = cfg["base_model_name_or_path"].as_str().unwrap_or("").to_string();
     let f = name.replace('/', "--"); [log["base"].as_str().map(PathBuf::from), Some(home().join("models").join(&f)), Some(Path::new("models").join(&f)), Some(PathBuf::from(&name))]
         .into_iter().flatten().find(|d| d.join("config.json").exists()).ok_or_else(|| format!("{name}, the model this version was trained on, is not on this computer anymore"))

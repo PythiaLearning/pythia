@@ -3,6 +3,7 @@ mod serve;
 mod tui;
 mod brain;
 mod share;
+mod launch;
 use pythia_link::pay;
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
@@ -23,6 +24,8 @@ USAGE
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
   pythia update                        get the latest version
+  pythia launch 'a cat that trades at night' [--model M] [--name N --symbol S] [--logo FILE | --draw TEXT] [--x you] [--telegram group] [--website URL] [--check]
+                                       a coin on Pons: your AI names it, Pythia draws it, you type its ticker to launch it. First: pythia launch --key
   pythia watch [--all]                 read every new launch on Pons, and print the ones you would keep
   pythia tools | pythia tool <name> <args.json>   list the agent's tools, or run one
   pythia remember <text> [--rule | --verdict] [--memory FILE]                      add to the agent's memory
@@ -207,6 +210,7 @@ fn main() {
         }
         "share" => share::share(&a),
         "talk" => share::talk(a.p(1, "link")),
+        "launch" => launch::launch(&a),
         "tools" => println!("{}", serde_json::to_string_pretty(&pythia_agent::tools::specs()).unwrap()),
         "tool" => {
             // run one tool on a JSON file of arguments: the same function the agent calls

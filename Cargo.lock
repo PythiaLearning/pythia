@@ -3034,7 +3034,7 @@ dependencies = [
 
 [[package]]
 name = "phidias"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "i_overlay",
  "i_triangle",
@@ -3190,7 +3190,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-agent"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "pythia-core",
  "serde_json",
@@ -3200,7 +3200,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-cli"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "crossterm",
  "phidias",
@@ -3215,7 +3215,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-core"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "fancy-regex",
  "gemm",
@@ -3230,7 +3230,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-desktop"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "arboard",
  "pythia-agent",
@@ -3247,7 +3247,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-gpu"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "bytemuck",
  "pollster",
@@ -3258,7 +3258,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-link"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
@@ -3272,7 +3272,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-wasm"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "pythia-core",
  "serde_json",

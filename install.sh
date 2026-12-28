@@ -22,7 +22,7 @@ app=; [ "${1:-}" = app ] && app=1
 if [ -n "$app" ]; then
   [ "$(uname -s)" = Darwin ] || die "this installs the app on a Mac. On Linux, take the .AppImage or the .deb: https://github.com/$repo/releases/latest"
   case "$(uname -m)" in arm64) mac=aarch64 ;; *) mac=x64 ;; esac
-  file="Pythia_${tag#v}_$mac.dmg"
+  file="Pythia_${tag#v}_$mac.app.tar.gz"
 else file="pythia-$tag-$target.tar.gz"; fi
 grep -q "\"name\": *\"$file\"" "$tmp/r.json" || die "$tag has no file for $target yet. Build it: https://github.com/$repo#build"
 # the digest follows the name in the description of each file
@@ -34,11 +34,10 @@ if [ -n "$want" ]; then
   [ "$got" = "$want" ] || die "the file does not match what GitHub published. Nothing was installed"
 fi
 if [ -n "$app" ]; then
-  # the app is copied out of its disk image, next to the old one first, so that a cut never leaves half of it
-  mkdir "$tmp/disk"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/disk" "$tmp/$file" || die "the disk image does not open"
-  dest=/Applications; [ -w "$dest" ] || { dest=$HOME/Applications; mkdir -p "$dest"; }
-  rm -rf "$dest/.Pythia.new"; if ! cp -R "$tmp/disk/Pythia.app" "$dest/.Pythia.new"; then hdiutil detach -quiet "$tmp/disk" || true; die "the app could not be copied to $dest"; fi
-  hdiutil detach -quiet "$tmp/disk" || true; rm -rf "$dest/Pythia.app"; mv "$dest/.Pythia.new" "$dest/Pythia.app"
+  # unpacked next to the old one first, so that a cut never leaves half of it
+  dest=${PYTHIA_APPS:-/Applications}; [ -w "$dest" ] || { dest=$HOME/Applications; mkdir -p "$dest"; }
+  rm -rf "$dest/.pythia-new"; mkdir "$dest/.pythia-new"; tar xzf "$tmp/$file" -C "$dest/.pythia-new" || die "the app could not be unpacked in $dest"
+  rm -rf "$dest/Pythia.app"; mv "$dest/.pythia-new/Pythia.app" "$dest/Pythia.app"; rmdir "$dest/.pythia-new"
   echo "Installed in $dest/Pythia.app"; [ -n "${PYTHIA_QUIET:-}" ] || open "$dest/Pythia.app"; exit 0
 fi
 tar xzf "$tmp/$file" -C "$tmp"; mkdir -p "$bin"; mv -f "$tmp/${file%.tar.gz}/pythia" "$bin/pythia.new"; chmod 755 "$bin/pythia.new"; mv -f "$bin/pythia.new" "$bin/pythia"
