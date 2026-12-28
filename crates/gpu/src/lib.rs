@@ -488,7 +488,7 @@ impl GpuModel {
         for c in prompt[kept..].chunks(pythia_core::generate::READ) { lg = self.infer(c, &mut se.kv); se.ids.extend(c); }
         if lg.is_empty() { return (out, kept) }
         for _ in 0..max {
-            let recent = pythia_core::generate::penalized(&hist, stop); let t = s.pick(&mut lg, &recent, &mut rng);
+            let recent = pythia_core::generate::penalized(&hist, prompt.len(), stop); let t = s.pick(&mut lg, &recent, &mut rng);
             if stop.contains(&t) { break; } out.push(t); hist.push(t); if !on_token(t) || se.kv.len >= se.kv.cap { break; } lg = self.infer(&[t], &mut se.kv); se.ids.push(t);
         }
         (out, kept)

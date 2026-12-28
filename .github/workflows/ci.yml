@@ -24,6 +24,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
       - run: cargo test --release --locked
+      - run: cargo test --release --locked -p pythia-link --features net,pay
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -44,6 +45,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tests/app_check.py app-check
+        env:
+          PYTHONIOENCODING: utf-8
+      # an AI is shared from the app and visited from the command line, through a relay on this machine
+      - run: cargo build --release --locked -p pythia-cli
+      - run: cargo build --release --locked -p pythia-link --features net --example relay
+      - run: python desktop/tests/share_check.py share-check
         env:
           PYTHONIOENCODING: utf-8
       - uses: actions/upload-artifact@v4

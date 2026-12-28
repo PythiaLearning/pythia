@@ -62,8 +62,15 @@ $('openShared').onclick = async () => { const p = await T.dialog.open({ title: '
 /** What the model is told when a token was checked in this chat: the report, and to stay inside it. */
 function aboutToken(ms) {
   const t = ms.filter(m => m.role === 'token' && m.rep).at(-1); if (!t) return null; const r = t.rep;
-  const text = `The user has just checked the token ${r.name} (${r.symbol}) on Robinhood Chain, contract ${t.address}. This is the whole report, read from the chain:\n${r.line}\n${r.verdict}\n${r.checks.map(x => `- ${x.title}: ${x.text}`).join('\n')}\nWhen the user asks about this token, answer from this report only, in plain words and in the user's language. If the report does not say it, say that the report does not say it. Never say whether to buy or sell.`;
+  const text = `The user has just checked the token ${r.name} (${r.symbol}) on Robinhood Chain, contract ${t.address}. This is the whole report, read from the chain:\n${r.line.split(', ').map(x => x.replace(/^(\S+) market cap$/, '- Market cap (what the whole supply is worth): $1').replace(/^(\S+) liquidity$/, '- Liquidity (money in the pool): $1').replace(/^(\S+) holders$/, '- Number of holders (how many people or wallets have it): $1')).join('\n')}\n${r.verdict}\n${r.checks.map(x => `- ${x.title}: ${x.text}`).join('\n')}\nWhen the user asks about this token, answer from this report only, in plain words and in the user's language. If the report does not say it, say that the report does not say it. Never say whether to buy or sell.`;
   return { text, rep: r };
+}
+const BUY = /\b(should|shall|can|do) (i|we)\b.*\b(buy|sell|ape|hold|invest)\b|\b(buy|sell) (it|this|now|or)\b|\bgood (buy|investment)\b|\b(dois|devrais|faut|peux)\b.*\b(acheter|vendre|investir|garder)\b|\b(j'|je l')ach[eè]te\b/i;
+/** What is answered without the model: whether to buy, never, and everything about a report when the model is too small to read one. */
+function plainAnswer(ms, q) {
+  const tk = aboutToken(ms); if (!tk) return null; const r = tk.rep;
+  if (BUY.test(q)) return `I never say whether to buy or sell. Here is what the chain says about ${r.name}: ${r.verdict}\n\n${r.checks.filter(x => x.state === 'flag').map(x => `- **${x.title}**: ${x.text}`).join('\n') || 'Nothing broke your rules. That is not a promise: it is what could be read today.'}`;
+  if (S.model.params < 1e9) return `${mineName()} is too small to read a report without making things up. Open a larger AI, like Qwen3 1.7B, and ask again. For anything else, start a new chat.`; return null;
 }
 /** Numbers of an answer that the report does not have: the model made them up. */
 function madeUp(answer, about, question) {

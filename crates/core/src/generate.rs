@@ -21,9 +21,18 @@ impl Sampler {
 }
 pub fn argmax(x: &[f32]) -> usize { let mut b = 0; for i in 1..x.len() { if x[i] > x[b] { b = i } } b }
 
-/// The tokens a repeat penalty applies to: the last 64, but never the ones that end an answer. A chat
-/// prompt is full of end-of-turn markers, and holding them against the model makes it ramble on.
-pub fn penalized(hist: &[u32], stop: &[u32]) -> Vec<u32> { hist.iter().rev().take(64).filter(|t| !stop.contains(t)).cloned().collect() }
+/// The tokens the repeat penalty holds back, each as many times as it is held back: those that would go on repeating
+/// what was just said. A word may come again, and so may the words of the question or of an answer that was
+/// taught: only a run of three tokens or more, already in this same answer (from `from` on), counts as a loop,
+/// and the longer the run, the harder it is to go on.
+pub fn penalized(hist: &[u32], from: usize, stop: &[u32]) -> Vec<u32> {
+    let out = &hist[from.min(hist.len())..]; let n = out.len(); let mut worst: Vec<(u32, usize)> = vec![];
+    for i in n.saturating_sub(400).max(3)..n {
+        let run = (0..i.min(24)).take_while(|&k| out[i - 1 - k] == out[n - 1 - k]).count(); if run < 3 || stop.contains(&out[i]) { continue }
+        match worst.iter_mut().find(|w| w.0 == out[i]) { Some(w) => w.1 = w.1.max(run), None => worst.push((out[i], run)) }
+    }
+    worst.into_iter().flat_map(|(t, run)| std::iter::repeat_n(t, 3 * (run - 2))).collect()
+}
 
 /// How many tokens of a prompt are read at once: a long conversation then never needs one huge attention table.
 pub const READ: usize = 512;
@@ -50,7 +59,7 @@ pub fn generate_in(m: &mut Model, se: &mut Session, prompt: &[u32], max: usize, 
     for c in prompt[kept..].chunks(READ) { lg = m.infer(c, &mut se.kv, &mut ws); se.ids.extend(c); }
     if lg.is_empty() { return (out, kept) }
     for _ in 0..max {
-        let recent = penalized(&hist, stop);
+        let recent = penalized(&hist, prompt.len(), stop);
         let t = s.pick(&mut lg, &recent, &mut rng);
         if stop.contains(&t) { break; }
         out.push(t); hist.push(t);
@@ -64,6 +73,15 @@ pub fn generate_in(m: &mut Model, se: &mut Session, prompt: &[u32], max: usize, 
 mod tests {
     use super::*;
     use crate::config::Cfg;
+    #[test]
+    fn only_loops_are_held_back() {
+        // a word that comes again, or what the question said, is free
+        assert!(penalized(&[1, 2, 3, 4, 1, 2, 3, 4], 4, &[]).is_empty()); assert!(penalized(&[5, 6, 9, 5, 6], 0, &[]).is_empty());
+        // the start of a run of three costs a little, a longer one more and more
+        assert_eq!(penalized(&[1, 2, 3, 4, 9, 1, 2, 3], 0, &[]), [4; 3]); assert_eq!(penalized(&[7, 1, 2, 3, 4, 5, 8, 1, 2, 3, 4], 0, &[]), [5; 6]); assert_eq!(penalized(&[6, 6, 6, 6, 6], 0, &[]), [6; 6]);
+        // an answer can always end
+        assert!(penalized(&[1, 2, 3, 0, 9, 1, 2, 3], 0, &[0]).is_empty()); assert!(penalized(&[], 3, &[]).is_empty());
+    }
     /// A conversation that goes on must answer exactly like one read again from the start.
     #[test]
     fn a_kept_conversation_answers_like_a_fresh_one() {

@@ -22,8 +22,9 @@
     // the token report
     const rep = { name: 'Test', symbol: 'TST', flags: 1, verdict: 'One thing to look at.', line: '$12,400 market cap, 312 holders', checks: [{ state: 'flag', title: 'Top wallet', text: 'One wallet holds 34.5% of the supply.' }] }, a = aboutToken([{ role: 'token', address: '0x', rep }]);
     await ok('a number that is not in the report is told apart', JSON.stringify(madeUp('It has 312 holders, one holds 34.5%, about 35%, and 87% is locked for 2 years.', a.text, '')) === '["87"]', JSON.stringify(madeUp('It has 312 holders, one holds 34.5%, about 35%, and 87% is locked for 2 years.', a.text, '')));
-    newChat(); C.chat = { id: newId(), title: 't', opt: { ...C.opt }, messages: [{ role: 'user', content: '0x', to: 'token' }, { role: 'token', address: '0x', rep }] }; paintThread(true); await shot('s6-token'); $('say').value = 'How many holders does it have?'; const q = await send(); await ok('questions about a token are answered', !!(q && q.text), q && q.text.slice(0, 90)); await shot('s7-asked');
+    newChat(); C.chat = { id: newId(), title: 't', opt: { ...C.opt }, messages: [{ role: 'user', content: '0x', to: 'token' }, { role: 'token', address: '0x', rep }] }; paintThread(true); $('say').value = 'Should I buy it?'; const b1 = await send(); await ok('it never says to buy', /never say/.test(b1.text) && /34\.5%/.test(b1.text));
+    $('say').value = 'How many holders does it have?'; const b2 = await send(); await ok('a tiny model does not read reports', /too small/.test(b2.text), b2.text.slice(0, 60)); S.model.params = 1.7e9; paintThread(true); await shot('s6-token'); $('say').value = 'How many holders does it have?'; const q = await send(); await ok('a larger one is asked', !!(q && q.tokens), q && q.text.slice(0, 90)); await shot('s7-asked');
     await log(bad ? bad + ' FAILED' : 'PASSED');
-  } catch (x) { await log('FAILED ' + (x && x.stack || x)); }
-  await invoke('selftest_done');
+  } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); }
+  await invoke('selftest_done', { ok: !bad });
 })();

@@ -8,6 +8,7 @@ env = dict(os.environ, PYTHIA_SELFTEST='1', PYTHIA_SELFTEST_DIR=out, PYTHIA_SELF
 said = []
 def visit(link):
     p = subprocess.run([os.path.join(b, 'pythia' + x), 'talk', link], input='What is your name?\nTell me a long story about a cat and a dog who open a shop together.\n\n', capture_output=True, text=True, encoding='utf-8', timeout=200); said.append(p.stdout + p.stderr)
+if os.path.exists(os.path.join(out, 'log.txt')): os.remove(os.path.join(out, 'log.txt'))
 app = subprocess.Popen([os.path.join(b, 'pythia-desktop' + x)], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace'); threading.Timer(480, app.kill).start(); t = None; text = ''; log = os.path.join(out, 'log.txt')
 seen = 0
 while app.poll() is None or seen < len(text):

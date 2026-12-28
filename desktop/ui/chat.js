@@ -190,7 +190,8 @@ T.event.listen('chat', e => {
 async function reply(i) {
   if (!S.model) return null;
   const c = C.chat; if (i == null) { c.messages.push({ role: 'assistant', alts: [], at: 0 }); i = c.messages.length - 1; }
-  const m = c.messages[i], base = S.trained && side === 'base', id = newId(); C.err = null; Eye.rest(true);
+  const m = c.messages[i], base = S.trained && side === 'base', id = newId(); C.err = null; const said = plainAnswer(c.messages.slice(0, i), (c.messages[i - 1] || {}).content || '');
+  if (said) { m.alts.push({ content: said, by: 'Pythia', tok_s: 0, end: 'done' }); m.at = m.alts.length - 1; c.updated = now(); paintThread(true); await save(); listChats(); return { text: said }; } Eye.rest(true);
   C.live = { id, i, text: '', by: base ? nice(S.model.name) : mineName(), base }; c.model = mineName(); c.dir = S.model.run || S.model.dir;
   busy(true); paintThread(true); const o = c.opt || C.opt;
   const messages = c.messages.slice(0, i).filter(spoken).map(x => ({ role: x.role, content: x.role === 'user' ? x.content : alt(x).content }));
