@@ -111,7 +111,7 @@ impl Open {
     /// Put the weights where they will be used, adapter included.
     fn place(&mut self, c: Compute) -> Res<()> {
         self.gm = None; self.se = None; self.gs = None; let p = self.m.n_params(); let info = if c.gpu == Some(false) { None } else { pythia_gpu::probe().ok() };
-        let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && info.as_ref().map_or(false, |i| i.kind != "software") };
+        let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && self.m.cfg.moe.is_none() && info.as_ref().map_or(false, |i| i.kind != "software") };
         if want {
             let f = c.fmt.unwrap_or_else(|| if p as f64 * 2.0 <= 3e9 { WFmt::F16 } else if p as f64 * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 });
             self.gm = Some(GpuModel::new(&mut self.m, f)?); self.device = format!("{} · {}", info.map(|i| i.name).unwrap_or_else(|| "GPU".into()), match f { WFmt::F32 => "32-bit", WFmt::F16 => "16-bit", WFmt::Q8 => "8-bit", WFmt::Q4 => "4-bit" });
@@ -164,7 +164,7 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
 }
 
 fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
-    let tpl = o.tpl.as_ref().ok_or("This model only continues text. Pick an Instruct model to teach it answers")?;
+    o.m.can_learn()?; let tpl = o.tpl.as_ref().ok_or("This model only continues text. Pick an Instruct model to teach it answers")?;
     let before = o.run.as_ref().and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default(); let texts: Vec<String> = now_rows.iter().map(|r| r.to_string()).collect();
     let rows = lesson::rows(&before, texts.iter().map(|s| s.as_str())); let mut ls = Lessons::new(&o.tok, tpl, &rows, 512.min(o.m.cfg.max_pos), false)?;
     let title = match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } };

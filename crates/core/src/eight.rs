@@ -35,15 +35,17 @@ impl Q8 {
         let w = &self.w[r * self.blocks * B..]; for (j, o) in out[..self.cols].iter_mut().enumerate() { *o = w[j] as f32 * self.s[r * self.blocks + j / B] }
     }
     /// y (n x rows) = x (n x cols) * the matrix, turned.
-    pub fn mul(&self, x: &[f32], n: usize, y: &mut [f32], t: &mut X8) {
-        let (nb, rows) = (self.blocks, self.rows); assert!(x.len() >= n * self.cols && y.len() >= n * rows); t.u.clear(); t.u.resize(n * nb * B, 128); t.s.clear(); t.s.resize(n * nb, 0.0);
+    pub fn mul(&self, x: &[f32], n: usize, y: &mut [f32], t: &mut X8) { self.mul_at(0, self.rows, x, n, y, t) }
+    /// The same with `rows` rows from `r0` on: one expert out of a stack of them.
+    pub fn mul_at(&self, r0: usize, rows: usize, x: &[f32], n: usize, y: &mut [f32], t: &mut X8) {
+        let nb = self.blocks; assert!(r0 + rows <= self.rows && x.len() >= n * self.cols && y.len() >= n * rows); t.u.clear(); t.u.resize(n * nb * B, 128); t.s.clear(); t.s.resize(n * nb, 0.0);
         for i in 0..n { for (k, v) in x[i * self.cols..(i + 1) * self.cols].chunks(B).enumerate() {
             let m = top(v); if m == 0.0 { continue } let inv = 127.0 / m; t.s[i * nb + k] = m / 127.0;
             for (d, v) in t.u[(i * nb + k) * B..].iter_mut().zip(v) { *d = ((v * inv + 128.5) as i32) as u8 } // never below 1: the cut is a floor
         } }
         let t = &*t; let py = SPtr(y.as_mut_ptr()); let kind = kind();
         let part = |a: usize, b: usize| for r in a..b {
-            let (w, s, o) = (&self.w[r * nb * B..(r + 1) * nb * B], &self.s[r * nb..(r + 1) * nb], &self.off[r * nb..(r + 1) * nb]);
+            let k = r0 + r; let (w, s, o) = (&self.w[k * nb * B..(k + 1) * nb * B], &self.s[k * nb..(k + 1) * nb], &self.off[k * nb..(k + 1) * nb]);
             for i in 0..n { let v = dot(kind, &t.u[i * nb * B..(i + 1) * nb * B], &t.s[i * nb..(i + 1) * nb], w, s, o); unsafe { *py.p().add(i * rows + r) = v } }
         };
         if n * rows * self.cols < 1 << 16 { part(0, rows) } else { prows(rows, (rows / 64).max((1 << 14) / (n * self.cols)).max(1), part) }

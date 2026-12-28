@@ -32,7 +32,7 @@ pub fn load_adapter(m: &mut Model, cfg_json: &str, st: &StFile) -> Res<()> {
     };
     let targets: Vec<&str> = TARGETS.iter().cloned().filter(|n| key(0, n, "A").is_some()).collect();
     if targets.is_empty() { return Err("adapter has no LoRA weights for this architecture".into()); }
-    m.add_lora(r, alpha, &targets, 0);
+    m.can_learn()?; m.add_lora(r, alpha, &targets, 0);
     if c["use_rslora"].as_bool().unwrap_or(false) { m.lora_scale = alpha / (r as f32).sqrt(); }
     let ls: Vec<(usize, &str, Lin)> = m.lins().into_iter().map(|(i, n, l)| (i, n, l.clone())).collect();
     for (i, n, l) in ls {

@@ -1,0 +1,194 @@
+//! Answering with a model that is larger than the memory it is given. Its matrices stay in the file (see `block.rs`), and of a
+//! mixture of experts only the few that a word goes through are read. What was said before is kept in bytes.
+//!
+//! Nothing here depends on how many tokens are read at once: a prompt read whole, or word by word, gives the same bits.
+use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, eight::{Q8, X8}, model::Model, safetensors::StFile, util::*, Res};
+use std::sync::Arc;
+
+/// Where a matrix is: in the file, or in memory in 8 bits when its format there is not one the kernels read.
+enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem(Q8), None }
+pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind }
+/// Keys and values in bytes, one list for each layer and head, a scale to each token.
+#[derive(Default)]
+pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>> }
+
+/// The same code compiled twice, the second time for the wide vectors of recent processors.
+macro_rules! wide { ($($(#[$m:meta])* fn $n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block)*) => { $($(#[$m])* fn $n($($a: $t),*) $(-> $r)? {
+    #[inline(always)] fn go($($a: $t),*) $(-> $r)? $b
+    #[cfg(target_arch = "x86_64")] { #[target_feature(enable = "avx2,fma")] unsafe fn on($($a: $t),*) $(-> $r)? { go($($a),*) } if block::kind() != Kind::Plain { return unsafe { on($($a),*) } } }
+    go($($a),*)
+})* } }
+wide! {
+    fn norm(x: &[f32], w: &[f32], eps: f32, y: &mut [f32]) { let s = 1.0 / (vdot(x, x) / x.len() as f32 + eps).sqrt(); for ((y, x), w) in y.iter_mut().zip(x).zip(w) { *y = x * s * w } }
+    fn turn(v: &mut [f32], c: &[f32], s: &[f32]) { let (a, b) = v.split_at_mut(c.len()); for i in 0..c.len() { let (x, y) = (a[i], b[i]); a[i] = x * c[i] - y * s[i]; b[i] = y * c[i] + x * s[i] } }
+    fn add(x: &mut [f32], y: &[f32]) { for (x, y) in x.iter_mut().zip(y) { *x += y } }
+    fn more(x: &mut [f32], y: &[f32], p: f32) { for (x, y) in x.iter_mut().zip(y) { *x += p * y } }
+    fn swiglu(g: &mut [f32], u: &[f32]) { for (g, u) in g.iter_mut().zip(u) { *g = *g * fsigmoid(*g) * u } }
+    /// To bytes, with one scale.
+    fn small(x: &[f32], o: &mut [i8]) -> f32 { let m = vmax(x).max(-x.iter().fold(0f32, |a, b| if *b < a { *b } else { a })); if !(m > 0.0 && m.is_finite()) { o.fill(0); return 0.0 } let i = 127.0 / m; for (o, x) in o.iter_mut().zip(x) { *o = unsafe { (x * i).round_ties_even().to_int_unchecked::<i32>() } as i8 } m / 127.0 }
+    /// From what one query found in each key, how much it looks at each of them, times the scale of its value.
+    fn share(d: &[i32], ks: &[f32], vs: &[f32], sc: f32, p: &mut [f32]) { for ((p, d), k) in p.iter_mut().zip(d).zip(ks) { *p = *d as f32 * (k * sc) } let m = vmax(p); let z = 1.0 / exp_sub_sum(p, m); for (p, v) in p.iter_mut().zip(vs) { *p *= z * v } }
+}
+
+/// Eight real numbers at a time, always added up in the same order whatever the processor.
+trait Eight { type V: Copy; unsafe fn one(x: f32) -> Self::V; unsafe fn load(p: *const f32) -> Self::V; unsafe fn save(p: *mut f32, v: Self::V); /** a x + b */ unsafe fn mix(a: Self::V, x: Self::V, b: Self::V) -> Self::V; }
+struct Plain8;
+impl Eight for Plain8 { type V = [f32; 8];
+    #[inline(always)] unsafe fn one(x: f32) -> [f32; 8] { [x; 8] } #[inline(always)] unsafe fn load(p: *const f32) -> [f32; 8] { (p as *const [f32; 8]).read_unaligned() } #[inline(always)] unsafe fn save(p: *mut f32, v: [f32; 8]) { (p as *mut [f32; 8]).write_unaligned(v) }
+    #[inline(always)] unsafe fn mix(a: [f32; 8], x: [f32; 8], mut b: [f32; 8]) -> [f32; 8] { for i in 0..8 { b[i] = a[i].mul_add(x[i], b[i]) } b } }
+#[cfg(target_arch = "x86_64")] struct Avx8;
+#[cfg(target_arch = "x86_64")]
+impl Eight for Avx8 { type V = std::arch::x86_64::__m256;
+    #[inline(always)] unsafe fn one(x: f32) -> Self::V { std::arch::x86_64::_mm256_set1_ps(x) } #[inline(always)] unsafe fn load(p: *const f32) -> Self::V { std::arch::x86_64::_mm256_loadu_ps(p) } #[inline(always)] unsafe fn save(p: *mut f32, v: Self::V) { std::arch::x86_64::_mm256_storeu_ps(p, v) }
+    #[inline(always)] unsafe fn mix(a: Self::V, x: Self::V, b: Self::V) -> Self::V { std::arch::x86_64::_mm256_fmadd_ps(a, x, b) } }
+/// One of the two, compiled for the processor it needs.
+macro_rules! by_eight { ($(#[$m:meta])* fn $n:ident / $go:ident($($a:ident: $t:ty),*) $b:item) => { $b $(#[$m])* fn $n($($a: $t),*) {
+    #[cfg(target_arch = "x86_64")] { #[target_feature(enable = "avx2,fma")] unsafe fn on($($a: $t),*) { $go::<Avx8>($($a),*) } if block::kind() != Kind::Plain { return unsafe { on($($a),*) } } }
+    // SAFETY: the lengths are checked inside
+    unsafe { $go::<Plain8>($($a),*) }
+} } }
+by_eight! {
+    /// `rows` mixtures of the same `n` values of `hd` bytes: o[r] = sum of w[r][j] v[j].
+    fn mix / mix_on(w: &[f32], ld: usize, rows: usize, n: usize, v: &[i8], hd: usize, o: &mut [f32])
+    #[inline(always)]
+    unsafe fn mix_on<E: Eight>(w: &[f32], ld: usize, rows: usize, n: usize, v: &[i8], hd: usize, o: &mut [f32]) {
+        assert!(rows > 0 && n > 0 && n <= ld && w.len() >= (rows - 1) * ld + n && v.len() >= n * hd && o.len() >= rows * hd && hd % 8 == 0); const J: usize = 32; let mut full = vec![0f32; J * hd]; o[..rows * hd].fill(0.0);
+        // the values go back to real numbers a few at a time, once for every row
+        for j0 in (0..n).step_by(J) { let jn = J.min(n - j0); for (f, v) in full.iter_mut().zip(&v[j0 * hd..(j0 + jn) * hd]) { *f = *v as f32 }
+            let (w, f) = (w.as_ptr().add(j0), full.as_ptr()); let mut r = 0; while r < rows { let mut d = 0; while d < hd { let (w, o, f) = (w.add(r * ld), o.as_mut_ptr().add(r * hd + d), f.add(d));
+                let k = if rows - r >= 4 { 4 } else { 1 }; let l = if hd - d >= 16 { 16 } else { 8 }; match (k, l) { (4, 16) => mix_part::<E, 4, 2>(w, ld, jn, f, hd, o), (4, _) => mix_part::<E, 4, 1>(w, ld, jn, f, hd, o), (_, 16) => mix_part::<E, 1, 2>(w, ld, jn, f, hd, o), _ => mix_part::<E, 1, 1>(w, ld, jn, f, hd, o) } d += l } r += if rows - r >= 4 { 4 } else { 1 } } }
+    }
+}
+#[inline(always)]
+unsafe fn mix_part<E: Eight, const R: usize, const L: usize>(w: *const f32, ld: usize, n: usize, f: *const f32, hd: usize, o: *mut f32) {
+    let mut a = [[E::one(0.0); L]; R]; for r in 0..R { for l in 0..L { a[r][l] = E::load(o.add(r * hd + 8 * l)) } }
+    for j in 0..n { let mut v = [E::one(0.0); L]; for l in 0..L { v[l] = E::load(f.add(j * hd + 8 * l)) } for r in 0..R { let x = E::one(*w.add(r * ld + j)); for l in 0..L { a[r][l] = E::mix(v[l], x, a[r][l]) } } }
+    for r in 0..R { for l in 0..L { E::save(o.add(r * hd + 8 * l), a[r][l]) } }
+}
+by_eight! {
+    /// Every row of `y` by every row of `w`, `d` numbers long.
+    fn dots / dots_on(y: &[f32], w: &[f32], d: usize, o: &mut [f32])
+    #[inline(always)]
+    unsafe fn dots_on<E: Eight>(y: &[f32], w: &[f32], d: usize, o: &mut [f32]) {
+        let (n, e) = (y.len() / d, w.len() / d); assert!(d % 8 == 0 && o.len() >= n * e); let mut k = 0;
+        while k < e { let b = if e - k >= 4 { 4 } else { 1 }; let mut i = 0; while i < n { let a = if n - i >= 3 { 3 } else { 1 }; let (y, w, o) = (y.as_ptr().add(i * d), w.as_ptr().add(k * d), o.as_mut_ptr().add(i * e + k));
+            match (a, b) { (3, 4) => dots_part::<E, 3, 4>(y, w, d, o, e), (3, _) => dots_part::<E, 3, 1>(y, w, d, o, e), (_, 4) => dots_part::<E, 1, 4>(y, w, d, o, e), _ => dots_part::<E, 1, 1>(y, w, d, o, e) } i += a } k += b }
+    }
+}
+#[inline(always)]
+unsafe fn dots_part<E: Eight, const A: usize, const B: usize>(y: *const f32, w: *const f32, d: usize, o: *mut f32, ld: usize) {
+    let mut s = [[E::one(0.0); B]; A]; for j in (0..d).step_by(8) { for b in 0..B { let w = E::load(w.add(b * d + j)); for a in 0..A { s[a][b] = E::mix(E::load(y.add(a * d + j)), w, s[a][b]) } } }
+    for a in 0..A { for b in 0..B { let mut t = [0f32; 8]; E::save(t.as_mut_ptr(), s[a][b]); *o.add(a * ld + b) = ((t[0] + t[4]) + (t[2] + t[6])) + ((t[1] + t[5]) + (t[3] + t[7])) } }
+}
+
+/// A piece of work for one core: some rows of a matrix, for some of the vectors, written `ld` apart.
+struct Job<'a> { w: &'a W, r0: usize, a: usize, b: usize, x: &'a X, who: &'a [u32], out: SPtr, ld: usize }
+
+impl Big {
+    /// `None` when no matrix of the model is in a format that can be used in place.
+    pub fn new(m: &Model) -> Res<Option<Big>> {
+        let Some(files) = m.src.clone() else { return Ok(None) }; if m.cfg.gemma.is_some() || m.cfg.head_dim % 8 != 0 { return Ok(None) } let mut w = vec![]; let mut some = false;
+        for i in 0..m.p.len() {
+            if m.shapes[i].len() != 2 || m.is_router(i) { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
+            let place = files.iter().enumerate().find_map(|(at, f)| f.tensors.get(&m.names[i]).filter(|_| !f.meta.contains_key(&format!("heads:{}", m.names[i]))).and_then(|(dt, _, a, b)| Fmt::of(dt).filter(|_| cols % block::S == 0).map(|fmt| W::File { at, from: f.start + a, to: f.start + b, fmt, rows, cols })));
+            w.push(match place { Some(p) => { some = true; if let W::File { at, to, .. } = &p { if *to > files[*at].data.len() { return Err(format!("{}: the file is cut short", m.names[i])) } } p } None => W::None });
+        }
+        if !some { return Ok(None) }
+        for l in &m.layers { if l.moe.is_some() && [l.g.w, l.u.w, l.d.w].iter().any(|i| matches!(w[*i], W::None)) { return Ok(None) } }
+        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) { w[i] = W::Mem(Q8::new(&m.weight(i)?, m.shapes[i][0], m.shapes[i][1])) } }
+        Ok(Some(Big { files, w, kind: block::kind() }))
+    }
+    fn mat(&self, w: &W) -> Mat<'_> { let W::File { at, from, to, fmt, rows, cols } = w else { unreachable!() }; Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]) }
+    fn work(&self, j: &Job) {
+        // SAFETY: jobs of one list never share a place to write
+        let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; self.mat(j.w).part(j.r0 + j.a, j.r0 + j.b).mul(self.kind, 0, j.b - j.a, j.x, j.who, out, j.ld)
+    }
+    /// y = x W for whole matrices that meet the same `n` vectors, all in one go. `x8`: the vectors in full, for the matrices kept in 8 bits.
+    fn mul(&self, l: &[(usize, SPtr)], xf: &[f32], x: &X, all: &[u32]) {
+        let n = x.n; let mut jobs = vec![];
+        for (i, out) in l { match &self.w[*i] {
+            w @ W::File { rows, cols, .. } => { let step = ((1usize << 19) / (n * cols)).next_multiple_of(16).clamp(16, 256); for a in (0..*rows).step_by(step) { jobs.push(Job { w, r0: 0, a, b: (a + step).min(*rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: *rows }) } }
+            W::Mem(q) => q.mul(xf, n, unsafe { out.slice(0, n * q.rows) }, &mut X8::default()), W::None => unreachable!(),
+        } }
+        pfor(jobs.len(), |k| self.work(&jobs[k]));
+    }
+
+    /// Reads `toks` after what `kv` holds, and says what may come after each of the last `last` of them.
+    pub fn infer(&self, m: &Model, toks: &[u32], said: &mut Said, p0: usize, last: usize) -> Vec<f32> {
+        let cfg = &m.cfg; let (d, n, qd, kd, hd, nkv, rep) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim, cfg.kv_heads, cfg.heads / cfg.kv_heads); let all: Vec<u32> = (0..n as u32).collect();
+        if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l] } }
+        let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { let o = &mut x[i * d..i * d + d]; match &self.w[m.embed] { W::Mem(q) => q.row(*t as usize, o), w => self.mat(w).row(*t as usize, o) } }
+        let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = hd / 2;
+        // each token on its own, on every core when there are many
+        let each = |f: &(dyn Fn(usize) + Sync)| if n < 8 { for i in 0..n { f(i) } } else { prows(n, 8, |a, b| for i in a..b { f(i) }) };
+        for (li, ly) in m.layers.iter().enumerate() {
+            let (py, px, pq, pk) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr()), SPtr(q.as_mut_ptr()), SPtr(k.as_mut_ptr())); xq.room(n, d);
+            // SAFETY: token `i` has its own rows everywhere
+            each(&|i| unsafe { let y = py.slice(i * d, d); norm(px.slice(i * d, d), &m.p[ly.n1], cfg.eps, y); xq.put(self.kind, i, y) });
+            self.mul(&[(ly.q.w, pq), (ly.k.w, pk), (ly.v.w, SPtr(v.as_mut_ptr()))], &y, &xq, &all);
+            for (l, y) in [(&ly.q, &mut q), (&ly.k, &mut k), (&ly.v, &mut v)] { if let Some(b) = l.b { for r in y.chunks_exact_mut(l.out) { add(r, &m.p[b]) } } }
+            each(&|i| for (p, dim, w) in [(pq, qd, ly.qn), (pk, kd, ly.kn)] { for r in unsafe { p.slice(i * dim, dim) }.chunks_exact_mut(hd) { if let Some(w) = w { let t: &[f32] = unsafe { std::slice::from_raw_parts(r.as_ptr(), hd) }; norm(t, &m.p[w], cfg.eps, r) } let at = (p0 + i) * h2; turn(r, &cos[at..at + h2], &sin[at..at + h2]) } });
+            for g in 0..nkv { let l = li * nkv + g; for (all, sc, y) in [(&mut said.k[l], &mut said.ks[l], &k), (&mut said.v[l], &mut said.vs[l], &v)] { all.resize((p0 + n) * hd, 0); sc.resize(p0 + n, 0.0); for i in 0..n { let at = p0 + i; sc[at] = small(&y[i * kd + g * hd..i * kd + g * hd + hd], &mut all[at * hd..at * hd + hd]) } } }
+            // every head looks back: by groups of heads that share their keys, and by tokens
+            { let po = SPtr(o.as_mut_ptr()); let said = &*said; let (four, sc, q, tot) = (rep.div_ceil(4), cfg.attn_scale(), &q, p0 + n); let by = 8.min(n);
+                pfor(nkv * four * n.div_ceil(by), |t| { let (tok, t) = (t / (nkv * four), t % (nkv * four)); let (g, f) = (t / four, t % four); let (l, heads, i0, i1) = (li * nkv + g, (rep - 4 * f).min(4), tok * by, ((tok + 1) * by).min(n)); let rows = (i1 - i0) * heads; let see = p0 + i1;
+                    let (mut dot, mut w, mut qb, mut to) = (vec![0i32; see], vec![0f32; rows * see], vec![0i8; hd], vec![0f32; rows * hd]); debug_assert!(see <= tot);
+                    // what a token must not see yet keeps a share of zero
+                    for i in i0..i1 { let e = p0 + i + 1; for h in 0..heads { let at = i * qd + (g * rep + 4 * f + h) * hd; let s = small(&q[at..at + hd], &mut qb); near(self.kind, &qb, &said.k[l][..e * hd], &mut dot[..e]); share(&dot[..e], &said.ks[l][..e], &said.vs[l][..e], s * sc, &mut w[((i - i0) * heads + h) * see..][..e]) } }
+                    mix(&w, see, rows, see, &said.v[l], hd, &mut to);
+                    // SAFETY: each group of heads of each token has its own place
+                    for (r, to) in to.chunks_exact(hd).enumerate() { unsafe { po.slice((i0 + r / heads) * qd + (g * rep + 4 * f + r % heads) * hd, hd) }.copy_from_slice(to) } }) }
+            xq.set(self.kind, &o, n, qd); self.mul(&[(ly.o.w, SPtr(y.as_mut_ptr()))], &o, &xq, &all); if let Some(b) = ly.o.b { for r in y.chunks_exact_mut(d) { add(r, &m.p[b]) } }
+            let (py, px) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr())); xq.room(n, d);
+            each(&|i| unsafe { let (x, y) = (px.slice(i * d, d), py.slice(i * d, d)); add(x, y); norm(x, &m.p[ly.n2], cfg.eps, y); xq.put(self.kind, i, y) });
+            match cfg.experts(li) { Some(e) => self.experts(m, e, li, &y, &xq, n, &mut x), None => {
+                let f = cfg.ffn; let (mut g, mut u, mut z) = (vec![0f32; n * f], vec![0f32; n * f], vec![0f32; n * d]); self.mul(&[(ly.g.w, SPtr(g.as_mut_ptr())), (ly.u.w, SPtr(u.as_mut_ptr()))], &y, &xq, &all);
+                let pg = SPtr(g.as_mut_ptr()); each(&|i| swiglu(unsafe { pg.slice(i * f, f) }, &u[i * f..i * f + f])); let mut xg = X::default(); xg.set(self.kind, &g, n, f); self.mul(&[(ly.d.w, SPtr(z.as_mut_ptr()))], &g, &xg, &all); add(&mut x, &z)
+            } }
+        }
+        let last = last.clamp(1, n); let mut y = vec![0f32; last * d]; for i in 0..last { norm(&x[(n - last + i) * d..(n - last + i + 1) * d], &m.p[m.norm], cfg.eps, &mut y[i * d..i * d + d]) }
+        let mut lg = vec![0f32; last * cfg.vocab]; xq.set(self.kind, &y, last, d); self.mul(&[(m.head.unwrap_or(m.embed), SPtr(lg.as_mut_ptr()))], &y, &xq, &all[..last]); lg
+    }
+
+    /// x += what the experts say of each row of `y`. The tokens are sorted by expert: each expert is read once, for all of its tokens.
+    fn experts(&self, m: &Model, e: &Moe, li: usize, y: &[f32], xq: &X, n: usize, x: &mut [f32]) {
+        let (ly, d, f) = (&m.layers[li], m.cfg.dim, e.ffn); let to = route(e, &m.p[ly.moe.unwrap()], y, n, d);
+        // the places of each expert: its tokens, their shares, and where its part begins
+        let mut start = vec![0usize; e.experts + 1]; for t in &to { start[t.0 as usize + 1] += 1 } for i in 0..e.experts { start[i + 1] += start[i] } let mut at = start.clone(); let (mut who, mut part) = (vec![0u32; to.len()], vec![0f32; to.len()]);
+        for (k, t) in to.iter().enumerate() { let a = &mut at[t.0 as usize]; who[*a] = (k / e.used) as u32; part[*a] = t.1; *a += 1 } let used: Vec<usize> = (0..e.experts).filter(|i| start[*i] < start[i + 1]).collect();
+        let slots = to.len(); let (mut g, mut u) = (vec![0f32; slots * f], vec![0f32; slots * f]); let mut jobs = vec![];
+        for &i in &used { let (a, b) = (start[i], start[i + 1]); let step = ((1usize << 19) / ((b - a) * d)).next_multiple_of(16).clamp(16, 256);
+            for (w, o) in [(ly.g.w, &mut g), (ly.u.w, &mut u)] { let o = SPtr(o.as_mut_ptr()); for r in (0..f).step_by(step) { jobs.push(Job { w: &self.w[w], r0: i * f, a: r, b: (r + step).min(f), x: xq, who: &who[a..b], out: SPtr(unsafe { o.p().add(a * f + r) }), ld: f }) } } }
+        pfor(jobs.len(), |k| self.work(&jobs[k]));
+        let mut z = X::default(); z.room(slots, f); let pg = SPtr(g.as_mut_ptr()); let one = |k: usize| { let g = unsafe { pg.slice(k * f, f) }; swiglu(g, &u[k * f..k * f + f]); unsafe { z.put(self.kind, k, g) } };
+        if slots < 32 { for k in 0..slots { one(k) } } else { prows(slots, 32, |a, b| for k in a..b { one(k) }) }
+        // going back, each core takes some of the numbers of every token and adds up the experts in their order: no two meet, and the sum is always the same
+        let px = SPtr(x.as_mut_ptr()); let step = 32; let ids: Vec<u32> = (0..slots as u32).collect(); let down = self.mat(&self.w[ly.d.w]);
+        prows(d, step, |a, b| { let mut o = vec![0f32; used.iter().map(|i| start[i + 1] - start[*i]).max().unwrap_or(0) * step];
+            for &i in &used { let (s, t) = (start[i], start[i + 1]); down.part(i * d + a, i * d + b).mul(self.kind, 0, b - a, &z, &ids[s..t], &mut o, step); for k in s..t { more(unsafe { px.slice(who[k] as usize * d + a, b - a) }, &o[(k - s) * step..], part[k]) } } });
+    }
+}
+/// The experts of each token and their shares, `used` for each, in the order of their numbers.
+fn route(e: &Moe, w: &[f32], y: &[f32], n: usize, d: usize) -> Vec<(u32, f32)> {
+    let mut out = vec![(0u32, 0f32); n * e.used]; let po = out.as_mut_ptr() as usize;
+    let some = |a: usize, b: usize| { let mut l = vec![0f32; (b - a) * e.experts]; dots(&y[a * d..b * d], w, d, &mut l); for (i, l) in (a..b).zip(l.chunks_exact_mut(e.experts)) {
+        let m = vmax(l); let z = exp_sub_sum(l, m); let mut best: Vec<u32> = (0..e.experts as u32).collect();
+        if e.used < e.experts { best.select_nth_unstable_by(e.used - 1, |a, b| l[*b as usize].total_cmp(&l[*a as usize]).then(a.cmp(b))); } best.truncate(e.used); best.sort_unstable();
+        // SAFETY: each token has its own place
+        let z = if e.norm { best.iter().map(|&k| l[k as usize]).sum() } else { z }; for (k, b) in best.into_iter().enumerate() { unsafe { *(po as *mut (u32, f32)).add(i * e.used + k) = (b, l[b as usize] / z) } }
+    } };
+    if n < 4 { some(0, n) } else { prows(n, 12, some) } out
+}
+/// One query against every key, in whole numbers.
+fn near(kind: Kind, q: &[i8], k: &[i8], o: &mut [i32]) {
+    let hd = q.len(); assert_eq!(k.len(), hd * o.len()); #[cfg(target_arch = "x86_64")] if kind != Kind::Plain && hd % 32 == 0 { return unsafe { near_avx2(q, k, o) } }
+    let _ = kind; for (o, k) in o.iter_mut().zip(k.chunks_exact(hd)) { *o = q.iter().zip(k).map(|(a, b)| *a as i32 * *b as i32).sum() }
+}
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn near_avx2(q: &[i8], k: &[i8], o: &mut [i32]) {
+    use std::arch::x86_64::*; let (hd, one) = (q.len(), _mm256_set1_epi16(1)); let at = |p: *const i8| _mm256_loadu_si256(p as *const _);
+    let row = |j: usize| { let mut a = _mm256_setzero_si256(); for h in (0..hd).step_by(32) { let q = at(q.as_ptr().add(h)); a = _mm256_add_epi32(a, _mm256_madd_epi16(_mm256_maddubs_epi16(_mm256_abs_epi8(q), _mm256_sign_epi8(at(k.as_ptr().add(j * hd + h)), q)), one)) } a };
+    let n = o.len(); let mut j = 0; while j + 4 <= n { let v = _mm256_hadd_epi32(_mm256_hadd_epi32(row(j), row(j + 1)), _mm256_hadd_epi32(row(j + 2), row(j + 3))); _mm_storeu_si128(o.as_mut_ptr().add(j) as *mut _, _mm_add_epi32(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1))); j += 4 }
+    while j < n { let v: [i32; 8] = std::mem::transmute(row(j)); o[j] = v.iter().sum(); j += 1 }
+}
