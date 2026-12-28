@@ -5,7 +5,7 @@ const C = { list: [], chat: null, live: null, models: [], edit: -1, learning: nu
 const now = () => Date.now();
 const newId = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
 const alt = m => m.alts[m.at];
-const mineName = () => S.model ? (S.model.title || nice(S.model.name)) : '';
+const mineName = () => S.model ? (S.model.title ? titled(S.model.title) : nice(S.model.name)) : '';
 /** What the model is told: not the scenes, nor the tokens. */
 const spoken = m => !m.to && (m.role === 'user' || m.role === 'assistant');
 const day = t => { const d = new Date(t), n = new Date(); const same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
@@ -62,7 +62,7 @@ $('who').onclick = async () => {
   if (!S.model) return go('model');
   if (!$('whoPop').hidden) return pop('whoPop', false);
   await chatModels(); const cur = S.model && (S.model.run || S.model.dir);
-  const row = m => `<button type="button" class="pick${m.dir === cur ? ' on' : ''}" data-dir="${esc(m.dir)}"><b>${esc(m.source === 'trained' ? m.name : nice(m.name))}</b><small>${m.source === 'trained' ? `from ${esc(nice(m.base))}${m.when ? ', ' + day(m.when * 1000) : ''}` : m.source === 'built-in' ? 'only continues text' : mb(m.size_mb)}</small></button>`;
+  const row = m => `<button type="button" class="pick${m.dir === cur ? ' on' : ''}" data-dir="${esc(m.dir)}"><b>${esc(m.source === 'trained' ? titled(m.name) : nice(m.name))}</b><small>${m.source === 'trained' ? `from ${esc(nice(m.base))}${m.when ? ', ' + day(m.when * 1000) : ''}` : m.source === 'built-in' ? 'only continues text' : mb(m.size_mb)}</small></button>`;
   const mine = C.models.filter(m => m.source === 'trained'), rest = C.models.filter(m => m.source === 'downloaded' || m.source === 'built-in' && m.dir === cur);
   $('whoPop').innerHTML = (mine.length ? `<h3>Taught by you</h3>${mine.map(row).join('')}<h3>As downloaded</h3>` : '') + `${rest.map(row).join('')}<button type="button" class="pick more" data-more>Get another one…</button>`;
   $('whoPop').querySelectorAll('[data-dir]').forEach(b => b.onclick = async () => { pop('whoPop', false); if (b.dataset.dir !== cur) await switchTo(b.dataset.dir); $('say').focus(); });
@@ -235,7 +235,7 @@ function lessonBar() {
   b.hidden = !(n && S.model && S.model.chat) && !C.learning; if (near) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); if (b.hidden) return;
   const L = C.learning, d = C.learned; $('lessonGo').hidden = !!L || !!d; $('lessonStop').hidden = !L; $('lessonAsk').hidden = !d; $('lessonFill').style.width = L ? Math.min(100, L.done * 100) + '%' : d ? '100%' : '0';
   b.classList.toggle('ok', !!d);
-  $('lessonText').innerHTML = L ? `Learning ${n === 1 ? 'your answer' : `your ${n} answers`}…${L.step ? ` <span class="num">step ${L.step}</span>` : ' <span class="num">going over what it already knows</span>'}` : d ? `Learned in ${d.secs < 90 ? Math.max(1, Math.round(d.secs)) + ' s' : Math.round(d.secs / 60) + ' min'}. You are now talking to <b>${esc(d.title)}</b>.` : `<b>${n} answer${n > 1 ? 's' : ''} to learn from.</b> The model trains on ${n > 1 ? 'them' : 'it'} here, on this computer.`;
+  $('lessonText').innerHTML = L ? `Learning ${n === 1 ? 'your answer' : `your ${n} answers`}…${L.step ? ` <span class="num">step ${L.step}</span>` : ' <span class="num">going over what it already knows</span>'}` : d ? `Learned in ${d.secs < 90 ? Math.max(1, Math.round(d.secs)) + ' s' : Math.round(d.secs / 60) + ' min'}. You are now talking to <b>${esc(titled(d.title))}</b>.` : `<b>${n} answer${n > 1 ? 's' : ''} to learn from.</b> The model trains on ${n > 1 ? 'them' : 'it'} here, on this computer.`;
 }
 T.event.listen('train', e => {
   const p = e.payload, L = C.learning; if (!L) return;

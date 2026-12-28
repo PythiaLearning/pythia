@@ -49,6 +49,8 @@ async function hardware() {
 const short = n => String(n || '').split('/').pop();
 /** What people call a model: "Qwen/Qwen2.5-0.5B-Instruct" is Qwen2.5 0.5B. */
 const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma/, 'Gemma').replace(/-(\d+)([bm])\b/i, (_, a, b) => ' ' + a + b.toUpperCase()).replace(/-/g, ' ');
+/** The name of a version: the one it was given, or "My SmolLM2 135M 2". */
+const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
 const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09]];
 /** The one for this computer. */
@@ -67,7 +69,7 @@ async function listModels() {
   $('mlist').innerHTML = l.length ? l.map(m => `<button class="mi${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><span><b>${esc(nice(m.name))}</b><small>${m.source === 'built-in' ? 'a tiny one that comes with Pythia and only continues text' : mb(m.size_mb)}</small></span><span class="tag">${on(m) ? 'in use' : 'use it'}</span></button>`).join('')
     : '<p class="mid" style="font-size:14px">None yet. Get one below.</p>';
   $('mineCard').hidden = !mine.length;
-  $('mine').innerHTML = mine.map(m => `<div class="mv${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><button class="mi" data-dir="${esc(m.dir)}"><span><b>${esc(m.name)}</b><small>from ${esc(nice(m.base || ''))}${m.when ? ' · ' + new Date(m.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></span><span class="tag">${on(m) ? 'in use' : 'use it'}</span></button><button class="ren">Rename</button></div>`).join('');
+  $('mine').innerHTML = mine.map(m => `<div class="mv${on(m) ? ' on' : ''}" data-dir="${esc(m.dir)}"><button class="mi" data-dir="${esc(m.dir)}"><span><b>${esc(titled(m.name))}</b><small>from ${esc(nice(m.base || ''))}${m.when ? ' · ' + new Date(m.when * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></span><span class="tag">${on(m) ? 'in use' : 'use it'}</span></button><button class="ren">Rename</button></div>`).join('');
   document.querySelectorAll('#mlist .mi, #mine .mi').forEach(b => b.onclick = () => openModel(b.dataset.dir));
   $('mine').querySelectorAll('.ren').forEach(b => b.onclick = () => {
     const d = b.parentNode, m = mine.find(x => x.dir === d.dataset.dir); d.innerHTML = `<input class="field" value="${esc(m.name)}" maxlength="60" aria-label="Name of this version">`;
@@ -92,7 +94,7 @@ function showModel() {
   $('modeRow').hidden = !m.chat; if (m.chat && $('prompt').value === 'The market') $('prompt').value = 'What should I check before buying a new token?';
   const lr = m.params < 1e8 ? '1e-3' : '2e-4';
   if ($('oLr').dataset.user !== '1') $('oLr').value = 'auto';
-  $('minfo').innerHTML = `<p class="mid" style="font-size:13.5px">In use</p><h1 style="font-size:28px;margin:2px 0 6px">${esc(m.title || nice(m.name))}</h1>
+  $('minfo').innerHTML = `<p class="mid" style="font-size:13.5px">In use</p><h1 style="font-size:28px;margin:2px 0 6px">${esc(m.title ? titled(m.title) : nice(m.name))}</h1>
     <p class="mid">${m.title ? `Taught by you, from ${esc(nice(m.name))}. ` : ''}Runs on ${esc(/^CPU/.test(m.device) ? 'the processor' : m.device.split(' · ')[0])}. ${m.chat ? 'It holds a conversation.' : 'It only continues text.'}</p>
     <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>
     <details><summary>Technical details</summary><dl class="spec" style="margin-top:8px">
@@ -109,7 +111,7 @@ function showModel() {
     </tbody></table>
     <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`;
   $('mTalk').onclick = () => go('chat'); $('mTeach').onclick = () => go('teach');
-  $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title || 'this version';
+  $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title ? titled(m.title) : 'this version';
 }
 $('openDir').onclick = async () => { const d = await T.dialog.open({ directory: true, title: 'Choose a Hugging Face model folder' }); if (d) openModel(d); };
 // one download at a time, shown on this page and in the chat of someone who has no model yet
