@@ -29,7 +29,7 @@ web page with nothing installed and no data leaving the device.
 everything happens on your computer. The first time, one button gets a model that suits it.
 
 <p align="center">
-  <img src="docs/app-chat.webp" alt="The Pythia desktop app: a chat on your own computer, with a cat in sunglasses drawn in 3D in the conversation" width="100%">
+  <img src="docs/app-home.webp" alt="The Pythia desktop app: a chat on your own computer, with a cat in sunglasses drawn in 3D in the conversation" width="100%">
 </p>
 
 When an answer is wrong, write the right one and it learns it there. To teach it more, give it your notes, posts or chats:
@@ -349,7 +349,7 @@ with it. Each lesson makes a new version with a name, on top of the ones before,
 answers the same question without it.
 
 <p align="center">
-  <img src="docs/app-chat.webp" alt="The chat in the Pythia desktop app: a corrected answer, learned in 32 seconds on two processor cores" width="80%">
+  <img src="docs/app-chat.webp" alt="The chat in the Pythia desktop app: what it answers after one corrected answer, learned in 30 seconds on two processor cores" width="80%">
 </p>
 
 - A lesson pairs each corrected answer with 24 everyday conversations on which the model must keep answering
