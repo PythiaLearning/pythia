@@ -3,7 +3,7 @@
 //! QKV bias (Qwen2), QK norm (Qwen3), Gemma 3 (sliding windows, sandwich norms, GELU gates),
 //! tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
-use crate::{config::Cfg, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
+use crate::{big::{Big, Said}, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
 
 #[derive(Clone, Debug)]
@@ -11,7 +11,9 @@ pub struct Lin { pub w: usize, pub b: Option<usize>, pub out: usize, pub inp: us
 #[derive(Clone, Debug)]
 pub struct Layer { pub n1: usize, pub q: Lin, pub k: Lin, pub v: Lin, pub o: Lin, pub qn: Option<usize>, pub kn: Option<usize>, pub n2: usize, pub g: Lin, pub u: Lin, pub d: Lin,
     /// Gemma 3: norms on what attention and the MLP give back, before it joins the residual
-    pub pa: Option<usize>, pub pf: Option<usize> }
+    pub pa: Option<usize>, pub pf: Option<usize>,
+    /// Mixture of experts: the router. `g`, `u` and `d` are then the matrices of all the experts, one under the other.
+    pub moe: Option<usize> }
 
 const BLK: usize = 64;
 pub const TARGETS: [&str; 7] = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"];
@@ -37,6 +39,8 @@ pub struct Model {
     lazy_build: bool,
     /// The base matrices in 8 bits, to answer on a processor (see `quicken`).
     fast: Option<Arc<Vec<Option<Q8>>>>,
+    /// The matrices used where they are in the file, for a model that may not fit in memory (see `big.rs`).
+    big: Option<Arc<Big>>,
     cos: Vec<f32>,
     sin: Vec<f32>,
     /// the same tables for Gemma's sliding-window layers
@@ -73,8 +77,8 @@ impl Ws {
     }
 }
 
-pub struct KvCache { pub k: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub len: usize }
-impl KvCache { pub fn new(m: &Model) -> KvCache { KvCache { k: vec![vec![]; m.cfg.layers], v: vec![vec![]; m.cfg.layers], len: 0 } } }
+pub struct KvCache { pub k: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub len: usize, said: Said }
+impl KvCache { pub fn new(m: &Model) -> KvCache { KvCache { k: vec![vec![]; m.cfg.layers], v: vec![vec![]; m.cfg.layers], len: 0, said: Said::default() } } }
 
 
 // tanh GELU written as g * sigmoid(gz(g)), so it shares the SiLU code: 0.5 (1 + tanh a) = sigmoid(2 a)
@@ -130,7 +134,20 @@ fn find<'a>(files: &'a [StFile], name: &str) -> Option<(&'a StFile, String)> {
     alt.into_iter().find_map(|n| files.iter().find(|f| f.tensors.contains_key(&n)).map(|f| (f, n)))
 }
 
+/// The names of a stack of experts in files that keep each one apart, in order.
+fn apart(name: &str, n: usize) -> Option<Vec<String>> { let (a, b) = name.split_once(".mlp.experts.")?; Some((0..n).map(|e| format!("{a}.mlp.experts.{e}.{b}")).collect()) }
+
 impl Model {
+    /// Matrix or vector `i` from the files.
+    fn fetch(&self, files: &[StFile], i: usize) -> Res<Vec<f32>> {
+        let name = &self.names[i]; let one = |name: &str| find(files, name).and_then(|(f, n)| f.get(&n)).unwrap_or_else(|| Err(format!("weights: missing tensor {name}")));
+        let v = match apart(name, self.cfg.moe.as_ref().map_or(0, |m| m.experts)) { Some(each) if find(files, name).is_none() => { let mut v = Vec::with_capacity(self.numel(i)); for n in &each { v.extend(one(n)?.0) } v } _ => one(name)?.0 };
+        if v.len() != self.numel(i) { return Err(format!("{name}: expected shape {:?}, found {} values", self.shapes[i], v.len())) } Ok(v)
+    }
+    /// The routers are small and every token meets them: they stay in memory, in full.
+    pub(crate) fn is_router(&self, i: usize) -> bool { self.names[i].ends_with(".mlp.gate.weight") }
+    /// Models made of experts answer; they do not learn yet.
+    pub fn can_learn(&self) -> Res<()> { if self.cfg.moe.is_some() { Err("this model is a mixture of experts: Pythia can run it, not train it yet".into()) } else { Ok(()) } }
     /// Gemma stores each norm weight as its distance from 1. Here every norm weight is the factor itself.
     pub fn norm_shift(&self, i: usize) -> f32 { if self.cfg.gemma.is_some() && self.names[i].ends_with("norm.weight") { 1.0 } else { 0.0 } }
     fn add(&mut self, name: String, shape: Vec<usize>, fill: f32) -> usize {
@@ -146,7 +163,7 @@ impl Model {
     pub fn skeleton(cfg: Cfg) -> Model { Model::skeleton_with(cfg, false) }
     fn skeleton_with(cfg: Cfg, lazy: bool) -> Model {
         let mut m = Model { cfg: cfg.clone(), p: vec![], names: vec![], shapes: vec![], train: vec![], embed: 0, layers: vec![], norm: 0, head: None,
-            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, fast: None, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
+            lora_r: 0, lora_scale: 0.0, lora_on: true, lora_targets: vec![], src: None, lazy_build: lazy, fast: None, big: None, cos: vec![], sin: vec![], lcos: vec![], lsin: vec![], rope_len: 0 };
         let (d, f, qd, kd) = (cfg.dim, cfg.ffn, cfg.qdim(), cfg.kdim());
         m.embed = m.add("model.embed_tokens.weight".into(), vec![cfg.vocab, d], 0.0);
         for i in 0..cfg.layers {
@@ -160,10 +177,10 @@ impl Model {
             let gm = cfg.gemma.is_some(); let pa = gm.then(|| m.add(format!("{pre}.post_attention_layernorm.weight"), vec![d], 1.0));
             let n2 = m.add(format!("{pre}.{}.weight", if gm { "pre_feedforward_layernorm" } else { "post_attention_layernorm" }), vec![d], 1.0);
             let pf = gm.then(|| m.add(format!("{pre}.post_feedforward_layernorm.weight"), vec![d], 1.0));
-            let g = m.lin(format!("{pre}.mlp.gate_proj"), f, d, false);
-            let u = m.lin(format!("{pre}.mlp.up_proj"), f, d, false);
-            let dn = m.lin(format!("{pre}.mlp.down_proj"), d, f, false);
-            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn, pa, pf });
+            let (moe, mlp, f, many) = match cfg.experts(i) { Some(x) => (Some(m.add(format!("{pre}.mlp.gate.weight"), vec![x.experts, d], 0.0)), "mlp.experts", x.ffn, x.experts), None => (None, "mlp", f, 1) };
+            let mut stack = |n: &str, out: usize, inp: usize| Lin { out, ..m.lin(format!("{pre}.{mlp}.{n}"), many * out, inp, false) };
+            let (g, u, dn) = (stack("gate_proj", f, d), stack("up_proj", f, d), stack("down_proj", d, f));
+            m.layers.push(Layer { n1, q, k, v, o, qn, kn, n2, g, u, d: dn, pa, pf, moe });
         }
         m.norm = m.add("model.norm.weight".into(), vec![d], 1.0);
         if !cfg.tie { m.head = Some(m.add("lm_head.weight".into(), vec![cfg.vocab, d], 0.0)); }
@@ -186,17 +203,7 @@ impl Model {
     /// Load Hugging Face weights from one or more safetensors files.
     pub fn load(cfg: Cfg, files: &[StFile]) -> Res<Model> {
         let mut m = Model::skeleton(cfg);
-        for i in 0..m.p.len() {
-            let name = m.names[i].clone();
-            match find(files, &name).and_then(|(f, n)| f.get(&n)) {
-                Some(r) => {
-                    let (v, shape) = r?;
-                    if v.len() != m.p[i].len() { return Err(format!("{name}: expected shape {:?}, found {:?}", m.shapes[i], shape)); }
-                    m.p[i] = v; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } }
-                }
-                None => return Err(format!("weights: missing tensor {name}")),
-            }
-        }
+        for i in 0..m.p.len() { m.p[i] = m.fetch(files, i)?; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
         Ok(m)
     }
     /// Open a model without reading its matrices: norms and biases are loaded, every matrix is
@@ -205,11 +212,10 @@ impl Model {
     pub fn load_lazy(cfg: Cfg, files: Vec<StFile>) -> Res<Model> {
         let mut m = Model::skeleton_with(cfg, true);
         for i in 0..m.p.len() {
-            let name = m.names[i].clone();
-            let (f, name) = find(&files, &name).ok_or_else(|| format!("weights: missing tensor {name}"))?;
-            let sh = f.shape(&name).unwrap().to_vec();
-            if sh.iter().product::<usize>() != m.numel(i) { return Err(format!("{name}: expected shape {:?}, found {:?}", m.shapes[i], sh)) }
-            if m.shapes[i].len() != 2 { m.p[i] = f.get(&name).unwrap()?.0; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
+            let name = m.names[i].clone(); let size = |n: &str| find(&files, n).map(|(f, n)| f.shape(&n).unwrap().iter().product::<usize>());
+            let n = match size(&name) { Some(n) => n, None => apart(&name, m.cfg.moe.as_ref().map_or(0, |x| x.experts)).unwrap_or_else(|| vec![name.clone()]).iter().map(|n| size(n).ok_or_else(|| format!("weights: missing tensor {n}"))).sum::<Res<usize>>()? };
+            if n != m.numel(i) { return Err(format!("{name}: expected shape {:?}, found {n} values", m.shapes[i])) }
+            if m.shapes[i].len() != 2 || m.is_router(i) { m.p[i] = m.fetch(&files, i)?; let s = m.norm_shift(i); if s != 0.0 { for x in &mut m.p[i] { *x += s } } }
         }
         m.src = Some(Arc::new(files)); Ok(m)
     }
@@ -220,9 +226,7 @@ impl Model {
     pub fn weight(&self, i: usize) -> Res<Cow<'_, [f32]>> {
         if !self.p[i].is_empty() || self.numel(i) == 0 { return Ok(Cow::Borrowed(&self.p[i])) }
         let src = self.src.as_ref().ok_or_else(|| format!("{}: not loaded", self.names[i]))?;
-        let name = &self.names[i];
-        let r = find(src, name).and_then(|(f, n)| f.get(&n)).ok_or_else(|| format!("weights: missing tensor {name}"))??;
-        Ok(Cow::Owned(r.0))
+        Ok(Cow::Owned(self.fetch(src, i)?))
     }
     /// Read every lazy matrix into memory (needed to train or run on the CPU).
     pub fn materialize(&mut self) -> Res<()> {
@@ -232,16 +236,19 @@ impl Model {
     /// Make the base matrices ready to answer on a processor: in 8 bits, read from the files one at a time, so that
     /// a model of 1.5 billion weights takes 1.7 GB and not 6. Small models stay as they are.
     pub fn quicken(&mut self) -> Res<()> {
-        if self.fast.is_some() { self.release(); return Ok(()) } if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
+        if self.fast.is_some() || self.big.is_some() { self.release(); return Ok(()) } if self.cfg.moe.is_some() || std::env::var_os("PYTHIA_BIG").is_some() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
+        if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
         let mut v = Vec::with_capacity(self.p.len());
-        for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
+        for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.is_router(i) { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
         self.fast = Some(Arc::new(v)); self.release(); Ok(())
     }
     /// Give back the memory of the matrices that are also in the files. Learning reads them again.
-    pub fn release(&mut self) { if self.src.is_some() { for i in 0..self.p.len() { if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.train[i] { self.p[i] = vec![] } } } }
+    pub fn release(&mut self) { if self.src.is_some() { for i in 0..self.p.len() { if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.train[i] && !self.is_router(i) { self.p[i] = vec![] } } } }
     /// Forget the 8-bit copy, when the weights under it change.
-    pub fn unquicken(&mut self) { self.fast = None }
-    pub fn is_quick(&self) -> bool { self.fast.is_some() }
+    pub fn unquicken(&mut self) { self.fast = None; self.big = None }
+    pub fn is_quick(&self) -> bool { self.fast.is_some() || self.big.is_some() }
+    pub fn is_big(&self) -> bool { self.big.is_some() }
+    pub(crate) fn rope_now(&self) -> (&[f32], &[f32]) { (&self.cos, &self.sin) }
     /// Weights of the base model (LoRA adapters not counted).
     pub fn n_params(&self) -> usize { (0..self.p.len()).filter(|&i| !self.names[i].contains("lora_")).map(|i| self.numel(i)).sum() }
     pub fn n_trainable(&self) -> usize { self.p.iter().zip(&self.train).filter(|x| *x.1).map(|x| x.0.len()).sum() }
@@ -468,6 +475,29 @@ impl Model {
         let Some(w) = ly.pf else { return self.lin_fwd(&ly.d, &c.s, n, x, true, &mut c.ud) }; let d = self.cfg.dim;
         self.lin_fwd(&ly.d, &c.s, n, &mut c.fo, false, &mut c.ud); rms_fwd(&c.fo, &self.p[w], n, d, self.cfg.eps, &mut c.fxh, &mut c.frs, &mut c.py); add_into(x, &c.py, n * d);
     }
+    /// Which experts each token goes to, and the share of each: `used` of them for each of the `n` rows of `y`, in the order of their numbers.
+    pub(crate) fn route(&self, m: &Moe, w: &[f32], y: &[f32], n: usize) -> Vec<(u32, f32)> {
+        let (d, e) = (self.cfg.dim, m.experts); let mut lg = vec![0f32; n * e]; let mut out = vec![(0u32, 0f32); n * m.used]; let pl = SPtr(lg.as_mut_ptr()); let po = out.as_mut_ptr() as usize;
+        let one = |i: usize| {
+            // SAFETY: each token has its own place
+            let (l, o) = unsafe { (pl.slice(i * e, e), std::slice::from_raw_parts_mut((po as *mut (u32, f32)).add(i * m.used), m.used)) }; let y = &y[i * d..i * d + d];
+            for (k, l) in l.iter_mut().enumerate() { *l = vdot(y, &w[k * d..k * d + d]) } let mx = vmax(l); let z = exp_sub_sum(l, mx); let mut best: Vec<u32> = (0..e as u32).collect();
+            if m.used < e { best.select_nth_unstable_by(m.used - 1, |a, b| l[*b as usize].total_cmp(&l[*a as usize]).then(a.cmp(b))); } best.truncate(m.used); best.sort_unstable();
+            let z = if m.norm { best.iter().map(|&k| l[k as usize]).sum() } else { z }; for (o, k) in o.iter_mut().zip(best) { *o = (k, l[k as usize] / z) }
+        };
+        if n * e * d < 1 << 19 { for i in 0..n { one(i) } } else { prows(n, 4, |a, b| for i in a..b { one(i) }) } out
+    }
+    /// x += what the experts say of each of the `n` rows of `y`.
+    fn moe_fwd(&self, m: &Moe, fast: Option<&Vec<Option<Q8>>>, ly: &Layer, y: &[f32], n: usize, x: &mut [f32], x8: &mut X8) {
+        let (d, f) = (self.cfg.dim, m.ffn); let to = self.route(m, &self.p[ly.moe.unwrap()], y, n);
+        let (mut a, mut gt, mut up, mut s, mut sg, mut o) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+        let mut mul = |l: &Lin, e: usize, a: &[f32], n: usize, y: &mut Vec<f32>| { ensure(y, n * l.out); match fast.and_then(|q| q[l.w].as_ref()) { Some(q) => q.mul_at(e * l.out, l.out, a, n, y, x8), None => gemm(n, l.out, l.inp, a, l.inp, 1, &self.p[l.w][e * l.out * l.inp..], 1, l.inp, y, l.out, false, 1.0) } };
+        for e in 0..m.experts {
+            let who: Vec<(usize, f32)> = to.iter().enumerate().filter(|(_, t)| t.0 as usize == e).map(|(k, t)| (k / m.used, t.1)).collect(); let k = who.len(); if k == 0 { continue }
+            a.clear(); for (i, _) in &who { a.extend_from_slice(&y[i * d..i * d + d]) } mul(&ly.g, e, &a, k, &mut gt); mul(&ly.u, e, &a, k, &mut up); swiglu_fwd(&gt, &up, k * f, false, &mut s, &mut sg); mul(&ly.d, e, &s, k, &mut o);
+            for (r, (i, p)) in who.iter().enumerate() { for (x, o) in x[i * d..i * d + d].iter_mut().zip(&o[r * d..r * d + d]) { *x += p * o } }
+        }
+    }
     fn layer_fwd(&self, li: usize, x: &mut Vec<f32>, b: usize, t: usize, c: &mut Lc) {
         let cfg = &self.cfg; let (d, n) = (cfg.dim, b * t); let ly = &self.layers[li];
         rms_fwd(x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
@@ -481,6 +511,7 @@ impl Model {
         self.attn_fwd(win, c, b, t);
         self.attn_out(ly, c, n, x);
         rms_fwd(x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
+        if let Some(m) = cfg.experts(li) { return self.moe_fwd(m, None, ly, &c.y2, n, x, &mut X8::default()) }
         self.lin_fwd(&ly.g, &c.y2, n, &mut c.gt, false, &mut c.ug);
         self.lin_fwd(&ly.u, &c.y2, n, &mut c.up, false, &mut c.uu);
         swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);
@@ -589,7 +620,7 @@ impl Model {
         if let Some(g) = g { ensure(&mut ws.dx, n * d); ws.dx[..n * d].fill(0.0); rms_bwd(&ws.hxh, &ws.hrs, &self.p[self.norm], &ws.hdy, n, d, &mut ws.dx, &mut g.g[self.norm]) } (sum, n)
     }
     /// Can the last layer learn through `tail`? Only plain Llama layers, for now.
-    pub fn has_tail(&self) -> bool { let l = &self.layers[self.cfg.layers - 1]; l.qn.is_none() && l.kn.is_none() && l.pa.is_none() && l.pf.is_none() && self.cfg.window(self.cfg.layers - 1) == 0 && self.cfg.gemma.is_none() }
+    pub fn has_tail(&self) -> bool { if self.cfg.moe.is_some() { return false } let l = &self.layers[self.cfg.layers - 1]; l.qn.is_none() && l.kn.is_none() && l.pa.is_none() && l.pf.is_none() && self.cfg.window(self.cfg.layers - 1) == 0 && self.cfg.gemma.is_none() }
     /// Teach the last layer one token at the end of each text. Nobody reads what this layer says about the tokens before
     /// it, so they are only looked at, never worked out: a step costs a small part of one through `upper`.
     /// `h`: the texts on their way into the last layer, one after the other without padding; `len`: their lengths.
@@ -627,7 +658,7 @@ impl Model {
         assert!((h.is_some() || ids.len() >= n) && tgt.len() >= n);
         let start = |x: &mut [f32]| match h { Some((_, h)) => x[..nd].copy_from_slice(&h[..nd]), None => self.embed_rows(&ids[..n], x) };
         assert!(t <= self.rope_len, "sequence length {t} exceeds rope table {}", self.rope_len);
-        let train = g.is_some();
+        let train = g.is_some(); if train { self.can_learn().unwrap() }
         if !train {
             let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd); start(&mut x);
             for l in l0..nl { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
@@ -680,6 +711,7 @@ impl Model {
     /// Incremental forward for generation. Returns logits of the last token.
     pub fn infer(&mut self, toks: &[u32], kv: &mut KvCache, ws: &mut Ws) -> Vec<f32> {
         let need = kv.len + toks.len(); if need > self.rope_len { self.ensure_rope((need * 2).min(self.cfg.max_pos.max(need))) }
+        if let Some(b) = self.big.clone() { let lg = b.infer(self, toks, &mut kv.said, kv.len, 1); kv.len = need; return lg }
         let cfg = self.cfg.clone(); let (d, n, qd, kd, hd) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim);
         let (nh, rep) = (cfg.heads, cfg.heads / cfg.kv_heads); let p0 = kv.len; let tot = p0 + n; let sc = cfg.attn_scale();
         let mut x = vec![0f32; n * d]; let fast = self.fast.clone(); let fast = fast.as_deref(); let mut x8 = X8::default(); match fast.and_then(|f| f[self.embed].as_ref()) { Some(q) => { for (i, &t) in toks.iter().enumerate() { q.row(t as usize, &mut x[i * d..]) } let s = cfg.embed_scale(); if s != 1.0 { for v in &mut x { *v *= s } } } None => self.embed_rows(toks, &mut x) }
@@ -710,6 +742,7 @@ impl Model {
             });
             if fast.is_some() { self.lin8(fast, &ly.o, &c.o, n, &mut c.ao, &mut c.uo, &mut x8); match ly.pa { Some(w) => { rms_fwd(&c.ao, &self.p[w], n, d, cfg.eps, &mut c.axh, &mut c.ars, &mut c.py); add_into(&mut x, &c.py, n * d) } None => add_into(&mut x, &c.ao, n * d) } } else { self.attn_out(&ly, c, n, &mut x) }
             rms_fwd(&x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
+            if let Some(m) = cfg.experts(li) { self.moe_fwd(m, fast, &ly, &c.y2, n, &mut x, &mut x8); continue }
             self.lin8(fast, &ly.g, &c.y2, n, &mut c.gt, &mut c.ug, &mut x8);
             self.lin8(fast, &ly.u, &c.y2, n, &mut c.up, &mut c.uu, &mut x8);
             swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);

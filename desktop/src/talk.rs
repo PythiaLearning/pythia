@@ -137,7 +137,7 @@ pub async fn add_lessons(app: AppHandle, id: String, name: String, messages: Vec
 /// Learn a handful of answers, and nothing else: every step pairs one of them with everyday conversations
 /// on which the model must go on answering as it did. It ends as soon as every answer is known.
 pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<Value> {
-    let t0 = Instant::now(); let l = e.cur.as_mut().ok_or("Open a model first.")?;
+    let t0 = Instant::now(); let l = e.cur.as_mut().ok_or("Open a model first.")?; l.m.can_learn()?;
     let tpl = l.tpl.as_ref().ok_or("This model has no chat template. Pick an Instruct model.")?;
     let resume = opts.resume && l.trained && l.m.lora_r > 0;
     let before = l.run.as_ref().filter(|_| resume).and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default();

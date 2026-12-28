@@ -20,6 +20,8 @@ pub mod xarchive;
 #[cfg(feature = "archive")]
 pub mod pack;
 pub mod eight;
+pub mod block;
+pub mod big;
 #[cfg(feature = "chat")]
 pub mod chat;
 #[cfg(feature = "chat")]

@@ -9,6 +9,10 @@ pub struct RopeScaling { pub factor: f32, pub low: f32, pub high: f32, pub orig:
 #[derive(Clone, Debug)]
 pub struct Gemma { pub window: usize, pub full: Vec<bool>, pub local_theta: f32, pub linear: f32, pub q_scalar: f32 }
 
+/// Mixture of experts: each layer holds `experts` small MLPs, and each token goes through the `used` ones its router likes best.
+#[derive(Clone, Debug)]
+pub struct Moe { pub experts: usize, pub used: usize, pub ffn: usize, /** the shares of the chosen ones are made to add up to 1 */ pub norm: bool, /** layers that keep one plain MLP */ pub dense: Vec<usize> }
+
 /// Model hyper-parameters, read from a Hugging Face `config.json`.
 #[derive(Clone, Debug)]
 pub struct Cfg {
@@ -29,6 +33,7 @@ pub struct Cfg {
     /// RMS norm on each head's queries and keys (Qwen3)
     pub qk_norm: bool,
     pub gemma: Option<Gemma>,
+    pub moe: Option<Moe>,
     pub max_pos: usize,
     pub bos: Option<u32>,
     pub eos: Vec<u32>,
@@ -49,8 +54,8 @@ impl Cfg {
         if v["model_type"] == "gemma3" { if let Some(mut t) = v.get("text_config").cloned() { for k in ["eos_token_id", "bos_token_id"] { if t.get(k).is_none() && v.get(k).is_some() { t[k] = v[k].clone() } } t["model_type"] = json!("gemma3_text"); v = t } }
         let arch = v.get("model_type").and_then(|x| x.as_str()).unwrap_or("llama").to_string();
         if arch == "gemma3_text" { return Cfg::gemma3(&v) }
-        if !["llama", "mistral", "qwen2", "qwen3", "smollm"].contains(&arch.as_str()) {
-            return Err(format!("model_type '{arch}' is not supported yet (supported: llama, mistral, qwen2, qwen3, gemma3)"));
+        if !["llama", "mistral", "qwen2", "qwen3", "qwen3_moe", "smollm"].contains(&arch.as_str()) {
+            return Err(format!("model_type '{arch}' is not supported yet (supported: llama, mistral, qwen2, qwen3, qwen3_moe, gemma3)"));
         }
         if let Some(a) = v.get("hidden_act").and_then(|x| x.as_str()) { if a != "silu" { return Err(format!("hidden_act '{a}' not supported")); } }
         if v.get("mlp_bias").and_then(|x| x.as_bool()).unwrap_or(false) { return Err("mlp_bias not supported".into()); }
@@ -74,15 +79,19 @@ impl Cfg {
                 }
             }
         };
-        let eos = eos_of(&v);
+        let eos = eos_of(&v); let layers = need("num_hidden_layers")?;
+        // the published files say num_experts, the ones Transformers 5 writes num_local_experts
+        let moe = if arch == "qwen3_moe" { let experts = u(&v, "num_experts").or(u(&v, "num_local_experts")).unwrap_or(128); let step = u(&v, "decoder_sparse_step").unwrap_or(1).max(1); let plain: Vec<usize> = v["mlp_only_layers"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).map(|x| x as usize).collect()).unwrap_or_default();
+            let m = Moe { experts, used: u(&v, "num_experts_per_tok").unwrap_or(8), ffn: u(&v, "moe_intermediate_size").unwrap_or(768), norm: v["norm_topk_prob"].as_bool().unwrap_or(false), dense: (0..layers).filter(|i| experts == 0 || plain.contains(i) || (i + 1) % step != 0).collect() };
+            if m.dense.len() < layers && (m.used == 0 || m.used > m.experts) { return Err(format!("config.json: {} experts used out of {}", m.used, m.experts)) } Some(m) } else { None };
         let qkv_bias = arch == "qwen2" || v.get("attention_bias").and_then(|x| x.as_bool()).unwrap_or(false);
         Ok(Cfg {
-            vocab: need("vocab_size")?, dim, ffn: need("intermediate_size")?, layers: need("num_hidden_layers")?, heads,
+            vocab: need("vocab_size")?, dim, ffn: need("intermediate_size")?, layers, heads,
             kv_heads: u(&v, "num_key_value_heads").unwrap_or(heads),
             // Transformers' own default for Qwen3 when the field is missing
             head_dim: u(&v, "head_dim").unwrap_or(if arch == "qwen3" { 128 } else { dim / heads }),
             eps: f(&v, "rms_norm_eps").unwrap_or(1e-6), theta, rope_scaling,
-            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(false), qkv_bias, o_bias: arch != "qwen2" && qkv_bias, qk_norm: arch == "qwen3", gemma: None,
+            tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(false), qkv_bias, o_bias: arch != "qwen2" && qkv_bias, qk_norm: arch.starts_with("qwen3"), gemma: None, moe,
             max_pos: u(&v, "max_position_embeddings").unwrap_or(4096),
             bos: v.get("bos_token_id").and_then(|x| x.as_u64()).map(|x| x as u32), eos, arch,
         })
@@ -108,7 +117,7 @@ impl Cfg {
             eps: f(v, "rms_norm_eps").unwrap_or(1e-6), theta: f(rf, "rope_theta").or(f(v, "rope_theta")).unwrap_or(1e6), rope_scaling: None,
             tie: v.get("tie_word_embeddings").and_then(|x| x.as_bool()).unwrap_or(true), qkv_bias, o_bias: qkv_bias, qk_norm: true,
             gemma: Some(Gemma { window: n("sliding_window", 4096), full, local_theta: f(rs, "rope_theta").or(f(v, "rope_local_base_freq")).unwrap_or(1e4), linear, q_scalar: f(v, "query_pre_attn_scalar").unwrap_or(256.0) }),
-            max_pos: n("max_position_embeddings", 131_072), bos: Some(n("bos_token_id", 2) as u32), eos: if v.get("eos_token_id").is_some() { eos_of(v) } else { vec![1] },
+            moe: None, max_pos: n("max_position_embeddings", 131_072), bos: Some(n("bos_token_id", 2) as u32), eos: if v.get("eos_token_id").is_some() { eos_of(v) } else { vec![1] },
         };
         Ok(c)
     }
@@ -123,8 +132,8 @@ impl Cfg {
     /// A Hugging Face compatible config.json for this model.
     pub fn to_json(&self) -> String {
         let mut v = json!({
-            "architectures": [match self.arch.as_str() { "qwen2" => "Qwen2ForCausalLM", "qwen3" => "Qwen3ForCausalLM", _ => "LlamaForCausalLM" }],
-            "model_type": match self.arch.as_str() { "qwen2" => "qwen2", "qwen3" => "qwen3", _ => "llama" },
+            "architectures": [match self.arch.as_str() { "qwen2" => "Qwen2ForCausalLM", "qwen3" => "Qwen3ForCausalLM", "qwen3_moe" => "Qwen3MoeForCausalLM", _ => "LlamaForCausalLM" }],
+            "model_type": match self.arch.as_str() { "qwen2" => "qwen2", "qwen3" => "qwen3", "qwen3_moe" => "qwen3_moe", _ => "llama" },
             "vocab_size": self.vocab, "hidden_size": self.dim, "intermediate_size": self.ffn,
             "num_hidden_layers": self.layers, "num_attention_heads": self.heads, "num_key_value_heads": self.kv_heads,
             "head_dim": self.head_dim, "rms_norm_eps": tidy(self.eps), "rope_theta": tidy(self.theta), "hidden_act": "silu",
@@ -136,6 +145,7 @@ impl Cfg {
         if let Some(r) = &self.rope_scaling {
             v["rope_scaling"] = json!({"rope_type":"llama3","factor":r.factor,"low_freq_factor":r.low,"high_freq_factor":r.high,"original_max_position_embeddings":r.orig as u64});
         }
+        if let Some(m) = &self.moe { v["num_experts"] = json!(m.experts); v["num_experts_per_tok"] = json!(m.used); v["moe_intermediate_size"] = json!(m.ffn); v["norm_topk_prob"] = json!(m.norm); v["mlp_only_layers"] = json!(m.dense); v["decoder_sparse_step"] = json!(1) }
         if let Some(g) = &self.gemma {
             v["architectures"] = json!(["Gemma3ForCausalLM"]); v["model_type"] = json!("gemma3_text"); let o = v.as_object_mut().unwrap(); for k in ["hidden_act", "mlp_bias"] { o.remove(k); }
             v["hidden_activation"] = json!("gelu_pytorch_tanh"); v["query_pre_attn_scalar"] = json!(tidy(g.q_scalar)); if g.q_scalar.fract() == 0.0 { v["query_pre_attn_scalar"] = json!(g.q_scalar as u64) }
@@ -145,6 +155,8 @@ impl Cfg {
         }
         serde_json::to_string_pretty(&v).unwrap()
     }
+    /// The experts of layer `l`, or nothing when it has one plain MLP.
+    pub fn experts(&self, l: usize) -> Option<&Moe> { self.moe.as_ref().filter(|m| !m.dense.contains(&l)) }
     pub fn qdim(&self) -> usize { self.heads * self.head_dim }
     pub fn kdim(&self) -> usize { self.kv_heads * self.head_dim }
 }

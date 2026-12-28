@@ -47,7 +47,7 @@ impl Loaded {
     fn stops(&self) -> Vec<u32> { self.tpl.as_ref().map_or_else(|| self.m.cfg.eos.clone(), |t| t.stop_tokens(&self.tok, &self.m.cfg.eos)) }
     /// Put the weights where the answers will be computed.
     fn ready(&mut self, c: &Compute) -> Res<Dev> {
-        let dev = resolve(c, self.m.n_params());
+        let dev = if self.m.cfg.moe.is_some() { Dev::Cpu } else { resolve(c, self.m.n_params()) };
         match dev {
             Dev::Gpu(f) => if self.gpu.as_ref().map_or(true, |g| g.fmt != f) { self.off_gpu(); self.gpu = Some(GpuModel::new(&mut self.m, f)?) },
             Dev::Cpu => self.m.quicken()?,
@@ -380,7 +380,7 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; st.stop.store(false, Ordering::SeqCst);
         let mut guard = st.lock(); let e = &mut *guard;
-        let l = e.cur.as_mut().ok_or("Open a model first.")?;
+        let l = e.cur.as_mut().ok_or("Open a model first.")?; l.m.can_learn()?;
         if e.data.is_empty() { return Err("Add some text to learn from first.".into()) }
         let (data, held) = build_data(&l.tok, l.tpl.as_ref(), eos_of(&l.m, &l.tok), &e.data)?;
         // a handful of answers to get right is another job than learning from a body of text

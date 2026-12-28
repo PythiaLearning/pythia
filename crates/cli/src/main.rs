@@ -331,6 +331,13 @@ fn main() {
             let out = match gpu_fmt(&a) { Some(f) => { let mut g = gpu_model(&mut m, f); gpu_generate(&mut g, &ids, a.u("n", 20), &s, 0, &[], |_| true) } None => generate(&mut m, &ids, a.u("n", 20), &s, 0, &[], |_| true) };
             println!("{}", out.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","));
         }
+        "dbg-logits" => {
+            // what the model expects after each token from the `--read`-th on, the first ones read at once and the others one by one
+            let dir = Path::new(a.p(1, "model dir")); let (mut m, _) = if a.has("answer") { load_to_answer(dir, &a) } else { load(dir, false, 0) };
+            let ids: Vec<u32> = a.s("ids").unwrap().split(',').map(|x| x.parse().unwrap()).collect(); let k = a.u("read", 1).clamp(1, ids.len()); let mut kv = KvCache::new(&m); let mut ws = Ws::new();
+            let mut lg = m.infer(&ids[..k], &mut kv, &mut ws); for t in &ids[k..] { lg.extend(m.infer(&[*t], &mut kv, &mut ws)) }
+            fs::write(a.s("out").unwrap(), st::write(&[("logits".into(), vec![ids.len() - k + 1, m.cfg.vocab], &lg[..])], Dt::F32, &[])).unwrap();
+        }
         "dbg-tok" => {
             let tok = ok(Tokenizer::from_json(&read_s(Path::new(a.p(1, "tokenizer.json")))));
             let v: serde_json::Value = serde_json::from_str(&read_s(Path::new(a.p(2, "texts.json")))).unwrap();
@@ -344,7 +351,7 @@ fn main() {
 fn train(a: &Args) {
     let dir = &resolve(a.p(1, "model")); let data_p = Path::new(a.p(2, "data file"));
     let full = a.has("full") || a.has("scratch"); let seed = a.u("seed", 0) as u64;
-    let (mut m, tok) = load_for(dir, a, a.has("scratch"), seed);
+    let (mut m, tok) = load_for(dir, a, a.has("scratch"), seed); ok(m.can_learn());
     let e = eos(&m, &tok); let vf = a.f("val", 0.1) as f32;
     let zip = data_p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip"));
     let mut text = if zip { String::new() } else { read_s(data_p) };
@@ -487,7 +494,7 @@ fn pc(a: &Args) {
 }
 
 fn bench(a: &Args) {
-    let dir = &resolve(a.p(1, "model")); let (mut m, _) = load(dir, a.has("scratch"), 0);
+    let dir = &resolve(a.p(1, "model")); let (mut m, _) = load(dir, a.has("scratch"), 0); ok(m.can_learn());
     let (b, t, steps) = (a.u("batch", 4), a.u("seq", 256), a.u("steps", 5));
     if a.has("full") { m.set_full_training() } else { m.add_lora(a.u("lora", 16), 32.0, &TARGETS, 0) }
     let mut ws = Ws::new(); let mut g = Grads::new(&m); let mut opt = AdamW::new(&m, 0.0); let mut rng = Rng::new(1);
