@@ -51,14 +51,15 @@ impl Q8 {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Kind { Plain, #[cfg(target_arch = "x86_64")] Avx2, #[cfg(target_arch = "x86_64")] Vnni, #[cfg(target_arch = "x86_64")] Vnni512, #[cfg(target_arch = "aarch64")] Neon }
+pub enum Kind { Plain, #[cfg(target_arch = "x86_64")] Avx2, #[cfg(target_arch = "x86_64")] Vnni, #[cfg(target_arch = "x86_64")] Vnni512, #[cfg(target_arch = "aarch64")] Neon, #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] Wasm }
 #[cfg(target_arch = "x86_64")]
 pub fn kind() -> Kind {
     use std::sync::OnceLock; static K: OnceLock<Kind> = OnceLock::new();
     *K.get_or_init(|| if is_x86_feature_detected!("avx512vnni") && is_x86_feature_detected!("avx512f") { Kind::Vnni512 } else if is_x86_feature_detected!("avxvnni") && is_x86_feature_detected!("fma") { Kind::Vnni } else if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") { Kind::Avx2 } else { Kind::Plain })
 }
 #[cfg(target_arch = "aarch64")] pub fn kind() -> Kind { Kind::Neon }
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))] pub fn kind() -> Kind { Kind::Plain }
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] pub fn kind() -> Kind { Kind::Wasm }
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128"))))] pub fn kind() -> Kind { Kind::Plain }
 
 #[inline(always)]
 fn dot(k: Kind, u: &[u8], us: &[f32], w: &[i8], ws: &[f32], off: &[f32]) -> f32 {
@@ -69,6 +70,7 @@ fn dot(k: Kind, u: &[u8], us: &[f32], w: &[i8], ws: &[f32], off: &[f32]) -> f32 
         #[cfg(target_arch = "x86_64")] Kind::Vnni => unsafe { x86::vnni(u, us, w, ws, off) },
         #[cfg(target_arch = "x86_64")] Kind::Avx2 => unsafe { x86::avx2(u, us, w, ws, off) },
         #[cfg(target_arch = "aarch64")] Kind::Neon => unsafe { neon(u, us, w, ws) },
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] Kind::Wasm => unsafe { wasm(u, us, w, ws) },
         Kind::Plain => plain(u, us, w, ws, off),
     }
 }
@@ -121,6 +123,17 @@ unsafe fn neon(u: &[u8], us: &[f32], w: &[i8], ws: &[f32]) -> f32 {
         for h in 0..4 { let x = vreinterpretq_s8_u8(veorq_u8(vld1q_u8(u.as_ptr().add(b * B + h * 16)), mid)); let y = vld1q_s8(w.as_ptr().add(b * B + h * 16)); d = vpadalq_s16(d, vmull_s8(vget_low_s8(x), vget_low_s8(y))); d = vpadalq_s16(d, vmull_high_s8(x, y)) }
         a = vfmaq_n_f32(a, vcvtq_f32_s32(d), us[b] * ws[b]) }
     vaddvq_f32(a)
+}
+
+/// In the browser. Both sides stay within -127 and 127, so two products fit in 16 bits before they are widened.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+unsafe fn wasm(u: &[u8], us: &[f32], w: &[i8], ws: &[f32]) -> f32 {
+    use std::arch::wasm32::*; let (mut a, mid) = (f32x4_splat(0.0), u8x16_splat(128));
+    for b in 0..us.len() { let mut d = i32x4_splat(0);
+        for h in 0..4 { let x = v128_xor(v128_load(u.as_ptr().add(b * B + h * 16) as *const v128), mid); let y = v128_load(w.as_ptr().add(b * B + h * 16) as *const v128);
+            d = i32x4_add(d, i32x4_extadd_pairwise_i16x8(i16x8_add(i16x8_extmul_low_i8x16(x, y), i16x8_extmul_high_i8x16(x, y)))) }
+        a = f32x4_add(a, f32x4_mul(f32x4_convert_i32x4(d), f32x4_splat(us[b] * ws[b]))) }
+    f32x4_extract_lane::<0>(a) + f32x4_extract_lane::<1>(a) + f32x4_extract_lane::<2>(a) + f32x4_extract_lane::<3>(a)
 }
 
 #[cfg(test)]

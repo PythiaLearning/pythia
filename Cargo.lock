@@ -3236,6 +3236,7 @@ dependencies = [
  "pythia-agent",
  "pythia-core",
  "pythia-gpu",
+ "pythia-link",
  "serde",
  "serde_json",
  "tauri",

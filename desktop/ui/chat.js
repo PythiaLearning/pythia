@@ -53,7 +53,7 @@ function who() {
   $('whoName').textContent = m ? mineName() : D.on ? nice(D.on) : 'Your AI';
   $('whoSub').textContent = m ? S.trained ? `taught by you, from ${nice(m.name)}` : m.chat ? 'on this computer' : 'only continues text' : D.on ? 'on its way' : 'none yet';
   $('sideSeg').hidden = !S.trained; $('plainNote').hidden = !m || m.chat;
-  $('toCompare').hidden = !S.trained;
+  $('toCompare').hidden = !S.trained; shLook();
 }
 let side = 'mine';
 $('sideSeg').querySelectorAll('button').forEach(b => b.onclick = () => { side = b.dataset.s; seg('sideSeg', 's', side); });
@@ -119,14 +119,14 @@ function row(m, i) {
     <div class="acts on"><button type="button" class="btn sm hot" data-a="saveedit">${m.role === 'user' ? 'Ask again' : 'This is the right answer'}</button><button type="button" class="btn sm ghost" data-a="cancel">Cancel</button></div></div>`;
   if (m.role === 'user') return `<div class="msg-row user"><div class="bub">${esc(m.content)}</div><div class="acts">${m.to ? '' : '<button type="button" data-a="edit">Edit</button>'}<button type="button" data-a="copy">Copy</button></div></div>`;
   if (m.role === 'scene') return sceneRow(m, i);
-  if (m.role === 'token') return tokenRow(m);
+  if (m.role === 'token') return tokenRow(m); if (m.role === 'card') return cardRow(m);
   const a = m.alts.length ? alt(m) : null, live = C.live && C.live.i === i;
   const last = C.chat && i === C.chat.messages.length - 1;
   const mark = a && a.lesson ? `<span class="mark">${a.lesson === 'fixed' ? 'corrected by you' : 'good answer'}</span>` : '';
   const meta = live ? '' : a ? [a.end === 'length' ? 'cut at the length limit' : a.end === 'stopped' ? 'stopped' : '', a.tok_s ? `${a.tok_s < 10 ? a.tok_s.toFixed(1) : Math.round(a.tok_s)} tok/s` : ''].filter(Boolean).join(' · ') : '';
   const n = m.alts.length;
   return `<div class="msg-row bot${a && a.lesson ? ' lesson' : ''}"><div class="by"><b>${esc(live ? C.live.by : a ? a.by : '')}</b>${(live ? C.live.base : a && a.base) ? '<span>before training</span>' : ''}${mark}</div>
-    <div class="ans">${live ? (C.live.text ? answer(C.live.text, true) : eyes) : a ? answer(a.content) || '<p class="mid">(an empty answer)</p>' : ''}</div>
+    <div class="ans">${live ? (C.live.text ? answer(C.live.text, true) : eyes) : a ? answer(a.content) || '<p class="mid">(an empty answer)</p>' : ''}${a && a.bad ? `<p class="invent">Not in the report: ${esc(a.bad.join(', '))}. The model came up with ${a.bad.length > 1 ? 'these numbers' : 'this number'}.</p>` : ''}</div>
     <div class="acts${last ? ' on' : ''}">${live || !a ? '' : `${n > 1 ? `<span class="alts"><button type="button" data-a="prev" aria-label="Previous answer"${m.at ? '' : ' disabled'}>‹</button>${m.at + 1}/${n}<button type="button" data-a="next" aria-label="Next answer"${m.at < n - 1 ? '' : ' disabled'}>›</button></span>` : ''}<button type="button" data-a="fix">Correct it</button><button type="button" data-a="good">${a.lesson === 'good' ? 'Not a lesson' : 'Good answer'}</button>${last ? '<button type="button" data-a="again">Answer again</button>' : ''}<button type="button" data-a="copy">Copy</button><span class="num">${meta}</span>`}</div></div>`;
 }
 const IDEAS = [['Explain a smart contract in two sentences'], ['Write a short gm for my community'], ['A cat with sunglasses on a red sofa', 1], ['A dragon on a castle at sunset', 1]], IDEAS3 = ['a cat with sunglasses on a red sofa', 'a 30 x 30 cm box with a lid', 'an astronaut riding a horse on the moon', 'the word HELLO in gold'];
@@ -158,7 +158,7 @@ $('thread').onclick = async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const act = b.dataset.a;
   if (act === 'retry') { C.err = null; return reply(); }
   const r = b.closest('.msg-row'), i = +r.dataset.i, m = C.chat.messages[i];
-  if (m.role === 'scene' || m.role === 'token') return act3d(act, m, b);
+  if (m.role === 'scene' || m.role === 'token') return act3d(act, m, b); if (m.role === 'card') return actCard(act, m);
   if (act === 'copy') return copy(m.role === 'user' ? m.content : alt(m).content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, ''));
   if (C.live || C.learning) return toast('Let it finish first.');
   if (act === 'edit' || act === 'fix') { C.edit = i; paintThread(); }
@@ -194,21 +194,21 @@ async function reply(i) {
   C.live = { id, i, text: '', by: base ? nice(S.model.name) : mineName(), base }; c.model = mineName(); c.dir = S.model.run || S.model.dir;
   busy(true); paintThread(true); const o = c.opt || C.opt;
   const messages = c.messages.slice(0, i).filter(spoken).map(x => ({ role: x.role, content: x.role === 'user' ? x.content : alt(x).content }));
-  const r = await invoke('chat', { opts: { id, messages, system: o.system, max: o.max, temperature: o.temp, top_p: 0.95, adapter: !base, seed: Math.floor(Math.random() * 1e9) } }).catch(e => { C.err = String(e); return null; });
+  const tk = aboutToken(c.messages.slice(0, i)); const r = await invoke('chat', { opts: { id, messages, system: [o.system, tk && tk.text].filter(Boolean).join('\n\n'), max: o.max, temperature: o.temp, top_p: 0.95, adapter: !base, seed: Math.floor(Math.random() * 1e9) } }).catch(e => { C.err = String(e); return null; });
   const live = C.live; C.live = null; busy(false); Eye.rest(false);
-  if (r) { m.alts.push({ content: r.text.trim(), by: live.by, base, tok_s: r.tok_s, end: r.end }); m.at = m.alts.length - 1; c.from = r.dropped || 0; }
+  if (r) { const text = r.text.trim(), bad = tk ? madeUp(text.replace(/<think>[\s\S]*?<\/think>/, ''), tk.text, messages.at(-1).content) : []; m.alts.push({ content: text, by: live.by, base, tok_s: r.tok_s, end: r.end, ...(bad.length ? { bad } : {}) }); m.at = m.alts.length - 1; c.from = r.dropped || 0; }
   else if (!m.alts.length) c.messages.splice(i, 1);
   c.updated = now(); paintThread(); lessonBar(); await save(); listChats(); return r;
 }
 const ADR = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/, IN3D = /^\s*(draw|render|sculpt|dessine|dessines|modélise|modelise)\b(?!.*\b(conclusion|comparison|comparaison|parallel|line between)\b)|\b(in|en) 3d\b|^\s*3d\b/i;
 /** One box for all of it: a contract is checked, a scene is drawn, the rest is for the model. */
 async function send() {
-  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning) return; const adr = ADR.exec(v), scene = !adr && (C.to3d || IN3D.test(v)), talk = !adr && !scene;
+  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning) return; const adr = ADR.exec(v), card = !adr && LINK.test(v), scene = !adr && !card && (C.to3d || IN3D.test(v)), talk = !adr && !scene && !card;
   if (talk && !S.model && !D.on) { const f = $('firstGet'); toast('Get your AI first, or turn on 3D scene.'); if (f) f.focus(); else go('model'); return; } if (talk && !S.model && C.owes) return toast('It answers this one first.');
   $('say').value = ''; fit($('say')); C.edit = -1; C.err = null; C.learned = null;
   if (!C.chat) C.chat = { id: newId(), title: v.replace(/\s+/g, ' ').slice(0, 60), created: now(), opt: { ...C.opt }, messages: [] };
-  C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : '3d' }) });
-  if (adr) return tokenHere(adr[0]); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
+  C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : card ? 'card' : '3d' }) });
+  if (adr) return tokenHere(adr[0]); if (card) return sharedHere(v); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
   if (!S.model) { C.owes = true; paintThread(true); save(); return; } return reply();
 }
 /** The question that waited for the model. */
@@ -235,7 +235,7 @@ function lessonBar() {
   b.hidden = !(n && S.model && S.model.chat) && !C.learning; if (near) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); if (b.hidden) return;
   const L = C.learning, d = C.learned; $('lessonGo').hidden = !!L || !!d; $('lessonStop').hidden = !L; $('lessonAsk').hidden = !d; $('lessonFill').style.width = L ? Math.min(100, L.done * 100) + '%' : d ? '100%' : '0';
   b.classList.toggle('ok', !!d);
-  $('lessonText').innerHTML = L ? `Learning ${n === 1 ? 'your answer' : `your ${n} answers`}…${L.step ? ` <span class="num">step ${L.step}</span>` : ' <span class="num">going over what it already knows</span>'}` : d ? `Learned in ${d.secs < 90 ? Math.max(1, Math.round(d.secs)) + ' s' : Math.round(d.secs / 60) + ' min'}. You are now talking to <b>${esc(titled(d.title))}</b>.` : `<b>${n} answer${n > 1 ? 's' : ''} to learn from.</b> The model trains on ${n > 1 ? 'them' : 'it'} here, on this computer.`;
+  $('lessonText').innerHTML = L ? `Learning ${L.n ? some(L.n, 'answer') : n === 1 ? 'your answer' : `your ${n} answers`}…${L.step ? ` <span class="num">step ${L.step}</span>` : ' <span class="num">going over what it already knows</span>'}` : d ? `Learned in ${d.secs < 90 ? Math.max(1, Math.round(d.secs)) + ' s' : Math.round(d.secs / 60) + ' min'}. You are now talking to <b>${esc(titled(d.title))}</b>.` : `<b>${n} answer${n > 1 ? 's' : ''} to learn from.</b> The model trains on ${n > 1 ? 'them' : 'it'} here, on this computer.`;
 }
 T.event.listen('train', e => {
   const p = e.payload, L = C.learning; if (!L) return;

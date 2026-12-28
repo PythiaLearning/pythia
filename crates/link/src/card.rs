@@ -3,7 +3,7 @@ use crate::{b64, unb64, Res, RELAYS};
 use serde_json::{json, Value};
 
 /// Where links open. Everything after the # stays in the browser: it is never sent to the site.
-pub const SITE: &str = "https://pythialearning.fun/#/ai/";
+pub const SITE: &str = "https://pythialearning.fun/#/meet/";
 /// Longest link that messengers and social networks still take whole.
 pub const LONGEST: usize = 3800;
 const MOST_LESSONS: usize = 24;
@@ -49,7 +49,7 @@ impl Card {
     /// Reads a link, or only its last part. Everything in it was written by a stranger: sizes are capped here,
     /// and it is only ever text.
     pub fn read(s: &str) -> Res<Card> {
-        let s = s.trim(); let s = s.rsplit_once("#/ai/").map_or(s, |x| x.1); let bad = || "This is not a Pythia link, or it was cut on the way.".to_string();
+        let s = s.trim(); let s = s.rsplit_once("#/meet/").map_or(s, |x| x.1); let bad = || "This is not a Pythia link, or it was cut on the way.".to_string();
         let z = s.strip_prefix('1').filter(|z| z.len() <= 2 * LONGEST).ok_or_else(bad)?; let j = miniz_oxide::inflate::decompress_to_vec_with_limit(&unb64(z).map_err(|_| bad())?, 64 << 10).map_err(|_| bad())?;
         let v: Value = serde_json::from_slice(&j).map_err(|_| bad())?; let name = clip(&v["n"], 60).replace('\n', " "); if name.is_empty() { return Err(bad()) }
         let lessons = v["t"].as_array().into_iter().flatten().take(MOST_LESSONS).filter_map(|l| { let l: Vec<String> = l.as_array()?.iter().map(|t| clip(t, 4000)).collect(); (l.len() >= 2 && l.len() % 2 == 0 && l.iter().all(|t| !t.is_empty())).then_some(l) }).collect();
@@ -90,7 +90,7 @@ mod tests {
     }
     #[test]
     fn nothing_a_stranger_writes_gets_through_whole() {
-        let l = card().link().0; for s in ["", "hello", "https://pythialearning.fun/#/ai/", "https://pythialearning.fun/#/ai/1abc", &l[..l.len() - 9]] { assert!(Card::read(s).is_err(), "{s}") }
+        let l = card().link().0; for s in ["", "hello", "https://pythialearning.fun/#/meet/", "https://pythialearning.fun/#/meet/1abc", &l[..l.len() - 9]] { assert!(Card::read(s).is_err(), "{s}") }
         let pack = |v: Value| "1".to_string() + &b64(&miniz_oxide::deflate::compress_to_vec(v.to_string().as_bytes(), 6)); assert!(Card::read(&pack(json!({"n": "x", "h": "y".repeat(100_000)}))).is_err()); assert!(Card::read(&pack(json!({"n": 5}))).is_err());
         let c = Card::read(&pack(json!({"n": "a\nb\u{7}".repeat(50), "k": b64(&[1; 32]), "r": ["http://evil", "ws://10.0.0.1:80", "wss://a b", 99, 0], "t": [["a"], ["a", "b"], "x", ["", "b"]], "s": b64(&[0; 99])}))).unwrap();
         assert!(c.name.chars().count() == 60 && !c.name.contains(['\n', '\u{7}'])); assert_eq!(c.relays, [RELAYS[0]]); assert_eq!(c.lessons, [["a", "b"]]); assert!(c.secret.is_empty());

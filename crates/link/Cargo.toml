@@ -24,3 +24,7 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 tungstenite = { version = "0.27", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"], optional = true }
 getrandom = { version = "0.3", optional = true }
 ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+
+[[example]]
+name = "relay"
+required-features = ["net"]

@@ -1,7 +1,7 @@
 //! Browser build of the Pythia engine: a tiny C ABI around pythia-core, driven from a Web Worker.
-use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::{penalized, Sampler}, gguf, lesson::{self, Lessons}, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
+use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, generate::{penalized, shared, Sampler, READ}, gguf, lesson::{self, Lessons}, model::*, safetensors::StFile, tokenizer::Tokenizer, train::*, util::Rng};
 
-struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool }
+struct Gen { kv: KvCache, ids: Vec<u32>, prompt_len: usize, shown: usize, logits: Vec<f32>, rng: Rng, lora: bool, talk: bool }
 struct St { m: Model, tok: Tokenizer, ws: Ws, data: Option<Data>, g: Option<Grads>, opt: Option<AdamW>, rng: Rng, gen: [Option<Gen>; 2], out: Vec<u8>, cells: Vec<f32>, eos: Option<u32>, snap: Vec<(usize, Vec<f32>)>,
     tpl: Option<ChatTemplate>, stops: Vec<u32>, lessons: Option<Lessons>, was: Vec<Vec<(u32, f32)>>, trick: Option<pythia_core::trick::Trick>, taught: String }
 static mut S: Option<St> = None;
@@ -24,12 +24,15 @@ fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
 
 /// config.json, tokenizer.json, model.safetensors. The weights buffer (from `alloc`) is taken over and
 /// freed here, so a large model is never held twice; do not `dealloc` it afterwards.
-#[no_mangle] pub extern "C" fn load(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *mut u8, wn: usize) -> i32 {
+#[no_mangle] pub extern "C" fn load(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *mut u8, wn: usize) -> i32 { open(cp, cn, tp, tn, wp, wn, false) }
+/// The same, only to answer: the matrices are kept in 8 bits, a quarter of the memory and several times the speed.
+#[no_mangle] pub extern "C" fn load_quick(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *mut u8, wn: usize) -> i32 { open(cp, cn, tp, tn, wp, wn, true) }
+fn open(cp: *const u8, cn: usize, tp: *const u8, tn: usize, wp: *mut u8, wn: usize, quick: bool) -> i32 {
     #[allow(static_mut_refs)] unsafe { S = None; }
     let w = unsafe { Vec::from_raw_parts(wp, wn, wn.max(1)) };
     let r = (|| -> Result<St, String> {
-        let cfg = Cfg::from_json(&text(cp, cn))?; let tok = Tokenizer::from_json(&text(tp, tn))?;
-        let m = { let f = StFile::parse(w)?; Model::load(cfg, &[f])? };
+        let cfg = Cfg::from_json(&text(cp, cn))?; let mut tok = Tokenizer::from_json(&text(tp, tn))?; if quick { tok.limit(cfg.vocab) }
+        let f = StFile::parse(w)?; let m = if quick { let mut m = Model::load_lazy(cfg, vec![f])?; m.quicken()?; m.src = None; m } else { Model::load(cfg, &[f])? };
         let eos = m.cfg.eos.first().cloned().or(tok.token_id("<|endoftext|>"));
         let stops = m.cfg.eos.clone();
         Ok(St { m, tok, ws: Ws::new(), data: None, g: None, opt: None, rng: Rng::new(1), gen: [None, None], out: vec![], cells: vec![], eos, snap: vec![], tpl: None, stops, lessons: None, was: vec![], taught: String::new(), trick: None })
@@ -92,7 +95,7 @@ fn fail(e: String) -> i32 { unsafe { ERR = e.into_bytes(); } -1 }
 /// Attach a fresh LoRA adapter (or train everything with r = 0).
 #[no_mangle] pub extern "C" fn init_training(r: i32, alpha: f32, seed: u32) {
     let s = st(); s.m.lora_on = true;
-    s.taught.clear(); if r > 0 { remove_lora(&mut s.m); s.m.add_lora(r as usize, alpha, &TARGETS, seed as u64) } else { s.m.set_full_training() }
+    s.taught.clear(); if r > 0 { remove_lora(&mut s.m); s.m.add_lora(r as usize, alpha, &TARGETS, seed as u64) } else { s.m.unquicken(); s.m.set_full_training() }
     s.g = Some(Grads::new(&s.m)); s.opt = Some(AdamW::new(&s.m, 0.0)); s.rng = Rng::new(seed as u64 + 7);
 }
 fn remove_lora(m: &mut Model) {
@@ -183,16 +186,25 @@ fn remove_lora(m: &mut Model) {
 #[no_mangle] pub extern "C" fn gen_start(slot: i32, p: *const u8, n: usize, lora: i32, seed: u32) -> i32 {
     let s = st(); let prompt = text(p, n); let mut ids = s.tok.encode(&prompt, true);
     if ids.is_empty() { if let Some(e) = s.eos { ids.push(e) } }
+    if s.tpl.is_some() && !s.m.is_quick() { if let Err(e) = s.m.quicken() { return fail(e) } } // a chat answers from 8 bits, and learns in full
     let prev = s.m.lora_on; s.m.lora_on = lora != 0 && s.m.lora_r > 0;
     let mut kv = KvCache::new(&s.m); let logits = s.m.infer(&ids, &mut kv, &mut s.ws); s.m.lora_on = prev;
     let pl = ids.len(); let shown = s.tok.decode(&ids, true).len();
-    s.gen[slot as usize & 1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: lora != 0 }); pl as i32
+    s.gen[slot as usize & 1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: lora != 0, talk: false }); pl as i32
+}
+/// A question in a conversation that goes on: only what is new since the last answer is read.
+#[no_mangle] pub extern "C" fn talk_start(p: *const u8, n: usize, seed: u32) -> i32 {
+    let s = st(); let ids = s.tok.encode(&text(p, n), false); let (mut kv, have) = match s.gen[1].take() { Some(g) => (g.kv, g.ids), None => (KvCache::new(&s.m), vec![]) };
+    let kept = shared(&have, &ids); kv.len = kept; let mut logits = vec![]; for c in ids[kept..].chunks(READ) { logits = s.m.infer(c, &mut kv, &mut s.ws); }
+    if logits.is_empty() { return fail("the prompt is empty".into()) } let (pl, shown) = (ids.len(), s.tok.decode(&ids, true).len());
+    s.gen[1] = Some(Gen { kv, ids, prompt_len: pl, shown, logits, rng: Rng::new(seed as u64), lora: false, talk: true }); (pl - kept) as i32
 }
 /// Sample one token; the newly decoded text is in out_ptr/out_len. Returns -1 at end of text.
 #[no_mangle] pub extern "C" fn gen_next(slot: i32, temp: f32, top_p: f32, cont: i32) -> i32 {
     let s = st(); let g = s.gen[slot as usize & 1].as_mut().unwrap();
-    let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: 1.15 };
-    let recent = penalized(&g.ids, &s.stops);
+    // in a conversation the words of the question, and of what it was taught, are not held against the answer
+    let sm = Sampler { temperature: temp, top_k: 40, top_p, repeat_penalty: if g.talk { 1.1 } else { 1.15 } };
+    let recent = penalized(if g.talk { &g.ids[g.prompt_len..] } else { &g.ids }, &s.stops);
     let t = sm.pick(&mut g.logits, &recent, &mut g.rng);
     let end = Some(t) == s.eos || s.stops.contains(&t);
     if end && (cont == 0 || s.tpl.is_some()) { s.out.clear(); return -1; }
@@ -204,7 +216,7 @@ fn remove_lora(m: &mut Model) {
     }
     let prev = s.m.lora_on; s.m.lora_on = g.lora && s.m.lora_r > 0;
     g.logits = s.m.infer(&[t], &mut g.kv, &mut s.ws); s.m.lora_on = prev;
-    let _ = g.prompt_len; t as i32
+    t as i32
 }
 /// PEFT adapter files as one JSON blob {config, safetensors_base64} for download/export.
 #[no_mangle] pub extern "C" fn adapter_json() -> i32 {
@@ -229,6 +241,7 @@ fn jstr(s: &str) -> String { let mut o = String::from("\""); for c in s.chars() 
 /// The k most likely next tokens after a prompt, as JSON [{"t":"..","p":0.12}].
 #[no_mangle] pub extern "C" fn next_top(p: *const u8, n: usize, lora: i32, k: i32) -> i32 {
     let s = st(); let mut ids = s.tok.encode(&text(p, n), true); if ids.is_empty() { if let Some(e) = s.eos { ids.push(e) } }
+    if s.tpl.is_some() && !s.m.is_quick() { if let Err(e) = s.m.quicken() { return fail(e) } } // a chat answers from 8 bits, and learns in full
     let prev = s.m.lora_on; s.m.lora_on = lora != 0 && s.m.lora_r > 0;
     let mut kv = KvCache::new(&s.m); let lg = s.m.infer(&ids, &mut kv, &mut s.ws); s.m.lora_on = prev;
     let mx = lg.iter().cloned().fold(f32::NEG_INFINITY, f32::max); let z: f64 = lg.iter().map(|x| ((x - mx) as f64).exp()).sum();

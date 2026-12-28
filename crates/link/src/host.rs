@@ -88,6 +88,7 @@ impl Shared {
                 !j.stop.load(SeqCst) && !self.stop.load(SeqCst)
             }))).unwrap_or_else(|_| Err("Something went wrong on the maker's computer.".into()));
             let mut g = self.lock(); g.busy = None; let v = match r { Ok(v) => json!({"t": "done", "id": j.id, "text": v["text"], "tok_s": v["tok_s"]}), Err(e) => json!({"t": "no", "id": j.id, "why": e}) }; self.tell(&g, &j.guest, v);
+            for (n, w) in g.jobs.iter().enumerate() { self.tell(&g, &w.guest, json!({"t": "wait", "id": w.id, "n": n})) }
         }
     }
 }
