@@ -22,6 +22,8 @@ pub mod pack;
 pub mod eight;
 pub mod block;
 pub mod big;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod shelf;
 #[cfg(feature = "chat")]
 pub mod chat;
 #[cfg(feature = "chat")]

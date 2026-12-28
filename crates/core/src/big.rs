@@ -3,11 +3,16 @@
 //!
 //! Nothing here depends on how many tokens are read at once: a prompt read whole, or word by word, gives the same bits.
 use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, eight::{Q8, X8}, model::Model, safetensors::StFile, util::*, Res};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))] use crate::shelf::{self, Part, Shelf};
 
 /// Where a matrix is: in the file, or in memory in 8 bits when its format there is not one the kernels read.
 enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem(Q8), None }
-pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind }
+pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
+    /// The experts at hand, when the file is larger than the memory that is free.
+    #[cfg(not(target_arch = "wasm32"))] shelf: Option<Mutex<Shelf>> }
+/// The tokens of a layer sorted by expert. The places from `start[e]` to `start[e + 1]` are those of expert `e`: `who` they are, and its share in each.
+struct Sorted { start: Vec<usize>, who: Vec<u32>, part: Vec<f32>, used: Vec<usize> }
 /// Keys and values in bytes, one list for each layer and head, a scale to each token.
 #[derive(Default)]
 pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>> }
@@ -82,7 +87,7 @@ unsafe fn dots_part<E: Eight, const A: usize, const B: usize>(y: *const f32, w: 
 }
 
 /// A piece of work for one core: some rows of a matrix, for some of the vectors, written `ld` apart.
-struct Job<'a> { w: &'a W, r0: usize, a: usize, b: usize, x: &'a X, who: &'a [u32], out: SPtr, ld: usize }
+struct Job<'a> { m: Mat<'a>, a: usize, b: usize, x: &'a X, who: &'a [u32], out: SPtr, ld: usize }
 
 impl Big {
     /// `None` when no matrix of the model is in a format that can be used in place.
@@ -96,18 +101,27 @@ impl Big {
         if !some { return Ok(None) }
         for l in &m.layers { if l.moe.is_some() && [l.g.w, l.u.w, l.d.w].iter().any(|i| matches!(w[*i], W::None)) { return Ok(None) } }
         for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) { w[i] = W::Mem(Q8::new(&m.weight(i)?, m.shapes[i][0], m.shapes[i][1])) } }
-        Ok(Some(Big { files, w, kind: block::kind() }))
+        #[cfg(not(target_arch = "wasm32"))] let shelf = {
+            // the rest of the file, the memory of the conversation and some room to work come first
+            let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
+            let parts: Vec<[Part; 3]> = m.layers.iter().filter(|l| l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let all: usize = files.iter().map(|f| f.data.len()).sum(); let work = 700 << 20;
+            match shelf::free() { Some(free) if size > 0 && all + work > free && files.iter().all(|f| f.path.is_some()) => Some(Mutex::new(Shelf::new(&files, parts, n, free.saturating_sub(all - size + work))?)), _ => None }
+        };
+        Ok(Some(Big { files, w, kind: block::kind(), #[cfg(not(target_arch = "wasm32"))] shelf }))
     }
+    /// How many experts are kept at hand and how many there are, then how many times one was there and how many times it had to be read.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.shelf.as_ref().map(|s| { let s = s.lock().unwrap(); (s.room().0, s.room().1, s.hits, s.reads) }) }
     fn mat(&self, w: &W) -> Mat<'_> { let W::File { at, from, to, fmt, rows, cols } = w else { unreachable!() }; Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]) }
     fn work(&self, j: &Job) {
         // SAFETY: jobs of one list never share a place to write
-        let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; self.mat(j.w).part(j.r0 + j.a, j.r0 + j.b).mul(self.kind, 0, j.b - j.a, j.x, j.who, out, j.ld)
+        let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; j.m.mul(self.kind, j.a, j.b, j.x, j.who, out, j.ld)
     }
     /// y = x W for whole matrices that meet the same `n` vectors, all in one go. `x8`: the vectors in full, for the matrices kept in 8 bits.
     fn mul(&self, l: &[(usize, SPtr)], xf: &[f32], x: &X, all: &[u32]) {
         let n = x.n; let mut jobs = vec![];
         for (i, out) in l { match &self.w[*i] {
-            w @ W::File { rows, cols, .. } => { let step = ((1usize << 19) / (n * cols)).next_multiple_of(16).clamp(16, 256); for a in (0..*rows).step_by(step) { jobs.push(Job { w, r0: 0, a, b: (a + step).min(*rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: *rows }) } }
+            w @ W::File { rows, cols, .. } => { let m = self.mat(w); let step = ((1usize << 19) / (n * cols)).next_multiple_of(16).clamp(16, 256); for a in (0..*rows).step_by(step) { jobs.push(Job { m, a, b: (a + step).min(*rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: *rows }) } }
             W::Mem(q) => q.mul(xf, n, unsafe { out.slice(0, n * q.rows) }, &mut X8::default()), W::None => unreachable!(),
         } }
         pfor(jobs.len(), |k| self.work(&jobs[k]));
@@ -152,20 +166,42 @@ impl Big {
 
     /// x += what the experts say of each row of `y`. The tokens are sorted by expert: each expert is read once, for all of its tokens.
     fn experts(&self, m: &Model, e: &Moe, li: usize, y: &[f32], xq: &X, n: usize, x: &mut [f32]) {
-        let (ly, d, f) = (&m.layers[li], m.cfg.dim, e.ffn); let to = route(e, &m.p[ly.moe.unwrap()], y, n, d);
-        // the places of each expert: its tokens, their shares, and where its part begins
+        let (ly, d) = (&m.layers[li], m.cfg.dim); let to = route(e, &m.p[ly.moe.unwrap()], y, n, d);
         let mut start = vec![0usize; e.experts + 1]; for t in &to { start[t.0 as usize + 1] += 1 } for i in 0..e.experts { start[i + 1] += start[i] } let mut at = start.clone(); let (mut who, mut part) = (vec![0u32; to.len()], vec![0f32; to.len()]);
-        for (k, t) in to.iter().enumerate() { let a = &mut at[t.0 as usize]; who[*a] = (k / e.used) as u32; part[*a] = t.1; *a += 1 } let used: Vec<usize> = (0..e.experts).filter(|i| start[*i] < start[i + 1]).collect();
-        let slots = to.len(); let (mut g, mut u) = (vec![0f32; slots * f], vec![0f32; slots * f]); let mut jobs = vec![];
-        for &i in &used { let (a, b) = (start[i], start[i + 1]); let step = ((1usize << 19) / ((b - a) * d)).next_multiple_of(16).clamp(16, 256);
-            for (w, o) in [(ly.g.w, &mut g), (ly.u.w, &mut u)] { let o = SPtr(o.as_mut_ptr()); for r in (0..f).step_by(step) { jobs.push(Job { w: &self.w[w], r0: i * f, a: r, b: (r + step).min(f), x: xq, who: &who[a..b], out: SPtr(unsafe { o.p().add(a * f + r) }), ld: f }) } } }
+        for (k, t) in to.iter().enumerate() { let a = &mut at[t.0 as usize]; who[*a] = (k / e.used) as u32; part[*a] = t.1; *a += 1 } let used: Vec<usize> = (0..e.experts).filter(|i| start[*i] < start[i + 1]).collect(); let t = Sorted { start, who, part, used };
+        #[cfg(not(target_arch = "wasm32"))] if let Some(s) = &self.shelf { return self.from_shelf(m, e, li, &t, &mut s.lock().unwrap(), xq, x) }
+        let part = |w: usize| { let m = self.mat(&self.w[w]); move |i: usize| m.part(i * m.rows / e.experts, (i + 1) * m.rows / e.experts) }; let (g, u, w) = (part(ly.g.w), part(ly.u.w), part(ly.d.w));
+        self.some(e.ffn, d, &t, &t.used, &|i, k| match k { 0 => g(i), 1 => u(i), _ => w(i) }, xq, x, None);
+    }
+    /// These experts, for their tokens: straight into `x`, or into `apart`, a row for each place, when they do not come in their order.
+    fn some<'a>(&'a self, f: usize, d: usize, t: &Sorted, which: &[usize], mat: &dyn Fn(usize, usize) -> Mat<'a>, xq: &X, x: &mut [f32], apart: Option<SPtr>) {
+        let len = |i: usize| t.start[i + 1] - t.start[i]; let slots: usize = which.iter().map(|i| len(*i)).sum(); let (mut g, mut u) = (vec![0f32; slots * f], vec![0f32; slots * f]); let mut jobs = vec![]; let mut s0 = 0;
+        for &i in which { let n = len(i); let step = ((1usize << 19) / (n * d)).next_multiple_of(16).clamp(16, 256);
+            for (k, o) in [&mut g, &mut u].into_iter().enumerate() { let o = SPtr(o.as_mut_ptr()); let m = mat(i, k); for r in (0..f).step_by(step) { jobs.push(Job { m, a: r, b: (r + step).min(f), x: xq, who: &t.who[t.start[i]..t.start[i + 1]], out: SPtr(unsafe { o.p().add(s0 * f + r) }), ld: f }) } } s0 += n }
         pfor(jobs.len(), |k| self.work(&jobs[k]));
         let mut z = X::default(); z.room(slots, f); let pg = SPtr(g.as_mut_ptr()); let one = |k: usize| { let g = unsafe { pg.slice(k * f, f) }; swiglu(g, &u[k * f..k * f + f]); unsafe { z.put(self.kind, k, g) } };
         if slots < 32 { for k in 0..slots { one(k) } } else { prows(slots, 32, |a, b| for k in a..b { one(k) }) }
         // going back, each core takes some of the numbers of every token and adds up the experts in their order: no two meet, and the sum is always the same
-        let px = SPtr(x.as_mut_ptr()); let step = 32; let ids: Vec<u32> = (0..slots as u32).collect(); let down = self.mat(&self.w[ly.d.w]);
-        prows(d, step, |a, b| { let mut o = vec![0f32; used.iter().map(|i| start[i + 1] - start[*i]).max().unwrap_or(0) * step];
-            for &i in &used { let (s, t) = (start[i], start[i + 1]); down.part(i * d + a, i * d + b).mul(self.kind, 0, b - a, &z, &ids[s..t], &mut o, step); for k in s..t { more(unsafe { px.slice(who[k] as usize * d + a, b - a) }, &o[(k - s) * step..], part[k]) } } });
+        let px = SPtr(x.as_mut_ptr()); let step = 32; let ids: Vec<u32> = (0..slots as u32).collect(); let down: Vec<Mat> = which.iter().map(|i| mat(*i, 2)).collect();
+        prows(d, step, |a, b| { let mut o = vec![0f32; which.iter().map(|i| len(*i)).max().unwrap_or(0) * step]; let mut s = 0;
+            for (&i, m) in which.iter().zip(&down) { let n = len(i); m.mul(self.kind, a, b, &z, &ids[s..s + n], &mut o, step); s += n;
+                for (k, o) in (t.start[i]..t.start[i + 1]).zip(o.chunks_exact(step)) { match &apart { None => more(unsafe { px.slice(t.who[k] as usize * d + a, b - a) }, o, t.part[k]), Some(p) => unsafe { p.slice(k * d + a, b - a) }.copy_from_slice(&o[..b - a]) } } } });
+    }
+    /// The same when some of the experts have to be read from the disk: those at hand first, the others as they come, then everything added up in the usual order.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn from_shelf(&self, m: &Model, e: &Moe, li: usize, t: &Sorted, s: &mut Shelf, xq: &X, x: &mut [f32]) {
+        let ly = &m.layers[li]; let (d, f) = (m.cfg.dim, e.ffn); let l = m.layers[..li].iter().filter(|l| l.moe.is_some()).count() * e.experts; let fmt = [ly.g.w, ly.u.w, ly.d.w].map(|i| match &self.w[i] { W::File { fmt, .. } => *fmt, _ => unreachable!() });
+        s.count(l / e.experts, x.len() / d, |i| t.start[i + 1] - t.start[i]); let (here, mut away): (Vec<usize>, Vec<usize>) = t.used.iter().partition(|i| s.have(l + **i)); s.hits += here.len() as u64;
+        fn mats<'a>(s: &'a Shelf, l: usize, fmt: [Fmt; 3], d: usize, f: usize) -> impl Fn(usize, usize) -> Mat<'a> { move |i, k| Mat::new(fmt[k], if k == 2 { d } else { f }, if k == 2 { f } else { d }, s.bytes(l + i, k)) }
+        if away.is_empty() { self.some(f, d, t, &here, &mats(s, l, fmt, d, f), xq, x, None); for i in here { s.leave(l + i) } return }
+        let mut apart = vec![0f32; t.who.len() * d]; let p = SPtr(apart.as_mut_ptr()); let mut coming: Vec<usize> = vec![]; let mut ready = here; away.reverse();
+        while !(away.is_empty() && coming.is_empty() && ready.is_empty()) {
+            while coming.len() < 32 { let Some(&i) = away.last() else { break }; if !s.fetch(l + i) { break } coming.push(i); away.pop(); }
+            if ready.is_empty() { ready = s.wait(&coming.iter().map(|i| l + i).collect::<Vec<_>>()).unwrap_or_else(|e| panic!("{e}")).iter().map(|i| i - l).collect(); coming.retain(|i| !ready.contains(i)); if ready.is_empty() { continue } }
+            self.some(f, d, t, &ready, &mats(s, l, fmt, d, f), xq, x, Some(SPtr(p.p()))); for i in ready.drain(..) { s.leave(l + i) }
+        }
+        let px = SPtr(x.as_mut_ptr()); let n = x.len() / d; let mut own: Vec<Vec<u32>> = vec![vec![]; n]; for (k, w) in t.who.iter().enumerate() { own[*w as usize].push(k as u32) }
+        prows(n, 8, |a, b| for i in a..b { for &k in &own[i] { let k = k as usize; more(unsafe { px.slice(i * d, d) }, &apart[k * d..k * d + d], t.part[k]) } });
     }
 }
 /// The experts of each token and their shares, `used` for each, in the order of their numbers.
