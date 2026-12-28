@@ -4,7 +4,7 @@
 //! under another host name, so a web page cannot reach it through a rebound domain.
 use pythia_core::{chat::ChatTemplate, generate::Sampler, tokenizer::Tokenizer};
 use serde_json::{json, Value as J};
-use crate::pay::{lock, No, Pay};
+use pythia_link::pay::{lock, No, Pay};
 use std::{io::{BufRead, BufReader, Read, Write}, net::{IpAddr, TcpListener, TcpStream}, sync::{Arc, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, pub key: Option<String>, pub cors: bool, pub local: bool, pub pay: Option<Arc<Mutex<Pay>>> }

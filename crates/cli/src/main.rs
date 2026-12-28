@@ -2,7 +2,8 @@ use pythia_core::{chat::{self, ChatTemplate}, config::Cfg, export, io, generate:
 mod serve;
 mod tui;
 mod brain;
-mod pay;
+mod share;
+use pythia_link::pay;
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
 
@@ -16,6 +17,9 @@ USAGE
   pythia chat <model> [--adapter DIR] [--system TEXT] [--gpu|--cpu]   the same with this model already open; --plain for bare lines
   pythia serve <model> [--adapter DIR] [--port 8080] [--api-key SECRET] [--gpu]   a chat page and an OpenAI-style API on this computer
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
+  pythia share <model> [--adapter DIR] [--name NAME] [--by YOU] [--hello TEXT] [--system TEXT] [--gpu]   a link: anyone who opens it talks to this AI,
+                                       in their browser, while this computer answers. Add --price and --pay-to to be paid per answer
+  pythia talk <link>                   talk to an AI somebody shared
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
   pythia update                        get the latest version
@@ -201,6 +205,8 @@ fn main() {
             let (mut se, mut gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); // a conversation that goes on is not read again from the start
             sv.run(l, &mut |ids, max, s, seed, stop, f| match (gm.as_mut(), gs.as_mut()) { (Some(g), Some(q)) => g.generate_in(q, ids, max, s, seed, stop, |t| f(t)).0, _ => generate_in(&mut m, &mut se, ids, max, s, seed, stop, |t| f(t)).0 });
         }
+        "share" => share::share(&a),
+        "talk" => share::talk(a.p(1, "link")),
         "tools" => println!("{}", serde_json::to_string_pretty(&pythia_agent::tools::specs()).unwrap()),
         "tool" => {
             // run one tool on a JSON file of arguments: the same function the agent calls
