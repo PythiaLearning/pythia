@@ -1,0 +1,23 @@
+name: coin
+on:
+  push:
+    branches: [teach-me]
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          B=https://launchapi.ponsfamily.com/v1
+          printf '\x89PNG\r\n\x1a\n' > x.png
+          for u in status "quote-assets" "account/limits" "launches"; do echo "== GET $u"; curl -s -i -m 20 $B/$u | tr -d '\r' | head -c 900; echo; done
+          echo '== preview, a key that does not exist'; curl -s -i -m 20 $B/launches/preview -H 'authorization: Bearer pons_live_0000000000000000000000000000000000000000' -H 'content-type: application/json' -d '{"name":"Test","symbol":"TEST","image_base64":"AAAA"}' | tr -d '\r' | head -c 900
+  names:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        m: [HuggingFaceTB/SmolLM2-360M-Instruct, Qwen/Qwen2.5-0.5B-Instruct, Qwen/Qwen2.5-1.5B-Instruct, unsloth/gemma-3-270m-it, Qwen/Qwen2.5-3B-Instruct]
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh install.sh && echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - run: python3 coin/names.py ${{ matrix.m }}
