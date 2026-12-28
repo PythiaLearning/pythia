@@ -35,9 +35,9 @@ everything happens on your computer. The first time, one button gets a model tha
 When an answer is wrong, write the right one and it learns it there. To teach it more, give it your notes, posts or chats:
 
 <p align="center">
-  <img src="docs/app-teach.webp" alt="The Pythia desktop app training on a folder of news articles, with the held-out loss falling from 4.97 to 3.59" width="100%">
+  <img src="docs/app-teach.webp" alt="The Pythia desktop app learning from a novel by Jane Austen, with the held-out loss falling from 4.28 to 3.54" width="100%">
 </p>
-<p align="center"><sub>Training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 25 seconds, on two CPU cores.</sub></p>
+<p align="center"><sub>Learning from 170,000 characters of Jane Austen: held-out loss from 4.28 to 3.54 in seven minutes, on two CPU cores.</sub></p>
 
 **In a terminal, type `pythia`.** Pick a model with the arrows, talk to it, write the answer it should have
 given, and it learns it on the spot.
