@@ -8,7 +8,7 @@ It carries the name of the sculptor of the Parthenon, who also gave the golden r
 
 ## Try it
 
-In the Pythia app, **Make it in 3D** opens the studio, with one box: say what you want to see, then what to change. Drag the picture to turn around it. **Text** shows what was written for you: drag a number to change it, click a thing to find its line.
+In the Pythia app, say it in the chat with **3D scene** on, or open **Make it in 3D**: the studio, with one box: say what you want to see, then what to change. Drag the picture to turn around it. **Text** shows what was written for you: drag a number to change it, click a thing to find its line.
 
 In a terminal:
 

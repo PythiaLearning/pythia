@@ -1,12 +1,13 @@
 'use strict';
-// The chat: talk with any model or trained version on this computer, keep the conversations,
-// and turn corrected answers into lessons the model learns on the spot.
-const C = { list: [], chat: null, live: null, models: [], edit: -1, learning: null, opt: { system: '', temp: 0.7, max: 512 } };
+// The chat: talk with any model or trained version on this computer, ask for a scene in 3D or for a token
+// in the same place, keep the conversations, and turn corrected answers into lessons the model learns on the spot.
+const C = { list: [], chat: null, live: null, models: [], edit: -1, learning: null, to3d: false, owes: false, opt: { system: '', temp: 0.7, max: 512 } };
 const now = () => Date.now();
 const newId = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
-const short = n => String(n || '').split('/').pop();
 const alt = m => m.alts[m.at];
-const mineName = () => S.model ? (S.model.title || short(S.model.name)) : '';
+const mineName = () => S.model ? (S.model.title || nice(S.model.name)) : '';
+/** What the model is told: not the scenes, nor the tokens. */
+const spoken = m => !m.to && (m.role === 'user' || m.role === 'assistant');
 const day = t => { const d = new Date(t), n = new Date(); const same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 
 // ---------- the answer as text: a small, safe subset of Markdown ----------
@@ -49,20 +50,21 @@ const eyes = '<span class="eyes" aria-label="reading"><i></i><i></i></span>';
 async function chatModels() { C.models = await invoke('list_models').catch(() => []) || []; }
 function who() {
   const m = S.model;
-  $('whoName').textContent = m ? mineName() : 'Choose a model';
-  $('whoSub').textContent = !m ? 'none open yet' : S.trained ? `your version of ${short(m.name)}` : m.chat ? 'as downloaded' : 'only continues text';
+  $('whoName').textContent = m ? mineName() : D.on ? nice(D.on) : 'Your AI';
+  $('whoSub').textContent = m ? S.trained ? `taught by you, from ${nice(m.name)}` : m.chat ? 'on this computer' : 'only continues text' : D.on ? 'on its way' : 'none yet';
   $('sideSeg').hidden = !S.trained; $('plainNote').hidden = !m || m.chat;
-  $('toCompare').hidden = !m;
+  $('toCompare').hidden = !S.trained;
 }
 let side = 'mine';
 $('sideSeg').querySelectorAll('button').forEach(b => b.onclick = () => { side = b.dataset.s; seg('sideSeg', 's', side); });
 function pop(id, on) { for (const p of ['whoPop', 'setPop']) $(p).hidden = p === id ? !on : true; $('who').setAttribute('aria-expanded', id === 'whoPop' && on); }
 $('who').onclick = async () => {
+  if (!S.model) return go('model');
   if (!$('whoPop').hidden) return pop('whoPop', false);
   await chatModels(); const cur = S.model && (S.model.run || S.model.dir);
-  const row = m => `<button type="button" class="pick${m.dir === cur ? ' on' : ''}" data-dir="${esc(m.dir)}"><b>${esc(m.source === 'trained' ? m.name : short(m.name))}</b><small>${m.source === 'trained' ? `on ${esc(short(m.base))}${m.when ? ' · ' + day(m.when * 1000) : ''}` : `${m.source} · ${mb(m.size_mb)}`}</small></button>`;
-  const mine = C.models.filter(m => m.source === 'trained'), rest = C.models.filter(m => m.source !== 'trained');
-  $('whoPop').innerHTML = (mine.length ? `<h3>Trained by you</h3>${mine.map(row).join('')}` : '') + `<h3>As downloaded</h3>${rest.map(row).join('')}<button type="button" class="pick more" data-more>Get another model…</button>`;
+  const row = m => `<button type="button" class="pick${m.dir === cur ? ' on' : ''}" data-dir="${esc(m.dir)}"><b>${esc(m.source === 'trained' ? m.name : nice(m.name))}</b><small>${m.source === 'trained' ? `from ${esc(nice(m.base))}${m.when ? ', ' + day(m.when * 1000) : ''}` : m.source === 'built-in' ? 'only continues text' : mb(m.size_mb)}</small></button>`;
+  const mine = C.models.filter(m => m.source === 'trained'), rest = C.models.filter(m => m.source === 'downloaded' || m.source === 'built-in' && m.dir === cur);
+  $('whoPop').innerHTML = (mine.length ? `<h3>Taught by you</h3>${mine.map(row).join('')}<h3>As downloaded</h3>` : '') + `${rest.map(row).join('')}<button type="button" class="pick more" data-more>Get another one…</button>`;
   $('whoPop').querySelectorAll('[data-dir]').forEach(b => b.onclick = async () => { pop('whoPop', false); if (b.dataset.dir !== cur) await switchTo(b.dataset.dir); $('say').focus(); });
   $('whoPop').querySelector('[data-more]').onclick = () => { pop('whoPop', false); go('model'); };
   pop('whoPop', true);
@@ -80,12 +82,12 @@ for (const id of ['cSys', 'cTemp', 'cMax']) $(id).oninput = () => {
   C.opt = { system: $('cSys').value, temp: $('cTemp').value / 100, max: +$('cMax').value }; $('cTempV').textContent = C.opt.temp.toFixed(2); $('cMaxV').textContent = C.opt.max;
   if (C.chat) { C.chat.opt = { ...C.opt }; clearTimeout(settings.h); settings.h = setTimeout(save, 600); }
 };
-$('toCompare').onclick = () => go('talk');
+$('toCompare').onclick = () => { pop('', false); go('talk'); };
 
 // ---------- the conversations kept here ----------
 async function listChats() {
   C.list = await invoke('chats').catch(() => []) || [];
-  $('threads').innerHTML = C.list.length ? C.list.map(c => `<div class="th${C.chat && C.chat.id === c.id ? ' on' : ''}" data-id="${esc(c.id)}"><button type="button" class="open"><b>${esc(c.title || 'New chat')}</b><small>${esc(short(c.model))} · ${day(c.updated)}</small></button><button type="button" class="del" aria-label="Delete this chat">×</button></div>`).join('')
+  $('threads').innerHTML = C.list.length ? C.list.map(c => `<div class="th${C.chat && C.chat.id === c.id ? ' on' : ''}" data-id="${esc(c.id)}"><button type="button" class="open"><b>${esc(c.title || 'New chat')}</b><small>${esc(c.model ? nice(c.model) + ', ' : '')}${day(c.updated)}</small></button><button type="button" class="del" aria-label="Delete this chat">×</button></div>`).join('')
     : '<p class="none">Your chats stay here, on this computer.</p>';
   $('threads').querySelectorAll('.th').forEach(d => {
     d.querySelector('.open').onclick = () => openChat(d.dataset.id);
@@ -98,16 +100,16 @@ async function listChats() {
 }
 async function save() {
   const c = C.chat; if (!c || !c.messages.length) return; const { id, ...rest } = c;
-  await invoke('chat_put', { id, chat: { ...rest, messages: c.messages.filter(m => m.role === 'user' || m.alts.length) } }).catch(fail);
+  await invoke('chat_put', { id, chat: { ...rest, messages: c.messages.filter(m => m.role !== 'assistant' || m.alts.length) } }).catch(fail);
 }
 function newChat() {
   if (C.live) return toast('Let it finish first.');
-  C.chat = null; C.edit = -1; C.learned = null; settings(); paintThread(); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.remove('on')); $('say').focus();
+  Eye.leave(); C.chat = null; C.edit = -1; C.learned = null; C.owes = false; if (go.at !== 'chat') go('chat'); mode3d(false); settings(); paintThread(); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.remove('on')); $('say').focus();
 }
 async function openChat(id) {
   if (C.live) return toast('Let it finish first.');
   const c = await invoke('chat_get', { id }).catch(fail); if (!c || !Array.isArray(c.messages)) return;
-  C.chat = { ...c, id }; C.edit = -1; C.learned = null; settings(); paintThread(true); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.toggle('on', d.dataset.id === id)); $('say').focus();
+  Eye.leave(); C.chat = { ...c, id }; C.edit = -1; C.learned = null; C.owes = false; if (go.at !== 'chat') go('chat'); const z = c.messages.at(-1); mode3d(!!z && z.role === 'scene'); settings(); paintThread(true); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.toggle('on', d.dataset.id === id)); $('say').focus();
 }
 $('newChat').onclick = newChat;
 
@@ -115,7 +117,9 @@ $('newChat').onclick = newChat;
 function row(m, i) {
   if (C.edit === i) return `<div class="msg-row ${m.role} editing"><textarea class="fix" aria-label="${m.role === 'user' ? 'Your message' : 'The answer it should have given'}">${esc(m.role === 'user' ? m.content : alt(m).content)}</textarea>
     <div class="acts on"><button type="button" class="btn sm hot" data-a="saveedit">${m.role === 'user' ? 'Ask again' : 'This is the right answer'}</button><button type="button" class="btn sm ghost" data-a="cancel">Cancel</button></div></div>`;
-  if (m.role === 'user') return `<div class="msg-row user"><div class="bub">${esc(m.content)}</div><div class="acts"><button type="button" data-a="edit">Edit</button><button type="button" data-a="copy">Copy</button></div></div>`;
+  if (m.role === 'user') return `<div class="msg-row user"><div class="bub">${esc(m.content)}</div><div class="acts">${m.to ? '' : '<button type="button" data-a="edit">Edit</button>'}<button type="button" data-a="copy">Copy</button></div></div>`;
+  if (m.role === 'scene') return sceneRow(m, i);
+  if (m.role === 'token') return tokenRow(m);
   const a = m.alts.length ? alt(m) : null, live = C.live && C.live.i === i;
   const last = C.chat && i === C.chat.messages.length - 1;
   const mark = a && a.lesson ? `<span class="mark">${a.lesson === 'fixed' ? 'corrected by you' : 'good answer'}</span>` : '';
@@ -125,18 +129,28 @@ function row(m, i) {
     <div class="ans">${live ? (C.live.text ? answer(C.live.text, true) : eyes) : a ? answer(a.content) || '<p class="mid">(an empty answer)</p>' : ''}</div>
     <div class="acts${last ? ' on' : ''}">${live || !a ? '' : `${n > 1 ? `<span class="alts"><button type="button" data-a="prev" aria-label="Previous answer"${m.at ? '' : ' disabled'}>‹</button>${m.at + 1}/${n}<button type="button" data-a="next" aria-label="Next answer"${m.at < n - 1 ? '' : ' disabled'}>›</button></span>` : ''}<button type="button" data-a="fix">Correct it</button><button type="button" data-a="good">${a.lesson === 'good' ? 'Not a lesson' : 'Good answer'}</button>${last ? '<button type="button" data-a="again">Answer again</button>' : ''}<button type="button" data-a="copy">Copy</button><span class="num">${meta}</span>`}</div></div>`;
 }
+const IDEAS = [['Explain a smart contract in two sentences'], ['Write a short gm for my community'], ['A cat with sunglasses on a red sofa', 1], ['A dragon on a castle at sunset', 1]], IDEAS3 = ['a cat with sunglasses on a red sofa', 'a 30 x 30 cm box with a lid', 'an astronaut riding a horse on the moon', 'the word HELLO in gold'];
+/** Before the first message: what this is, and the model to get when there is none. */
+function hello() {
+  const m = S.model, b = best(), el = $('flow'); $('v-chat').classList.add('fresh');
+  if (m || C.to3d && D.on) el.innerHTML = `<div class="hello"><h1>${C.to3d ? 'What do you want to see?' : m.chat ? S.trained ? `This is ${esc(mineName())}` : 'Ask your AI anything' : 'Start a sentence'}</h1><p>${C.to3d ? 'One sentence, in English or in French, and it is drawn here, in 3D.' : 'It runs on this computer, and nothing you write leaves it.'}</p></div>`;
+  else if (D.on) el.innerHTML = `<div class="hello"><h1>${esc(nice(D.on))} is on its way</h1><p>You can already write to it: it answers as soon as it is here.</p><div class="first"><div class="bar"><i id="firstBar"></i></div><div class="row"><span class="mid num" id="firstMsg"></span><span class="gap"></span><button type="button" class="btn ghost sm" id="firstStop">Stop</button></div></div></div>`;
+  else el.innerHTML = `<div class="hello"><h1>Get your own AI</h1><p>It lives on this computer: no account, no subscription, and nothing you write leaves it.</p>
+    <div class="first"><div class="row"><span><b>${esc(nice(b[0]))}</b><small>${b[1]}</small></span><span class="gap"></span><button type="button" class="btn hot" id="firstGet">Get it, ${size(b[2])}</button></div>${D.err ? `<p class="msg err">${esc(D.err)}</p>` : ''}</div><button type="button" class="lnk" id="firstMore">Another size</button></div>`;
+  if ($('firstGet')) { $('firstGet').onclick = () => getModel(b[0]); $('firstMore').onclick = () => go('model'); } if ($('firstStop')) { $('firstStop').onclick = () => invoke('download_stop'); paintGet(); }
+  const ex = C.to3d ? IDEAS3.map(x => [x, 1]) : !m ? D.on ? IDEAS : IDEAS.filter(x => x[1]) : m.chat ? IDEAS : [['The market'], ['Once upon a time']];
+  $('ideas').innerHTML = ex.map(([x, d]) => `<button type="button"${d ? ' data-d="1"' : ''}>${d ? CUBE : ''}${esc(x)}</button>`).join(''); $('ideas').hidden = false;
+  $('ideas').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.d) mode3d(true, true); $('say').value = b.textContent; send(); });
+}
 function paintThread(bottom) {
-  const c = C.chat, el = $('thread');
-  if (!c || !c.messages.length) {
-    const ex = S.model && S.model.chat ? ['What is your name?', 'Explain a smart contract in two sentences.', 'Write a short gm for my community.'] : S.model ? ['The market', 'Once upon a time'] : [];
-    el.innerHTML = `<div class="hello">${document.querySelector('.logo svg').outerHTML}<h1>${S.model ? `Talk to ${esc(mineName())}` : 'Choose who to talk to'}</h1><p>${S.model ? 'Everything you say stays on this computer. When an answer is wrong, correct it: the model learns from it.' : 'Pick one of your models at the top, or download one first.'}</p><div class="ex">${ex.map(x => `<button type="button">${esc(x)}</button>`).join('')}</div></div>`;
-    el.querySelectorAll('.ex button').forEach(b => b.onclick = () => { $('say').value = b.textContent; send(); }); return;
-  }
+  const c = C.chat, el = $('thread'), fl = $('flow'); placeholder();
+  if (!c || !c.messages.length) { hello(); Eye.place(); return; }
+  $('v-chat').classList.remove('fresh'); $('ideas').hidden = true; let said = -1; const cutAt = c.from ? c.messages.findIndex(m => spoken(m) && ++said === c.from) : -1;
   const near = bottom || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  el.innerHTML = '<div class="col">' + c.messages.map((m, i) => (c.from && i === c.from ? '<div class="cut">The model no longer holds what is above this line</div>' : '') + row(m, i)).join('') + (C.err ? `<div class="oops">${esc(C.err)} <button type="button" data-a="retry">Try again</button></div>` : '') + '</div>';
-  el.querySelectorAll('.msg-row').forEach((d, i) => d.dataset.i = i);
+  fl.innerHTML = '<div class="col">' + c.messages.map((m, i) => (i === cutAt ? '<div class="cut">The model no longer holds what is above this line</div>' : '') + row(m, i)).join('') + (C.err ? `<div class="oops">${esc(C.err)} <button type="button" data-a="retry">Try again</button></div>` : '') + (C.owes && D.on ? `<div class="msg-row bot"><div class="by"><b>${esc(nice(D.on))}</b></div><p class="mid">It answers as soon as it is here: <span class="num" id="soon">${esc(howFar())}</span></p></div>` : '') + '</div>';
+  fl.querySelectorAll('.msg-row').forEach((d, i) => d.dataset.i = i); Eye.place();
   if (near) el.scrollTop = el.scrollHeight;
-  const f = el.querySelector('textarea.fix'); if (f) { fit(f); f.focus(); f.oninput = () => fit(f); }
+  const f = fl.querySelector('textarea.fix'); if (f) { fit(f); f.focus(); f.oninput = () => fit(f); }
 }
 function fit(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 260) + 'px'; }
 $('thread').onclick = async e => {
@@ -144,6 +158,7 @@ $('thread').onclick = async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const act = b.dataset.a;
   if (act === 'retry') { C.err = null; return reply(); }
   const r = b.closest('.msg-row'), i = +r.dataset.i, m = C.chat.messages[i];
+  if (m.role === 'scene' || m.role === 'token') return act3d(act, m, b);
   if (act === 'copy') return copy(m.role === 'user' ? m.content : alt(m).content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, ''));
   if (C.live || C.learning) return toast('Let it finish first.');
   if (act === 'edit' || act === 'fix') { C.edit = i; paintThread(); }
@@ -173,24 +188,35 @@ T.event.listen('chat', e => {
 });
 /** Answer the last question, or the one before message `i` again, as one more version of that answer. */
 async function reply(i) {
-  if (!S.model) { pop('whoPop', false); $('who').click(); return toast('Choose a model first.'); }
+  if (!S.model) return null;
   const c = C.chat; if (i == null) { c.messages.push({ role: 'assistant', alts: [], at: 0 }); i = c.messages.length - 1; }
-  const m = c.messages[i], base = S.trained && side === 'base', id = newId(); C.err = null;
-  C.live = { id, i, text: '', by: base ? short(S.model.name) : mineName(), base }; c.model = mineName(); c.dir = S.model.run || S.model.dir;
+  const m = c.messages[i], base = S.trained && side === 'base', id = newId(); C.err = null; Eye.rest(true);
+  C.live = { id, i, text: '', by: base ? nice(S.model.name) : mineName(), base }; c.model = mineName(); c.dir = S.model.run || S.model.dir;
   busy(true); paintThread(true); const o = c.opt || C.opt;
-  const messages = c.messages.slice(0, i).map(x => ({ role: x.role, content: x.role === 'user' ? x.content : alt(x).content }));
+  const messages = c.messages.slice(0, i).filter(spoken).map(x => ({ role: x.role, content: x.role === 'user' ? x.content : alt(x).content }));
   const r = await invoke('chat', { opts: { id, messages, system: o.system, max: o.max, temperature: o.temp, top_p: 0.95, adapter: !base, seed: Math.floor(Math.random() * 1e9) } }).catch(e => { C.err = String(e); return null; });
-  const live = C.live; C.live = null; busy(false);
+  const live = C.live; C.live = null; busy(false); Eye.rest(false);
   if (r) { m.alts.push({ content: r.text.trim(), by: live.by, base, tok_s: r.tok_s, end: r.end }); m.at = m.alts.length - 1; c.from = r.dropped || 0; }
   else if (!m.alts.length) c.messages.splice(i, 1);
   c.updated = now(); paintThread(); lessonBar(); await save(); listChats(); return r;
 }
+const ADR = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/, IN3D = /^\s*(draw|render|sculpt|dessine|dessines|modélise|modelise)\b(?!.*\b(conclusion|comparison|comparaison|parallel|line between)\b)|\b(in|en) 3d\b|^\s*3d\b/i;
+/** One box for all of it: a contract is checked, a scene is drawn, the rest is for the model. */
 async function send() {
-  const v = $('say').value.trim(); if (!v || C.live || C.learning) return; if (!S.model) return $('who').click();
+  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning) return; const adr = ADR.exec(v), scene = !adr && (C.to3d || IN3D.test(v)), talk = !adr && !scene;
+  if (talk && !S.model && !D.on) { const f = $('firstGet'); toast('Get your AI first, or turn on 3D scene.'); if (f) f.focus(); else go('model'); return; } if (talk && !S.model && C.owes) return toast('It answers this one first.');
   $('say').value = ''; fit($('say')); C.edit = -1; C.err = null; C.learned = null;
   if (!C.chat) C.chat = { id: newId(), title: v.replace(/\s+/g, ' ').slice(0, 60), created: now(), opt: { ...C.opt }, messages: [] };
-  C.chat.messages.push({ role: 'user', content: v }); return reply();
+  C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : '3d' }) });
+  if (adr) return tokenHere(adr[0]); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
+  if (!S.model) { C.owes = true; paintThread(true); save(); return; } return reply();
 }
+/** The question that waited for the model. */
+function owed() { if (!C.owes) return; C.owes = false; const c = C.chat; if (c && c.messages.length && c.messages.at(-1).to == null && c.messages.at(-1).role === 'user' && !C.live) reply(); }
+function placeholder() { $('say').placeholder = C.to3d ? C.chat && C.chat.messages.some(m => m.role === 'scene') ? 'Change it, or ask for something else' : 'Say what you want to see' : S.model || D.on ? S.model && !S.model.chat ? 'Start a sentence' : 'Ask anything, or paste the contract of a token' : 'Paste the contract of a token, or turn on 3D scene'; }
+/** What you write is a scene, until it is turned off. */
+function mode3d(on, still) { if (C.to3d !== on) { C.to3d = on; $('to3d').setAttribute('aria-pressed', on); if (on) Eye.open(); if (!still) paintThread(); } placeholder(); }
+$('to3d').onclick = () => { mode3d(!C.to3d); $('say').focus(); };
 function busy(on) { $('sendBtn').hidden = on; $('haltBtn').hidden = !on; $('who').disabled = on; }
 $('ask').onsubmit = e => { e.preventDefault(); send(); };
 $('haltBtn').onclick = () => invoke('stop');
@@ -199,8 +225,8 @@ $('say').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposi
 document.addEventListener('keydown', e => {
   if (!$('v-chat').classList.contains('on')) return;
   if (e.key === 'Escape') { if (C.live) invoke('stop'); else { pop('', false); if (C.edit >= 0) { C.edit = -1; paintThread(); } } }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newChat(); }
 });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newChat(); } });
 
 // ---------- lessons: what it got wrong becomes what it knows ----------
 const lessons = () => C.chat ? C.chat.messages.filter(m => m.role === 'assistant' && m.alts.length && alt(m).lesson) : [];
@@ -221,7 +247,7 @@ T.event.listen('train', e => {
 $('lessonGo').onclick = async () => {
   if (C.live) return toast('Let it finish first.'); const c = C.chat, o = c.opt || C.opt; await save();
   let end = 0; c.messages.forEach((m, i) => { if (m.role === 'assistant' && m.alts.length && alt(m).lesson) end = i + 1; });
-  const messages = c.messages.slice(0, end).map(m => m.role === 'user' ? { role: 'user', content: m.content } : { role: 'assistant', content: alt(m).content, weight: alt(m).lesson ? 1 : 0 });
+  const messages = c.messages.slice(0, end).filter(spoken).map(m => m.role === 'user' ? { role: 'user', content: m.content } : { role: 'assistant', content: alt(m).content, weight: alt(m).lesson ? 1 : 0 });
   if (o.system.trim()) messages.unshift({ role: 'system', content: o.system });
   C.learning = { step: 0, done: 0 }; $('who').disabled = $('sendBtn').disabled = true; lessonBar();
   const d = await invoke('add_lessons', { id: c.id, name: c.title, messages }).catch(fail); if (d) showData(d);

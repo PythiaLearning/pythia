@@ -25,10 +25,19 @@ The same code runs on the CPU (multithreaded), on any GPU through wgpu (Vulkan, 
 frozen base in f16, 8-bit or 4-bit), in a desktop app, and in WebAssembly, so a model can be trained inside a
 web page with nothing installed and no data leaving the device.
 
+**The app opens on a chat.** Ask, say what you want to see in 3D, or paste the contract of a token: it is one box, and
+everything happens on your computer. The first time, one button gets a model that suits it.
+
+<p align="center">
+  <img src="docs/app-chat.webp" alt="The Pythia desktop app: a chat on your own computer, with a cat in sunglasses drawn in 3D in the conversation" width="100%">
+</p>
+
+When an answer is wrong, write the right one and it learns it there. To teach it more, give it your notes, posts or chats:
+
 <p align="center">
   <img src="docs/app-teach.webp" alt="The Pythia desktop app training on a folder of news articles, with the held-out loss falling from 4.97 to 3.59" width="100%">
 </p>
-<p align="center"><sub>The desktop app training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 25 seconds, on two CPU cores.</sub></p>
+<p align="center"><sub>Training on 170,000 characters of news: held-out loss from 4.97 to 3.59 in 25 seconds, on two CPU cores.</sub></p>
 
 **In a terminal, type `pythia`.** Pick a model with the arrows, talk to it, write the answer it should have
 given, and it learns it on the spot.

@@ -99,11 +99,17 @@ fn write_json(p: &Path, v: &Value) -> Res<()> {
     let t = p.with_extension("part"); fs::write(&t, serde_json::to_string_pretty(v).unwrap()).and_then(|_| fs::rename(&t, p)).map_err(|e| format!("{}: {e}", p.display()))
 }
 
+/// One chat without its messages, read again only when its file changed: a scene in 3D keeps its picture there.
+fn card(p: &Path) -> Option<Value> {
+    static SEEN: Mutex<Vec<(PathBuf, SystemTime, Value)>> = Mutex::new(vec![]);
+    let at = fs::metadata(p).ok()?.modified().ok()?; let mut s = SEEN.lock().unwrap_or_else(|e| e.into_inner()); if let Some(x) = s.iter().find(|x| x.0 == p && x.1 == at) { return Some(x.2.clone()) }
+    let c = read_json(p)?; let v = json!({"id": p.file_stem().unwrap().to_string_lossy(), "title": c["title"], "updated": c["updated"], "model": c["model"]}); s.retain(|x| x.0 != p); s.push((p.to_path_buf(), at, v.clone())); Some(v)
+}
 /// The chats kept here, the latest first, without their messages.
 #[tauri::command]
 pub fn chats(app: AppHandle) -> Vec<Value> {
     let mut v: Vec<Value> = fs::read_dir(chats_dir(&app)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "json"))
-        .filter_map(|p| read_json(&p).map(|c| json!({"id": p.file_stem().unwrap().to_string_lossy(), "title": c["title"], "updated": c["updated"], "model": c["model"]}))).collect();
+        .filter_map(|p| card(&p)).collect();
     v.sort_by(|a, b| b["updated"].as_f64().unwrap_or(0.0).total_cmp(&a["updated"].as_f64().unwrap_or(0.0))); v
 }
 #[tauri::command]
