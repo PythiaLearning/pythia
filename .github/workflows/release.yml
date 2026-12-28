@@ -37,11 +37,43 @@ jobs:
         env:
           ONLY: ${{ inputs.only || 'all' }}
         run: |
-          all='[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"macos-15-intel","target":"aarch64-apple-darwin"},{"os":"macos-15-intel","target":"x86_64-apple-darwin"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}]'
-          echo "matrix=$(jq -c --arg o "$ONLY" '({"windows":"windows","macos":"apple","linux":"linux"}[$o]) as $k | [.[] | select($o == "all" or (.target | contains($k)))]' <<< "$all")" >> "$GITHUB_OUTPUT"
+          all='[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}]'
+          echo "matrix=$(jq -c --arg o "$ONLY" '({"windows":"windows","linux":"linux"}[$o]) as $k | [.[] | select($o == "all" or (.target | contains($k)))]' <<< "$all")" >> "$GITHUB_OUTPUT"
+
+  # the Mac app and command, for Apple silicon and Intel, built on Linux: GitHub has no Mac to spare for this repository
+  mac:
+    if: inputs.only == 'all' || inputs.only == 'macos'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mac
+      - name: Tools
+        run: |
+          pip install --user ziglang==0.17.1 cargo-zigbuild
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' | sudo tee /usr/local/bin/zig > /dev/null; sudo chmod +x /usr/local/bin/zig
+          v=0.29.0; curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$v/apple-codesign-$v-x86_64-unknown-linux-musl.tar.gz" | sudo tar xz -C /usr/local/bin --strip-components=1 "apple-codesign-$v-x86_64-unknown-linux-musl/rcodesign"
+      - run: desktop/mac/build.sh aarch64-apple-darwin "$TAG" out && desktop/mac/build.sh x86_64-apple-darwin "$TAG" out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: out/*.gz
+      - name: Add to the release, or to its draft
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --title "Pythia $TAG" --target "$GITHUB_SHA" --notes "Pythia $TAG"
+          gh release upload "$TAG" out/*.gz --clobber
+          if [ -f "docs/releases/$TAG.md" ]; then gh release edit "$TAG" --notes-file "docs/releases/$TAG.md"; fi
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true ]; then gh release edit "$TAG" --target "$GITHUB_SHA"; fi
 
   build:
     needs: plan
+    if: inputs.only != 'macos'
     strategy:
       fail-fast: false
       matrix:
