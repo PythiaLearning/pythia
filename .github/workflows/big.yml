@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, run: lab_quality.sh, ppl: "8", kinds: "avx2", rp: "0" }
+          - { os: ubuntu-latest, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, run: lab_quality.sh, ppl: "20", kinds: "", rp: "0" }
           - { os: ubuntu-24.04-arm, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, run: lab_quality.sh, ppl: "", kinds: "", rp: "1" }
           - { os: ubuntu-latest, name: 30B, url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507, run: lab_paging.sh, ppl: "", kinds: "", rp: "0" }
     runs-on: ${{ matrix.os }}
@@ -20,18 +20,19 @@ jobs:
         with: { key: "${{ matrix.os }}" }
       - uses: actions/cache@v4
         id: lc
-        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-${{ matrix.os }}-1" }
+        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-${{ matrix.os }}-all" }
       - name: llama.cpp
         if: steps.lc.outputs.cache-hit != 'true'
         run: |
           git clone -q https://github.com/ggml-org/llama.cpp ~/lc && cd ~/lc && git checkout -q 5c9cd370bbf6c9fa4aaf4a73fd28c89df47d6098
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF > cfg.log && grep -E "march|mcpu|variant" cfg.log; cmake --build build -j4 --target llama-bench llama-perplexity llama-completion 2>&1 | tail -1
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON > cfg.log && grep -E "variant" cfg.log; cmake --build build -j4 2>&1 | tail -1
       - name: build
         run: |
-          B="cargo build --release -p pythia-core --features parallel"; cp crates/core/src/big.rs /tmp/big.rs
-          python3 lab_patch.py && $B --example surprise --example speed && cp target/release/examples/surprise /tmp/surprise && cp target/release/examples/speed /tmp/speedr; cp /tmp/big.rs crates/core/src/big.rs
-          python3 lab_prof.py && cp lab_speedp.rs crates/core/examples/speedp.rs && $B --example speedp && cp target/release/examples/speedp /tmp/speedp; cp /tmp/big.rs crates/core/src/big.rs; rm crates/core/examples/speedp.rs
-          touch crates/core/src/big.rs; $B --examples && cargo test --release -p pythia-core --features parallel
+          B="cargo build --release -p pythia-core --features parallel"; cp crates/core/src/big.rs /tmp/big.rs; X=target/release/examples; E=crates/core/examples; back() { cp /tmp/big.rs crates/core/src/big.rs; touch crates/core/src/big.rs; rm -f $E/kl.rs $E/speedp.rs; }
+          python3 lab_patch.py && cp lab_kl.rs $E/kl.rs && $B --example kl && cp $X/kl /tmp/kl; back
+          python3 lab_prof.py && cp lab_speedp.rs $E/speedp.rs && $B --example speedp && cp $X/speedp /tmp/speedp; back
+          sed -i 's/use crate::crew::{each as each_job, rows};/use crate::util::{pfor as each_job, prows as rows};/' crates/core/src/big.rs && $B --example speed && cp $X/speed /tmp/speed_rayon; back
+          $B --examples && cargo test --release -p pythia-core --features parallel && cargo build --release -p pythia-cli
       - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
       - run: bash ${{ matrix.run }} ${{ matrix.name }}
         env: { PPL: "${{ matrix.ppl }}", KINDS: "${{ matrix.kinds }}", RP: "${{ matrix.rp }}" }
