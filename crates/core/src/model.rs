@@ -237,6 +237,7 @@ impl Model {
     /// a model of 1.5 billion weights takes 1.7 GB and not 6. Small models stay as they are.
     pub fn quicken(&mut self) -> Res<()> {
         if self.fast.is_some() || self.big.is_some() { self.release(); return Ok(()) } if self.cfg.moe.is_some() || std::env::var_os("PYTHIA_BIG").is_some() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
+        #[cfg(not(target_arch = "wasm32"))] if self.cfg.moe.is_some() && crate::shelf::free().is_some_and(|f| self.n_params() / 8 * 9 > f) { return Err(format!("this model takes {:.0} GB of memory from these files. Its 4-bit GGUF file (Q4_K_M), named model.gguf in the same folder, runs in much less", self.n_params() as f64 * 1.125e-9)) }
         if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
         let mut v = Vec::with_capacity(self.p.len());
         for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.is_router(i) { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
@@ -660,6 +661,11 @@ impl Model {
         let start = |x: &mut [f32]| match h { Some((_, h)) => x[..nd].copy_from_slice(&h[..nd]), None => self.embed_rows(&ids[..n], x) };
         assert!(t <= self.rope_len, "sequence length {t} exceeds rope table {}", self.rope_len);
         let train = g.is_some(); if train { self.can_learn().unwrap() }
+        if let (Some(big), false, None) = (&self.big, train, h) {
+            let v = self.cfg.vocab; let (mut sum, mut cnt) = (0f64, 0); for s in 0..b { let lg = big.infer(self, &ids[s * t..(s + 1) * t], &mut Said::default(), 0, t);
+                for (r, y) in lg.chunks_exact(v).zip(&tgt[s * t..(s + 1) * t]) { if *y >= 0 { let mx = vmax(r); sum += r.iter().map(|x| ((x - mx) as f64).exp()).sum::<f64>().ln() - (r[*y as usize] - mx) as f64; cnt += 1 } } }
+            return (sum, cnt)
+        }
         if !train {
             let mut x = std::mem::take(&mut ws.x); ensure(&mut x, nd); start(&mut x);
             for l in l0..nl { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }

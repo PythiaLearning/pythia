@@ -51,6 +51,8 @@ impl Guess {
 
 /// How many tokens of a prompt are read at once: a long conversation then never needs one huge attention table.
 pub const READ: usize = 512;
+/// The same for a model used in place: with more tokens at once each expert has more of them, and comes from the disk once for all.
+pub const READ_BIG: usize = 2048;
 /// How many tokens `have` and `want` share from the start, leaving at least the last one of `want` to read.
 pub fn shared(have: &[u32], want: &[u32]) -> usize {
     have.iter().zip(want).take_while(|(a, b)| a == b).count().min(want.len().saturating_sub(1))
@@ -71,7 +73,7 @@ pub fn generate_in(m: &mut Model, se: &mut Session, prompt: &[u32], max: usize, 
     let mut ws = Ws::new(); let mut rng = Rng::new(seed); let kept = shared(&se.ids, prompt);
     se.kv.len = kept; se.ids.truncate(kept);
     let mut out = vec![]; let mut lg = vec![]; let mut hist: Vec<u32> = prompt.to_vec();
-    for c in prompt[kept..].chunks(READ) { lg = m.infer(c, &mut se.kv, &mut ws); se.ids.extend(c); }
+    for c in prompt[kept..].chunks(if m.is_big() { READ_BIG } else { READ }) { lg = m.infer(c, &mut se.kv, &mut ws); se.ids.extend(c); }
     if lg.is_empty() { return (out, kept) }
     let (v, mut guess, mut ahead) = (m.cfg.vocab, Guess { sure: 0.6 }, std::collections::VecDeque::<u32>::new()); // `ahead`: tokens already read, whose logits follow in `lg`
     let guesses = m.is_big() && std::env::var_os("PYTHIA_NO_GUESS").is_none();

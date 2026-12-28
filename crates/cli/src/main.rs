@@ -104,6 +104,8 @@ fn load_to_answer(dir: &Path, a: &Args) -> (Model, Tokenizer) {
 }
 fn load(dir: &Path, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if scratch { return (Model::random(ok(io::load_config(dir)), seed), ok(io::load_tokenizer(dir))) }
+    // a large mixture of experts is never opened in full
+    if ok(io::load_config(dir)).moe.is_some() { let (mut m, tok) = ok(io::load_dir_lazy(dir)); if m.n_params() > 1_000_000_000 { ok(m.quicken()); return (m, tok) } }
     ok(io::load_dir(dir))
 }
 fn load_adapter(m: &mut Model, dir: &Path) {
@@ -512,6 +514,10 @@ fn pull(a: &Args) { let out = pull_repo(a.p(1, "model id, e.g. HuggingFaceTB/Smo
 
 fn pull_repo(repo: &str, base: &str) -> PathBuf {
     let out = Path::new(base).join(repo.replace('/', "--")); fs::create_dir_all(&out).ok();
+    // the large mixtures of experts are used from their 4-bit file, straight to the disk
+    if repo.contains("-A3B") && io::light(repo).is_some() {
+        let (tell, told) = std::sync::mpsc::channel(); std::thread::scope(|s| { s.spawn(move || for t in told { if let brain::Tell::Download { file, done, total } = t { eprint!("\r  {file}: {} / {}   ", file_size(done as usize), file_size(total as usize)) } }); let r = brain::download(repo, &out, &std::sync::atomic::AtomicBool::new(false), &tell); drop(tell); ok(r) }); eprintln!(); return out;
+    }
     let get = |f: &str| -> Option<Vec<u8>> {
         let url = format!("https://huggingface.co/{repo}/resolve/main/{f}");
         let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }

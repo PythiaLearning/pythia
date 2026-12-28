@@ -31,7 +31,7 @@ fn ago(t: u64) -> String { let s = now().saturating_sub(t); match s { 0..=89 => 
 fn short(n: &str) -> String { n.rsplit('/').next().unwrap_or(n).to_string() }
 fn when(d: &Path) -> u64 { d.file_name().and_then(|n| n.to_string_lossy().rsplit_once('-').and_then(|x| u64::from_str_radix(x.1, 16).ok())).unwrap_or(0) }
 
-const GET: [(&str, &str); 6] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB")];
+const GET: [(&str, &str); 7] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "18.6 GB, by far the best one: 16 GB of memory and a fast disk")];
 
 /// The rules a token is checked against, kept beside the models.
 pub fn desk() -> Desk { Desk::open(&home()) }
@@ -77,23 +77,24 @@ pub fn from_arg(a: &str) -> Choice {
     Choice { name: a.into(), dir: home().join("models").join(f), kind: Kind::Get, note: String::new(), on: None, chat: None }
 }
 
-fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
+pub fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
     let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into()); fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let from = |url: String, f: &str, need: bool| -> Res<bool> {
         let dest = out.join(f); if dest.exists() { return Ok(true) }
-        let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }
+        // what is left of a large file that was stopped is not downloaded again
+        let tmp = out.join(format!("{f}.part")); let had = fs::metadata(&tmp).map_or(0, |m| m.len()); let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) } if had > 0 { req = req.set("Range", &format!("bytes={had}-")) }
         let r = match req.call() {
-            Ok(r) => r, Err(ureq::Error::Status(404, _)) if !need => return Ok(false),
+            Ok(r) => r, Err(ureq::Error::Status(416, _)) if had > 0 => { fs::remove_file(&tmp).ok(); return Err(format!("{f}: the download did not fit together. Try again")) } Err(ureq::Error::Status(404, _)) if !need => return Ok(false),
             Err(ureq::Error::Status(401 | 403, _)) => return Err(format!("{repo} needs a Hugging Face account and accepted terms. Set HF_TOKEN and try again")), Err(ureq::Error::Status(404, _)) => return Err(format!("{repo} was not found on Hugging Face")), Err(e) => return Err(format!("{f}: {e}")),
         };
-        let total = r.header("Content-Length").and_then(|x| x.parse().ok()).unwrap_or(0); let tmp = out.join(format!("{f}.part")); let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-        let (mut rd, mut b, mut done, mut last) = (r.into_reader(), vec![0u8; 1 << 20], 0u64, Instant::now());
+        let on = r.status() == 206; let mut done = if on { had } else { 0 }; let total = r.header("Content-Length").and_then(|x| x.parse::<u64>().ok()).map_or(0, |n| n + done); let mut w = fs::OpenOptions::new().create(true).write(true).append(on).truncate(!on).open(&tmp).map_err(|e| e.to_string())?;
+        let (mut rd, mut b, mut last) = (r.into_reader(), vec![0u8; 1 << 20], Instant::now());
         loop {
-            if stop.load(Ordering::SeqCst) { drop(w); fs::remove_file(&tmp).ok(); return Err("Download stopped".into()) }
+            if stop.load(Ordering::SeqCst) { drop(w); if done < 1 << 28 { fs::remove_file(&tmp).ok(); } return Err("Download stopped".into()) }
             let n = rd.read(&mut b).map_err(|e| e.to_string())?; if n == 0 { break } w.write_all(&b[..n]).map_err(|e| e.to_string())?; done += n as u64;
             if last.elapsed().as_millis() > 80 { last = Instant::now(); tell.send(Tell::Download { file: f.into(), done, total }).ok(); }
         }
-        drop(w); fs::rename(&tmp, &dest).map_err(|e| e.to_string())?; Ok(true)
+        drop(w); if total > 0 && done < total { return Err("The connection was lost. Try again: it goes on from where it stopped".into()) } fs::rename(&tmp, &dest).map_err(|e| e.to_string())?; Ok(true)
     };
     let get = |f: &str, need: bool| from(format!("{base}/{repo}/resolve/main/{f}"), f, need);
     get("config.json", true)?; get("tokenizer.json", true)?; for f in ["tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { get(f, false)?; }
