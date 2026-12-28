@@ -43,6 +43,18 @@ fn fit(l: &Loaded, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res<
     }
 }
 
+/// The same for somebody else's conversation.
+pub fn encode_turns(l: &Loaded, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res<(Vec<u32>, usize)> { fit(l, system, msgs, ctx, max) }
+/// Go on from `ids` on the device the weights are on, keeping in mind what was already read.
+#[allow(clippy::too_many_arguments)]
+pub fn speak(m: &mut Model, gpu: &mut Option<GpuModel>, mind: &mut Mind, dev: Dev, ids: &[u32], ad: bool, max: usize, s: &Sampler, seed: u64, stops: &[u32], on: &mut dyn FnMut(u32) -> bool) -> (Vec<u32>, usize) {
+    let ad = ad && m.lora_r > 0; if mind.adapter != ad { *mind = Mind { adapter: ad, ..Default::default() } }
+    match dev {
+        Dev::Gpu(_) => { let g = gpu.as_mut().unwrap(); g.lora_on = ad; let mut se = mind.gpu.take().unwrap_or_else(|| g.session()); let o = g.generate_in(&mut se, ids, max, s, seed, stops, on); mind.gpu = Some(se); g.lora_on = m.lora_r > 0; o }
+        Dev::Cpu => { let on0 = m.lora_on; m.lora_on = ad; let mut se = mind.cpu.take().unwrap_or_else(|| Session::new(m)); let o = generate_in(m, &mut se, ids, max, s, seed, stops, on); mind.cpu = Some(se); m.lora_on = on0; o }
+    }
+}
+
 /// Answer the last message of a conversation, streaming the text as `chat` events.
 #[tauri::command]
 pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
@@ -51,11 +63,10 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         let mut guard = st.lock(); let e = &mut *guard;
         let l = e.cur.as_mut().ok_or("Open a model first.")?;
         if opts.messages.last().map_or(true, |m| m["role"] != "user" || m["content"].as_str().map_or(true, |s| s.trim().is_empty())) { return Err("Write a message first.".into()) }
-        let ad = opts.adapter && l.trained && l.m.lora_r > 0; let dev = l.ready(&e.compute)?;
-        if l.mind.adapter != ad { l.mind = Mind { adapter: ad, ..Default::default() } }
+        let ad = opts.adapter && l.trained; let dev = l.ready(&e.compute)?;
         let ctx = l.context(dev);
         let max = opts.max.clamp(1, ctx); let (ids, dropped) = fit(l, &opts.system, &opts.messages, ctx, max)?; let max = max.min(ctx - ids.len() - 1);
-        let stops = l.tpl.as_ref().map_or_else(|| l.m.cfg.eos.clone(), |t| t.stop_tokens(&l.tok, &l.m.cfg.eos));
+        let stops = l.stops();
         let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: 1.1 };
 
         let (tok, stop, id) = (&l.tok, &st.stop, &opts.id); let t0 = Instant::now(); let mut first = None; let mut acc: Vec<u32> = vec![]; let mut last = Instant::now();
@@ -68,16 +79,7 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
             }
             !stop.load(Ordering::SeqCst)
         };
-        let (out, kept) = match dev {
-            Dev::Gpu(_) => {
-                let g = l.gpu.as_mut().unwrap(); g.lora_on = ad; let mut se = l.mind.gpu.take().unwrap_or_else(|| g.session());
-                let o = g.generate_in(&mut se, &ids, max, &s, opts.seed, &stops, &mut on); l.mind.gpu = Some(se); g.lora_on = l.m.lora_r > 0; o
-            }
-            Dev::Cpu => {
-                let on0 = l.m.lora_on; l.m.lora_on = ad; let mut se = l.mind.cpu.take().unwrap_or_else(|| Session::new(&l.m));
-                let o = generate_in(&mut l.m, &mut se, &ids, max, &s, opts.seed, &stops, &mut on); l.mind.cpu = Some(se); l.m.lora_on = on0; o
-            }
-        };
+        let (out, kept) = speak(&mut l.m, &mut l.gpu, &mut l.mind, dev, &ids, ad, max, &s, opts.seed, &stops, &mut on);
         let secs = first.map_or(0.0, |f| f.elapsed().as_secs_f64()); let stopped = stop.load(Ordering::SeqCst);
         Ok(json!({"text": l.tok.decode(&out, true), "tokens": out.len(), "tok_s": if out.len() > 1 && secs > 0.0 { (out.len() - 1) as f64 / secs } else { 0.0 },
             "wait": first.map_or(0.0, |f| f.duration_since(t0).as_secs_f64()), "prompt": ids.len(), "kept": kept, "dropped": dropped, "context": ctx,
@@ -94,7 +96,7 @@ fn chat_file(app: &AppHandle, id: &str) -> Res<PathBuf> {
 }
 fn read_json(p: &Path) -> Option<Value> { serde_json::from_str(&fs::read_to_string(p).ok()?).ok() }
 /// Write next to the file, then swap: a crash never leaves half a chat.
-fn write_json(p: &Path, v: &Value) -> Res<()> {
+pub fn write_json(p: &Path, v: &Value) -> Res<()> {
     if let Some(d) = p.parent() { fs::create_dir_all(d).map_err(|e| e.to_string())? }
     let t = p.with_extension("part"); fs::write(&t, serde_json::to_string_pretty(v).unwrap()).and_then(|_| fs::rename(&t, p)).map_err(|e| format!("{}: {e}", p.display()))
 }
@@ -143,7 +145,7 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
     let title = next_title(if resume { l.title.as_deref() } else { None }, &l.name, &e.data);
 
     if !resume { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
-    l.off_gpu(); l.trained = false; l.run = None; l.title = None;
+    let from = share::id(l); l.off_gpu(); l.trained = false; l.run = None; l.title = None;
     let dev = resolve(&e.compute, l.m.n_params()); if dev == Dev::Cpu { l.m.materialize()? }
     let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
     app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": ls.steps(), "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": ls.tokens, "held": false})).ok();
@@ -165,7 +167,7 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
     io::save_adapter_dir(&l.m, &l.name, &out)?;
     fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok();
     write_json(&out.join("train_log.json"), &json!({"title": title, "base": l.dir, "device": dev_label(dev), "lessons": n, "base_val": v0, "best_val": v1, "steps": step, "secs": secs})).ok();
-    l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(title.clone());
+    l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(title.clone()); share::opened(app, &share::id(l), resume.then_some(&from[..]));
     let r = json!({"phase": "done", "base_val": v0, "best_val": v1, "steps": step, "stopped": stopped, "held": false, "lessons": n, "title": title, "out": out, "secs": secs});
     app.emit("train", r.clone()).ok(); Ok(r)
 }

@@ -30,16 +30,19 @@ use tauri::{AppHandle, Emitter, Manager};
 mod talk;
 mod tokens;
 mod pyth;
+mod share;
 use talk::Mind;
 
 type Res<T> = Result<T, String>;
 
 // ---------- state ----------
 
-struct Loaded { dir: PathBuf, name: String, m: Model, tok: Tokenizer, tpl: Option<ChatTemplate>, gpu: Option<GpuModel>, run: Option<PathBuf>, trained: bool, title: Option<String>, mind: Mind }
+struct Loaded { dir: PathBuf, name: String, m: Model, tok: Tokenizer, tpl: Option<ChatTemplate>, gpu: Option<GpuModel>, run: Option<PathBuf>, trained: bool, title: Option<String>, mind: Mind, /** what visitors of a shared AI are saying to it */ visitor: Mind }
 impl Loaded {
     /// Forget the copy on the graphics card, and the conversation that was read with it.
-    fn off_gpu(&mut self) { self.gpu = None; self.mind = Mind::default() }
+    fn off_gpu(&mut self) { self.gpu = None; self.mind = Mind::default(); self.visitor = Mind::default() }
+    /// The tokens that end an answer.
+    fn stops(&self) -> Vec<u32> { self.tpl.as_ref().map_or_else(|| self.m.cfg.eos.clone(), |t| t.stop_tokens(&self.tok, &self.m.cfg.eos)) }
     /// Put the weights where the answers will be computed.
     fn ready(&mut self, c: &Compute) -> Res<Dev> {
         let dev = resolve(c, self.m.n_params());
@@ -64,17 +67,25 @@ impl Default for Compute { fn default() -> Self { Compute { device: "auto".into(
 struct Engine { cur: Option<Loaded>, data: Vec<Source>, compute: Compute }
 
 #[derive(Default)]
-struct St { eng: Mutex<Engine>, stop: AtomicBool, busy: AtomicBool, /** a model on its way: the chat goes on meanwhile */ getting: AtomicBool, enough: AtomicBool }
+struct St { eng: Mutex<Engine>, stop: AtomicBool, busy: AtomicBool, /** a model on its way: the chat goes on meanwhile */ getting: AtomicBool, enough: AtomicBool, /** the AI that visitors can talk to */ share: Mutex<Option<share::Sharing>> }
 impl St { fn lock(&self) -> MutexGuard<'_, Engine> { self.eng.lock().unwrap_or_else(|p| p.into_inner()) } }
 
 /// Only one heavy job at a time: loading, training, generating, exporting.
-struct Busy<'a>(&'a AtomicBool);
+struct Busy<'a>(&'a AtomicBool, /** for a visitor */ bool);
 impl<'a> Busy<'a> {
     fn take(b: &'a AtomicBool) -> Res<Busy<'a>> {
-        if b.swap(true, Ordering::SeqCst) { Err("Pythia is still busy with the previous task.".into()) } else { Ok(Busy(b)) }
+        if !b.swap(true, Ordering::SeqCst) { return Ok(Busy(b, false)) }
+        // an answer to a visitor makes room for whoever sits here
+        if share::GUEST.load(Ordering::SeqCst) {
+            share::WANT.fetch_add(1, Ordering::SeqCst); let t = Instant::now(); let mut ok = false;
+            while t.elapsed().as_secs() < 20 && (ok || share::GUEST.load(Ordering::SeqCst) || !b.load(Ordering::SeqCst)) { if !b.swap(true, Ordering::SeqCst) { ok = true; break } std::thread::sleep(std::time::Duration::from_millis(3)) }
+            share::WANT.fetch_sub(1, Ordering::SeqCst); if ok { return Ok(Busy(b, false)) }
+        }
+        Err("Pythia is still busy with the previous task.".into())
     }
+    fn take_for_guest(b: &'a AtomicBool) -> Res<Busy<'a>> { if b.swap(true, Ordering::SeqCst) { Err("busy".into()) } else { share::GUEST.store(true, Ordering::SeqCst); Ok(Busy(b, true)) } }
 }
-impl Drop for Busy<'_> { fn drop(&mut self) { self.0.store(false, Ordering::SeqCst) } }
+impl Drop for Busy<'_> { fn drop(&mut self) { if self.1 { share::GUEST.store(false, Ordering::SeqCst) } self.0.store(false, Ordering::SeqCst) } }
 
 fn panic_msg(e: Box<dyn std::any::Any + Send>) -> String {
     e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| "internal error".into())
@@ -207,7 +218,7 @@ async fn open_model(app: AppHandle, dir: String) -> Res<ModelInfo> {
         let name = if Some(&d) == demo_dir(&app).as_ref() { "Pythia 3M".to_string() } else { d.file_name().map(|s| s.to_string_lossy().replacen("--", "/", 1)).unwrap_or_else(|| "model".into()) };
         if let Some(r) = &run { io::load_adapter_dir(&mut m, r)? }
         let mut e = st.lock();
-        let l = Loaded { dir: d, name, m, tok, tpl, gpu: None, trained: run.is_some(), title: run.as_deref().map(talk::title_of), run, mind: Mind::default() };
+        let l = Loaded { dir: d, name, m, tok, tpl, gpu: None, trained: run.is_some(), title: run.as_deref().map(talk::title_of), run, mind: Mind::default(), visitor: Mind::default() }; share::opened(&app, &share::id(&l), None);
         let i = info(&l, &e.compute); e.cur = Some(l); Ok(i)
     }).await
 }
@@ -375,7 +386,7 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
         if data.val.len() < 2 { return Err("Not enough text to keep a held-out part for measuring progress. Add a little more.".into()) }
 
         let title = next_title(if opts.resume && l.trained { l.title.as_deref() } else { None }, &l.name, &e.data);
-        let known = l.run.take().filter(|_| opts.resume && l.trained).and_then(|r| fs::read(r.join("lessons.jsonl")).ok());
+        let from = share::id(l); let known = l.run.take().filter(|_| opts.resume && l.trained).and_then(|r| fs::read(r.join("lessons.jsonl")).ok());
         if !(opts.resume && l.trained && l.m.lora_r > 0) { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
         l.off_gpu(); l.trained = false; l.title = None;
         let dev = resolve(&e.compute, l.m.n_params());
@@ -422,7 +433,7 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
         io::save_adapter_dir(&l.m, &l.name, &out)?;
         if let Some(b) = known { fs::write(out.join("lessons.jsonl"), b).ok(); } // what its chats taught it stays on the list
         fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": l.dir, "device": dev_label(dev), "base_val": v0, "best_val": best, "log": log})).unwrap()).ok();
-        l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(title.clone());
+        l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(title.clone()); share::opened(&app, &share::id(l), opts.resume.then_some(&from[..]));
         let r = json!({"phase": "done", "base_val": v0, "best_val": best, "steps": step, "stopped": stopped, "held": true, "title": title, "out": out, "secs": t0.elapsed().as_secs_f64()});
         app.emit("train", r.clone()).ok(); Ok(r)
     }).await
@@ -481,8 +492,11 @@ async fn pc_test(app: AppHandle) -> Res<serde_json::Value> {
 /// Open X in the user's browser with a text ready. They read it and post it themselves.
 #[tauri::command]
 fn post_on_x(text: String) -> Res<()> {
-    let q: String = text.chars().take(600).collect::<String>().bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect(); let url = format!("https://x.com/intent/post?text={q}");
-    let (cmd, args): (&str, Vec<&str>) = if cfg!(windows) { ("rundll32", vec!["url.dll,FileProtocolHandler", &url]) } else if cfg!(target_os = "macos") { ("open", vec![&url]) } else { ("xdg-open", vec![&url]) };
+    let q: String = text.chars().take(600).collect::<String>().bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect(); browse(&format!("https://x.com/intent/post?text={q}"))
+}
+/// Open a page in the user's browser.
+fn browse(url: &str) -> Res<()> {
+    let (cmd, args): (&str, Vec<&str>) = if cfg!(windows) { ("rundll32", vec!["url.dll,FileProtocolHandler", url]) } else if cfg!(target_os = "macos") { ("open", vec![url]) } else { ("xdg-open", vec![url]) };
     std::process::Command::new(cmd).args(args).spawn().map(|_| ()).map_err(|e| format!("The browser did not open: {e}"))
 }
 
@@ -610,9 +624,9 @@ fn main() {
         // while Pyth is on the screen, closing the window leaves him there: he opens it again, or is switched off
         .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { if w.label() == "main" && w.app_handle().get_webview_window("pyth").is_some() { w.hide().ok(); api.prevent_close(); } } else if let tauri::WindowEvent::Moved(p) = e { if w.label() == "pyth" { pyth::moved(w.app_handle(), p.x, p.y) } });
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_read, share::share_file, share::share_open, share::open_page, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_read, share::share_file, share::share_open, share::open_page, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
         selftest::selftest_log, selftest::selftest_eval, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");

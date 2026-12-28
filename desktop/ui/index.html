@@ -29,7 +29,7 @@
         <button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false"><b id="whoName">Your AI</b><small id="whoSub">none yet</small></button>
         <div class="seg" id="sideSeg" role="group" aria-label="Which version answers" hidden><button type="button" data-s="mine" aria-pressed="true">Yours</button><button type="button" data-s="base" aria-pressed="false">Before training</button></div>
         <span class="gap"></span>
-        <button type="button" class="plain" id="setBtn">How it answers</button>
+        <button type="button" class="plain" id="shareBtn" hidden>Share</button><button type="button" class="plain" id="setBtn">How it answers</button>
         <div class="pop" id="whoPop" hidden></div>
         <div class="pop set" id="setPop" hidden>
           <label>What it always keeps in mind<textarea id="cSys" placeholder="You are my assistant. Answer in French, in three lines at most."></textarea></label>
@@ -62,7 +62,7 @@
           <div class="card">
             <h2>On this computer</h2>
             <div class="mlist" id="mlist"></div>
-            <button type="button" class="lnk" id="openDir">Open a folder that holds a model…</button>
+            <button type="button" class="lnk" id="openDir">Open a folder that holds a model…</button><button type="button" class="lnk" id="openShared">Open an AI somebody gave you (.pythia)…</button>
           </div>
           <div class="card">
             <h2>Get another one</h2>
@@ -207,12 +207,32 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
 <div class="film" id="pcBox" hidden><div class="filmin" role="dialog" aria-label="Can my PC train AI?">
   <div class="pcrun" id="pcRun"><h1>Can my PC train AI?</h1><p id="pcStage" role="status"></p><div class="pcbar"><i id="pcBar"></i></div><p class="mid">Pythia trains a model of 135M weights for a few seconds. Everything stays on this computer.</p><div class="row"><button class="btn hot" id="pcGo" hidden>Try again</button><button class="btn ghost" id="pcClose2">Close</button></div></div>
   <div id="pcDone" hidden><canvas id="pcCanvas"></canvas><div class="row"><button class="btn hot" id="pcPost">Post on X</button><button class="btn" id="pcSave">Save the picture…</button><button class="btn ghost" id="pcAgain">Test again</button><button class="btn ghost" id="pcClose">Close</button></div><p class="msg" id="pcMsg" role="status"></p></div></div></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle" hidden><div class="sh">
+  <button type="button" class="shx" id="shX" aria-label="Close">×</button><h2 id="shTitle"></h2>
+  <form id="shForm"><div id="shOff">
+    <p class="mid">Anyone with the link talks to it in their browser, with nothing to install. It answers from this computer while Pythia is open.</p>
+    <div class="sh2"><label>Its name<input class="field" id="shName" maxlength="60" autocomplete="off"></label><label>Made by<input class="field" id="shBy" maxlength="40" placeholder="@you" autocomplete="off"></label></div>
+    <label>Its first words<input class="field" id="shHello" maxlength="300" placeholder="Ask me anything about my club" autocomplete="off"></label>
+    <div class="shc" id="shCopyBox"><input type="checkbox" id="shCopy" checked><label for="shCopy">When this computer is off, let a small copy answer in the visitor's browser</label><p class="mid">The link then holds <button type="button" class="lnk" id="shSee"></button>. Anyone with the link can read <span id="shRead">them</span>.</p><ul id="shList" hidden></ul></div>
+    <details id="shPay"><summary>Ask to be paid for each answer</summary><div class="sh2"><label>Price, in $PYTHIA<input class="field num" id="shPrice" inputmode="decimal" placeholder="10" autocomplete="off"></label><label>Your wallet<input class="field mono" id="shWallet" placeholder="0x…" spellcheck="false" autocomplete="off"></label></div><p class="mid">Visitors send it straight to this wallet, on Robinhood Chain. Pythia takes nothing and never asks for a key. New: try it first with one small payment between two wallets of yours.</p></details>
+    <p class="msg err" id="shMsg" role="alert"></p>
+    <div class="row"><button class="btn hot" id="shGo">Make the link</button><button type="button" class="btn ghost" id="shFile">Save it as a file…</button></div>
+  </div></form>
+  <div id="shOn" hidden>
+    <p class="shn" id="shNow" role="status"></p>
+    <div class="row shl"><input class="field mono" id="shLink" readonly aria-label="The link"><button type="button" class="btn hot" id="shCopyL">Copy the link</button></div>
+    <div class="row"><button type="button" class="btn ghost" id="shPost">Post it on X</button><button type="button" class="btn ghost" id="shBoard">Put it on the board</button><button type="button" class="btn ghost" id="shVisit">See it as a visitor</button></div>
+    <p class="mid">Messages travel sealed, through public relays that cannot read them. It uses this computer to answer, one question at a time, and your own questions always go first.</p>
+    <button type="button" class="lnk" id="shStop">Stop sharing</button>
+  </div>
+</div></div>
 <div id="toast" role="status"></div>
 <script src="card.js"></script>
 <script src="skins.js"></script>
 <script src="app.js"></script>
 <script src="here.js"></script>
 <script src="chat.js"></script>
+<script src="share.js"></script>
 <script src="supply.js"></script>
 <script src="film.js"></script>
 <script src="tokens.js"></script>

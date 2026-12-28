@@ -17,6 +17,8 @@ pub mod export;
 pub mod gguf;
 pub mod io;
 pub mod xarchive;
+#[cfg(feature = "archive")]
+pub mod pack;
 pub mod eight;
 #[cfg(feature = "chat")]
 pub mod chat;

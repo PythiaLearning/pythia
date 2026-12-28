@@ -1,7 +1,7 @@
 'use strict';
 const T = window.__TAURI__;
 /** The model getting ready in the background: what needs it waits for its turn. */
-let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test'.split(' '));
+let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open'.split(' '));
 const invoke = async (c, a) => { while (warming && NEEDS.has(c)) await warming; return T.core.invoke(c, a); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -147,13 +147,13 @@ function showData(d) {
   $('dstat').textContent = !d.sources.length ? 'Nothing added yet.' : d.tokens != null ? `${d.tokens.toLocaleString()} tokens ready. One tenth is kept aside to measure progress honestly.` : `${d.chars.toLocaleString()} characters. Open a model to count tokens.`;
 }
 async function refreshData() { const s = await invoke('status').catch(() => null); if (s && !s.busy) showData(s.data); }
-async function addPaths(paths) { if (paths && paths.length) showData(await invoke('add_data', { paths, text: null }).catch(fail) || S.data); }
+async function addPaths(paths) { const mine = (paths || []).find(p => /\.pythia$/i.test(p)); if (mine) return openShared(mine); if (paths && paths.length) showData(await invoke('add_data', { paths, text: null }).catch(fail) || S.data); }
 $('addFiles').onclick = async () => { const p = await T.dialog.open({ multiple: true, title: 'Text to learn from', filters: [{ name: 'Text', extensions: ['txt', 'md', 'jsonl', 'csv', 'json', 'zip', 'js'] }] }); addPaths(Array.isArray(p) ? p : p ? [p] : []); };
 $('addText').onclick = async () => { const t = $('paste').value; if (!t.trim()) return; const d = await invoke('add_data', { paths: [], text: t }).catch(fail); if (d) { $('paste').value = ''; showData(d); } };
 $('clearData').onclick = async () => showData(await invoke('clear_data').catch(fail));
 T.webview.getCurrentWebview().onDragDropEvent(e => {
   const p = e.payload; const z = $('drop');
-  if (p.type === 'enter' || p.type === 'over') { z.classList.add('over'); if (p.type === 'enter' && go.at !== 'teach') go('teach'); }
+  if (p.type === 'enter' || p.type === 'over') { z.classList.add('over'); if (p.type === 'enter' && go.at !== 'teach' && !(p.paths || []).some(x => /\.pythia$/i.test(x))) go('teach'); }
   else if (p.type === 'drop') { z.classList.remove('over'); addPaths(p.paths); }
   else z.classList.remove('over');
 });

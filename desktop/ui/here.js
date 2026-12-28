@@ -43,6 +43,7 @@ async function sceneHere(v) {
 }
 async function act3d(act, m, b) {
   if (act === 'more') { mode3d(true, true); $('say').value = b.textContent; return send(); }
+  if (act === 'asktk') { $('say').value = b.textContent; return send(); }
   if (act === 'see') { go('tokens'); return openToken(m.address); } if (act === 'film') { go('tokens'); await openToken(m.address); return playFilm(K.rep); }
   if (Eye.at !== m) { const p = await Eye.open(); Eye.sync(); Eye.at = m; Eye.shot = 2; paintThread(); p.small(true); p.load(m); }
   if (act === 'big' || act === 'save') { go('studio'); if (act === 'save') setTimeout(() => Eye.p.save(), 250); }
@@ -51,7 +52,7 @@ async function act3d(act, m, b) {
 // ---------- a token, in the chat ----------
 function tokenRow(m) {
   if (m.wait) return `<div class="msg-row bot">${eyes}<p class="mid" id="tkHere">Reading the token…</p></div>`; if (m.err) return `<div class="msg-row bot"><p class="oops">${esc(m.err)}</p></div>`; const r = m.rep;
-  return `<div class="msg-row bot tok"><h3>${esc(r.name)} <span class="mid">${esc(r.symbol)}</span></h3><p class="mid">${esc(r.line)}</p><p class="verdict ${r.flags ? 'flag' : 'ok'}">${esc(r.verdict)}</p><ul class="checks">${r.checks.map(x => `<li class="${x.state}"><i></i><b>${esc(x.title)}</b><span>${esc(x.text)}</span></li>`).join('')}</ul><div class="acts on"><button type="button" data-a="see">See all of it</button><button type="button" data-a="film">Make a video</button></div></div>`;
+  return `<div class="msg-row bot tok"><h3>${esc(r.name)} <span class="mid">${esc(r.symbol)}</span></h3><p class="mid">${esc(r.line)}</p><p class="verdict ${r.flags ? 'flag' : 'ok'}">${esc(r.verdict)}</p><ul class="checks">${r.checks.map(x => `<li class="${x.state}"><i></i><b>${esc(x.title)}</b><span>${esc(x.text)}</span></li>`).join('')}</ul>${C.chat.messages.at(-1) === m && S.model && S.model.chat ? `<div class="ex">${['What is the biggest risk here?', 'Who holds the most?', 'Explain this report simply'].map(x => `<button type="button" data-a="asktk">${x}</button>`).join('')}</div>` : ''}<div class="acts on"><button type="button" data-a="see">See all of it</button><button type="button" data-a="film">Make a video</button></div></div>`;
 }
 async function tokenHere(address) {
   const c = C.chat, m = { role: 'token', address, wait: true }; c.messages.push(m); paintThread(true); $('sendBtn').disabled = true; const r = await checkToken(address); $('sendBtn').disabled = false; delete m.wait;
