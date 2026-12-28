@@ -11,7 +11,7 @@ function shPaint(s) {
   Object.assign(X_, s); const b = $('shareBtn'); b.classList.toggle('on', s.on); b.textContent = !s.on ? 'Share' : s.answering ? 'Answering a visitor' : s.here ? s.visitors ? `Shared, ${some(s.visitors, 'visitor')}` : 'Shared' : 'Sharing is waiting'; b.hidden = !s.on && !(S.model && S.model.chat);
   $('shOff').hidden = s.on; $('shOn').hidden = !s.on; if (!s.on) return;
   $('shNow').textContent = !s.here ? 'It waits: another AI is open. Go back to it, and it answers again.' : !s.relays ? 'Connecting…' : s.visitors ? `${some(s.visitors, 'visitor')}, ${some(s.questions, 'question')}${s.waiting ? `, ${s.waiting} waiting` : ''}` : 'Ready. Nobody has opened the link yet.'; $('shNow').classList.toggle('ok', !!(s.here && s.relays));
-  $('shTitle').textContent = `${s.opts.name} is shared`; $('shLink').value = s.link;
+  $('shTitle').textContent = `${s.opts.name} is shared`; $('shLink').value = s.link; if (shPaint.what && shPaint.what !== s.what) shKeep(s.what); shPaint.what = s.what;
 }
 async function shLook() { clearTimeout(shTimer); const s = await invoke('share_state').catch(() => null); if (s) shPaint(s); if (s && s.on) shTimer = setTimeout(shLook, 2000); }
 const shOpts = () => { const o = C.chat && C.chat.opt || C.opt; return { name: $('shName').value.trim(), by: $('shBy').value.trim(), hello: $('shHello').value.trim(), lessons: $('shCopy').checked && !!shTaught.length, system: o.system || '', temp: o.temp, price: $('shPay').open ? $('shPrice').value.trim() : '', wallet: $('shWallet').value.trim() }; };
@@ -25,9 +25,15 @@ async function shOpen() {
 $('shareBtn').onclick = shOpen; $('shSee').onclick = () => { $('shList').hidden = !$('shList').hidden; };
 $('shForm').onsubmit = async e => {
   e.preventDefault(); const b = $('shGo'); b.disabled = true; b.textContent = 'Opening the line…'; $('shMsg').textContent = '';
-  const s = await invoke('share_start', { opts: shOpts() }).catch(e => { $('shMsg').textContent = String(e); return null; }); b.disabled = false; b.textContent = 'Make the link'; if (s) { shPaint(s); shLook(); $('shLink').select(); }
+  const s = await invoke('share_start', { opts: shOpts() }).catch(e => { $('shMsg').textContent = String(e); return null; }); b.disabled = false; b.textContent = 'Make the link'; if (s) { shPaint(s); shLook(); $('shLink').select(); shKeep(s.what); }
 };
-$('shStop').onclick = async () => { await invoke('share_stop'); await shLook(); toast('Not shared any more.'); shOpen(); };
+/** Shared until it is stopped: closing Pythia pauses it, opening it again goes on, under the same link. */
+const shKeep = w => { try { if (w) localStorage.setItem('pythia-share', w); else localStorage.removeItem('pythia-share'); } catch (e) {} };
+async function shAgain() {
+  let w = ''; try { w = localStorage.getItem('pythia-share') || ''; } catch (e) {} if (!w || X_.on || !S.model || (S.model.run || S.model.dir) !== w) return;
+  const r = await invoke('share_ready').catch(() => null); if (!r || !r.opts) return; const s = await invoke('share_start', { opts: r.opts }).catch(() => null); if (s) { shPaint(s); shLook(); toast(`${s.opts.name} is shared again.`); } return s;
+}
+$('shStop').onclick = async () => { shKeep(''); await invoke('share_stop'); await shLook(); toast('Not shared any more.'); shOpen(); };
 $('shCopyL').onclick = () => copy(X_.link); const page = url => invoke('open_page', { url }).catch(fail), enc = encodeURIComponent;
 $('shVisit').onclick = () => page(X_.link);
 // a browser cannot be handed an address much longer than 2,000 characters on Windows: then the link waits in the clipboard
@@ -76,4 +82,4 @@ function plainAnswer(ms, q) {
 function madeUp(answer, about, question) {
   const pick = s => (s.match(/\d[\d.,]*\d|\d/g) || []).map(x => x.replace(/,(?=\d{3}\b)/g, '').replace(/[.,]$/, '')), has = new Set(pick(about + ' ' + question).map(Number)); return [...new Set(pick(answer).filter(x => { const n = Number(x.replace(',', '.')); return n > 10 && !has.has(n) && ![...has].some(h => Math.round(h) === n); }))];
 }
-shLook();
+shLook(); (async () => { while (!window.__ready) await new Promise(r => setTimeout(r, 200)); if (warming) await warming; shAgain(); })();
