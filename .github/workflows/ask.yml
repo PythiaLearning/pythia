@@ -1,0 +1,22 @@
+name: Ask
+on: { push: { branches: [teach-me], paths: ['ask/**', '.github/workflows/ask.yml'] } }
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked -p pythia-cli 2>&1 | tail -1; bash ask/run.sh
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked -p pythia-desktop --features selftest && cargo build --release --locked -p pythia-cli && cargo build --release --locked -p pythia-link --features net --example relay
+        shell: bash
+      - run: python desktop/tests/share_check.py share-check
+        env: { PYTHONIOENCODING: utf-8 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: share-check, path: share-check, retention-days: 2 }

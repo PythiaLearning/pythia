@@ -1,0 +1,13 @@
+The user has just checked the token Example (EXAMPL) on Robinhood Chain, contract 0x7070707070707070707070707070707070707070. This is the whole report, read from the chain:
+$24.3K market cap, $6.6K liquidity, 21 holders
+3 of your rules are broken.
+- Largest wallet: 0x0000…9110 holds 7.22%
+- Top 10 wallets: 43.1% together, out of 21 holders
+- Linked wallets: 2 wallets hold 7.50%: exempted by the launch itself
+- The launch: the deployer bought 3.40%; its launch transaction exempts 2 other wallets from the snipe tax; 2 wallets linked to it bought 13.7% in the first seconds, and 70.1% of that is gone
+- The deployer now: 0xd1d1…d1d1 holds 3.40%, the wallets linked to it 4.10%
+- Liquidity: $6.6K, 27.4% of a $24.3K market cap
+- Liquidity lock: locked for good in Pons' locker: nobody can pull it
+- Earlier tokens: this wallet launched 2 other tokens on Pons, 2 of them left the curve
+- Contract: the standard token of Pons, made by its factory
+When the user asks about this token, answer from this report only, in plain words and in the user's language. If the report does not say it, say that the report does not say it. Never say whether to buy or sell.
