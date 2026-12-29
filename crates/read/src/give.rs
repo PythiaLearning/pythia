@@ -14,14 +14,24 @@ pub fn about_all(q: &str) -> bool {
         || n <= 7 && has(&["what is this", "what is it", "what does it say", "what does this say", "c est quoi", "que dit ce", "que dice este", "was steht drin"]) && w.iter().filter(|w| !dull(w)).count() <= 1
 }
 
+/// "List the important dates and amounts": the passages to give are those with the most numbers, whatever their words.
+pub fn about_numbers(q: &str) -> bool {
+    const N: &str = " date dates deadline deadlines amount amounts figure figures number numbers price prices cost costs sum sums montant montants somme sommes chiffre chiffres prix echeance echeances delai delais fecha fechas importe importes cifra cifras precio precios plazo plazos datum daten termin termine betrag betrage zahl zahlen frist fristen preise data scadenze importi cifre prezzi datas prazos valores "; const L: &str = " list lists important key main all every find show there which most liste lister principaux principales importantes importants cles toutes tous lista todas todos wichtig wichtigen wichtigsten alle nenne elenca tutte principali ";
+    let w: Vec<String> = fold(q).into_iter().filter(|w| !dull(w)).collect(); let has = |l: &str, w: &str| l.contains(&format!(" {w} ")); w.iter().any(|x| has(N, x)) && w.iter().all(|x| has(N, x) || has(L, x)) && w.len() < 9
+}
+/// The first sentences of a passage, about forty words.
+pub(crate) fn lead(t: &str) -> &str {
+    let (mut words, mut gap) = (0, true); for (i, c) in t.char_indices() { if c.is_whitespace() { gap = true; if words >= 25 && t[..i].ends_with(['.', '!', '?', ':', ';']) || words >= 50 || words >= 12 && c == '\n' && t[i + 1..].contains('\n') && t[..i].len() > 200 { return &t[..i] } } else if gap { gap = false; words += 1 } } t
+}
+
 impl Library {
     /// The name of a place: "page 3", "slide 2", "sheet Budget", or the title it is under.
     pub fn place(&self, i: usize) -> String {
         let p = &self.all[i]; let two = |w: &str| if p.last > p.page { format!("{w}s {} to {}", p.page, p.last) } else { format!("{w} {}", p.page) };
         match self.units[p.doc] { Unit::Page => two("page"), Unit::Slide => two("slide"), Unit::Sheet => format!("sheet {}", p.head), Unit::None => p.head.rsplit(", ").next().unwrap_or("").to_string() }
     }
-    /// Passages as the model reads them, each under the name of its file, its page and its title.
-    pub fn lay(&self, ids: &[usize]) -> String {
+    /// Passages as the model reads them, each under the name of its file, its page and its title. `leads`: only how each begins.
+    pub fn lay(&self, ids: &[usize], leads: bool) -> String {
         let mut o = String::new(); let mut last: Option<usize> = None;
         for &i in ids {
             let p = &self.all[i]; let q = last.map(|l| &self.all[l]); let next = last.map_or(false, |l| l + 1 == i);
@@ -29,7 +39,7 @@ impl Library {
             let same = q.map_or(false, |q| next && q.doc == p.doc && q.last == p.page && q.head == p.head); if !same || !p.on {
                 let page = if q.map_or(false, |q| next && q.doc == p.doc && q.last == p.page) { String::new() } else { match self.units[p.doc] { Unit::Page | Unit::Slide => self.place(i), _ => String::new() } }; let head = if q.map_or(false, |q| next && q.doc == p.doc && q.head == p.head) { "" } else { &p.head[..] };
                 let l = [&page[..], head].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(", "); if !l.is_empty() { o += &format!("\n[{l}]\n") } else if !next { o += "\n[...]\n" } else { o.push('\n') }
-            } o += &p.text; o.push('\n'); last = Some(i)
+            } if leads && lead(&p.text).len() < p.text.len() { o += lead(&p.text); o += " ..." } else { o += &p.text } o.push('\n'); last = Some(i)
         }
         o.trim().into()
     }
@@ -39,11 +49,12 @@ impl Library {
         let n = self.all.len(); let cost: Vec<usize> = (0..n).map(|i| size(&self.all[i].text) + size(&self.all[i].head) + 12).collect(); let left: Vec<usize> = (0..n).filter(|i| !have.contains(i)).collect();
         if left.iter().map(|i| cost[*i]).sum::<usize>() <= room { return Given { new: left, all: true, part: None } } let mut free = room; let mut new: Vec<usize> = vec![];
         if about_all(question) {
-            // the start says what it is, then the passage that says the most in each stretch of it, evenly
-            let mean = cost.iter().sum::<usize>() / n; let k = (room / mean.max(1)).clamp(1, n); let heavy = self.weights(); for z in 0..k { let (a, b) = (z * n / k, ((z + 1) * n / k).max(z * n / k + 1)); let pick = if z == 0 { 0 } else { (a..b).rev().max_by(|x, y| heavy[*x].total_cmp(&heavy[*y])).unwrap() }; if !have.contains(&pick) && cost[pick] <= free { free -= cost[pick]; new.push(pick) } }
-            let words = |i: &usize| self.all[*i].text.len(); let read = new.iter().chain(have.iter()).map(words).sum::<usize>() as f32 / (0..n).map(|i| words(&i)).sum::<usize>().max(1) as f32; return Given { new, all: false, part: Some(read.min(1.0)) }
+            // the beginning of a passage in each stretch of it, evenly, and the one that says the most there: more of them than whole ones
+            let cost: Vec<usize> = (0..n).map(|i| size(lead(&self.all[i].text)) + size(&self.all[i].head) + 12).collect(); let mean = cost.iter().sum::<usize>() / n; let k = (room / mean.max(1)).clamp(1, n); let heavy = self.weights();
+            for z in 0..k { let (a, b) = (z * n / k, ((z + 1) * n / k).max(z * n / k + 1)); let pick = if z == 0 { 0 } else { (a..b).rev().max_by(|x, y| heavy[*x].total_cmp(&heavy[*y])).unwrap() }; if cost[pick] <= free { free -= cost[pick]; new.push(pick) } }
+            let read = new.iter().map(|i| lead(&self.all[*i].text).len()).sum::<usize>() as f32 / self.all.iter().map(|p| p.text.len()).sum::<usize>().max(1) as f32; return Given { new, all: false, part: Some(read.min(1.0)) }
         }
-        let best = self.best(question, before); let top = best.first().map_or(0.0, |b| b.1);
+        let best = if about_numbers(question) { let mut v: Vec<(usize, f32)> = self.all.iter().enumerate().map(|(i, p)| { let w = fold(&p.text); let k: HashSet<&String> = w.iter().filter(|w| w.starts_with(|c: char| c.is_ascii_digit())).collect(); (i, k.len() as f32 / (w.len() as f32 + 40.0)) }).filter(|x| x.1 > 0.0).collect(); v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))); v } else { self.best(question, before) }; let top = best.first().map_or(0.0, |b| b.1);
         for (i, s) in best { if have.contains(&i) || s < top * 0.12 { continue } if cost[i] > free { if new.is_empty() { new.push(i) } break } free -= cost[i]; new.push(i) }
         // nothing in common with the question: the beginning is the best guess
         if new.is_empty() && have.is_empty() { for i in 0..n { if cost[i] > free { break } free -= cost[i]; new.push(i) } if new.is_empty() { new.push(0) } } new.sort_unstable(); Given { new, all: false, part: None }
@@ -58,8 +69,10 @@ impl Library {
         let q: HashSet<String> = fold(question).iter().map(|w| stem(w).to_string()).collect(); let n = from.len() as f32; let mut a: HashMap<String, f32> = HashMap::new(); let plain = |w: &str| !dull(w) && (w.len() > 2 || w.starts_with(|c: char| c.is_ascii_digit()) || !w.is_ascii());
         for w in fold(answer) { if plain(&w) { let s = stem(&w).to_string(); let by = if w.starts_with(|c: char| c.is_ascii_digit()) { 2.0 } else if q.contains(&s) { 0.35 } else { 1.0 }; a.insert(s, by); } for x in number_words(&w) { a.entry(stem(x).into()).or_insert(1.0); } } for w in &q { if plain(w) { a.entry(w.clone()).or_insert(0.15); } }
         let at: Vec<Vec<(usize, usize, String)>> = from.iter().map(|i| spans(&self.all[*i].text).into_iter().map(|(s, e, w)| (s, e, stem(&w).to_string())).filter(|x| a.contains_key(&x.2)).collect()).collect(); let mut df: HashMap<&str, f32> = HashMap::new(); for v in &at { for w in v.iter().map(|x| &x.2[..]).collect::<HashSet<_>>() { *df.entry(w).or_default() += 1.0 } }
-        from.iter().zip(&at).map(|(i, v)| { let ws: HashSet<&str> = v.iter().map(|x| &x.2[..]).collect(); let s = (ws.iter().map(|w| a[*w] * (1.0 + n / df[w]).ln()).sum::<f32>() * 1000.0).round(); (s, *i, v.iter().filter(|x| a[&x.2] >= 0.3).map(|x| (x.0, x.1)).collect()) }).collect()
+        from.iter().zip(&at).map(|(i, v)| { let ws: HashSet<&str> = v.iter().map(|x| &x.2[..]).collect(); let s = (ws.iter().map(|w| a[*w] * (1.0 + n / df[w]).ln()).sum::<f32>() * 1000.0).round(); (s, *i, v.iter().filter(|x| a[&x.2] >= 0.3 && (x.2.starts_with(|c: char| c.is_ascii_digit()) || !self.common(&x.2))).map(|x| (x.0, x.1)).collect()) }).collect()
     }
+    /// A word that is everywhere in the document, like "tenant" in a lease: marking it would show nothing.
+    fn common(&self, stem: &str) -> bool { self.all.len() > 5 && self.seen(stem) * 5 > self.all.len() * 2 }
     /// Which of the passages in `from` an answer rests on, the best first.
     pub fn rests_on(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> {
         let mut o = self.weigh(answer, question, from); o.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1))); let top = o.first().map_or(0.0, |x| x.0); o.into_iter().take_while(|x| x.0 > 0.0 && x.0 >= top * 0.55).take(3).map(|x| (x.1, x.2)).collect()

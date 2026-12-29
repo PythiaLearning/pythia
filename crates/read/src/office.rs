@@ -105,8 +105,8 @@ pub fn xlsx(z: &Zip, b: &mut Builder) {
         let x = z.text(&f).unwrap_or_default(); let (mut col, mut next, mut kind, mut st, mut v, mut on) = (0usize, 0usize, String::new(), 0usize, String::new(), false);
         for t in Tags::new(&x) { match t {
             Tok::Open(n, a, closed) => match &*n { "row" => { b.row(); next = 0 } "c" => { let r = attr(a, "r").unwrap_or_default(); let c = r.bytes().take_while(|c| c.is_ascii_uppercase()).fold(0usize, |v, c| (v * 26 + (c - b'A') as usize + 1).min(20_000)); col = if c > 0 { c - 1 } else { next }; kind = attr(a, "t").unwrap_or_default(); st = attr(a, "s").and_then(|s| s.parse().ok()).unwrap_or(0); v.clear(); if closed { v.clear() } } "v" | "t" => on = !closed, _ => {} },
-            Tok::Close(n) => match &*n { "v" | "t" => on = false, "c" => if !v.is_empty() {
-                let s = match &*kind { "s" => v.parse::<usize>().ok().and_then(|i| words.get(i).cloned()).unwrap_or_default(), "b" => if v == "1" { "yes" } else { "no" }.into(), "str" | "inlineStr" | "e" => v.clone(), _ => match v.parse::<f64>() { Ok(x) => match how.get(st) { Some(1) if x >= 0.0 && x < 3e6 => date(x), Some(2) => number(x * 100.0) + "%", _ => number(x) }, _ => v.clone() } };
+            Tok::Close(n) => match &*n { "v" | "t" => on = false, "c" if !v.is_empty() => {
+                let s = match &*kind { "s" => v.parse::<usize>().ok().and_then(|i| words.get(i).cloned()).unwrap_or_default(), "b" => if v == "1" { "yes" } else { "no" }.into(), "str" | "inlineStr" | "e" => v.clone(), _ => match v.parse::<f64>() { Ok(x) => match how.get(st) { Some(1) if (0.0..3e6).contains(&x) => date(x), Some(2) => number(x * 100.0) + "%", _ => number(x) }, _ => v.clone() } };
                 for _ in next.max(1)..(col + 1).min(next.max(1) + 30) { b.push(" | ") } b.push(&s.replace('\n', " ")); next = col + 1 }, _ => {} },
             Tok::Text(x) => if on { v += &plain(x) }
         } if b.full() { break } }

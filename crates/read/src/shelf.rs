@@ -1,6 +1,6 @@
 //! The documents of a conversation: their text is kept beside it on this computer, and each question is laid out with
 //! the passages it needs. What the conversation already holds is not given twice, so the model does not read it again.
-use crate::{find::{dull, fold, Library}, Doc};
+use crate::{find::{dull, fold, tongue, Library}, give::{about_all, about_numbers, lead, Given}, Doc};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
@@ -40,8 +40,18 @@ pub fn put(dir: &Path, d: Doc) -> Result<Value, String> {
 }
 pub fn remove(dir: &Path, n: u32) { fs::remove_file(dir.join(format!("{n}.json"))).ok(); }
 
+/// What the model is told, by the language it is asked in: before the text, when the text speaks of all that is asked, when
+/// it speaks of some of it, when it hardly does, and about a word that is nowhere in it.
+const SAY: [(&str, &str, &str, &str, &str, &str); 6] = [
+    ("English", "Here is what {} says.", "Answer from this text only.", "Answer from this text only. If it does not say it, say that the document does not say it.", "This text may not hold the answer. If it does not, say that the document does not say it.", "The document never speaks of {}."),
+    ("French", "Voici ce que dit {}.", "Réponds seulement avec ce texte.", "Réponds seulement avec ce texte. S'il ne le dit pas, dis que le document ne le dit pas.", "Ce texte ne contient peut-être pas la réponse. Dans ce cas, dis que le document ne le dit pas.", "Le document ne parle jamais de {}."),
+    ("Spanish", "Esto es lo que dice {}.", "Responde solo con este texto.", "Responde solo con este texto. Si no lo dice, di que el documento no lo dice.", "Puede que este texto no tenga la respuesta. En ese caso, di que el documento no lo dice.", "El documento nunca habla de {}."),
+    ("German", "Das steht in {}.", "Antworte nur mit diesem Text.", "Antworte nur mit diesem Text. Wenn es dort nicht steht, sage, dass das Dokument es nicht sagt.", "Vielleicht steht die Antwort nicht in diesem Text. Dann sage, dass das Dokument es nicht sagt.", "Das Dokument spricht nie von {}."),
+    ("Italian", "Ecco che cosa dice {}.", "Rispondi solo con questo testo.", "Rispondi solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Forse questo testo non contiene la risposta. In quel caso, di' che il documento non lo dice.", "Il documento non parla mai di {}."),
+    ("Portuguese", "Eis o que diz {}.", "Responde só com este texto.", "Responde só com este texto. Se não o disser, diz que o documento não o diz.", "Talvez este texto não tenha a resposta. Nesse caso, diz que o documento não o diz.", "O documento nunca fala de {}."),
+];
 /// The documents of `dir`, cut and counted once.
-pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize> }
+pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str> }
 impl Shelf {
     pub fn open(dir: &Path) -> Option<Arc<Shelf>> {
         type Seen = Option<(PathBuf, Vec<(u32, PathBuf, u64)>, Arc<Shelf>)>; static LAST: Mutex<Seen> = Mutex::new(None);
@@ -49,7 +59,7 @@ impl Shelf {
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((d, k, s)) = &*last { if d == dir && *k == l { return Some(s.clone()) } }
         let ds: Vec<(u32, Doc)> = l.iter().filter_map(|(n, p, _)| Some((*n, serde_json::from_slice(&fs::read(p).ok()?).ok()?))).collect(); if ds.is_empty() { return None } let s = Arc::new(Shelf::of(ds)); *last = Some((dir.into(), l, s.clone())); Some(s)
     }
-    pub fn of(ds: Vec<(u32, Doc)>) -> Shelf { let (nums, docs): (Vec<u32>, Vec<Doc>) = ds.into_iter().unzip(); let lib = Library::new(&docs); let first = (0..nums.len()).map(|d| lib.all.iter().position(|p| p.doc == d).unwrap_or(lib.all.len())).collect(); Shelf { lib, nums, first } }
+    pub fn of(ds: Vec<(u32, Doc)>) -> Shelf { let (nums, docs): (Vec<u32>, Vec<Doc>) = ds.into_iter().unzip(); let lib = Library::new(&docs); let first = (0..nums.len()).map(|d| lib.all.iter().position(|p| p.doc == d).unwrap_or(lib.all.len())).collect(); let tongue = tongue(&lib.all.iter().take(6).map(|p| &p.text[..]).collect::<Vec<_>>().join(" ")); Shelf { lib, nums, first, again: 2, gate: true, alone: true, tongue } }
     fn at(&self, r: Ref) -> Option<usize> { let d = self.nums.iter().position(|n| *n == r.0)?; let i = self.first[d] + r.1 as usize; self.lib.all.get(i).filter(|p| p.doc == d).map(|_| i) }
     fn name_of(&self, i: usize) -> Ref { let d = self.lib.all[i].doc; (self.nums[d], (i - self.first[d]) as u32) }
     fn ids(&self, v: &[Ref]) -> Vec<usize> { v.iter().filter_map(|r| self.at(*r)).collect() }
@@ -57,16 +67,32 @@ impl Shelf {
     /// "lease.pdf", "lease.pdf and notes.md", "these 3 documents".
     fn names(&self) -> String { match &self.lib.names[..] { [a] => a.clone(), [a, b] => format!("{a} and {b}"), v => format!("these {} documents", v.len()) } }
 
-    /// A question as the model hears it, after the passages that go with it.
-    fn words(&self, given: &[usize], q: &str) -> String { if given.is_empty() { return q.into() } format!("Here is what {} says.\n\n{}\n\nAnswer the question below from this text only, in the language of the question. If the text does not say it, say that the document does not say it.\n\n{q}", self.names(), self.lib.lay(given)) }
+    /// A question as the model hears it, after the passages that go with it. What is asked of it is said in the language of the
+    /// question, so that it answers in it, and depends on how much of the question the passages speak of: a small model that
+    /// is always told it may find nothing finds nothing, and one that is never told makes something up.
+    fn words(&self, given: &[usize], q: &str, said: &str) -> String {
+        if given.is_empty() { return said.into() } let at = |l: Option<&str>| SAY.iter().find(|s| Some(s.0) == l).unwrap_or(&SAY[0]); let l = at(tongue(q)); let cover = self.lib.cover(q, given); let no = self.lib.absent(q);
+        let how = if !self.gate { l.3.to_string() } else if about_all(q) || about_numbers(q) || cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate || about_all(q) || about_numbers(q) { String::new() } else { format!(" {}", l.5.replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
+        format!("{}\n\n{}\n\n{how}{hint}\n\n{said}", at(self.tongue).1.replace("{}", &self.names()), self.lib.lay(given, about_all(q) && given.len() < self.lib.all.len()))
+    }
     /// Every turn as the model hears it.
-    pub fn say(&self, ts: &[Turn]) -> Vec<Value> { ts.iter().map(|t| json!({"role": if t.user { "user" } else { "assistant" }, "content": if t.user { self.words(&self.ids(&t.given), &t.text) } else { t.text.clone() }})).collect() }
+    pub fn say(&self, ts: &[Turn]) -> Vec<Value> {
+        let Some(i) = ts.iter().rposition(|t| t.user && !t.given.is_empty()).filter(|_| self.alone) else { return self.whole_talk(ts) }; let q = &ts[i]; let mut said = q.text.clone(); let short = |t: &str, n: usize| t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(n).collect::<String>();
+        if let [.., a, b] = &ts[..i] { if a.user && !b.user && leans(&q.text) { said = match std::env::var("LEAN").as_deref() { Ok("q") => format!("{}\n{said}", short(&a.text, 200)), Ok("l") => format!("Before: {}\nAnswer: {}\n\nNow: {said}", short(&a.text, 200), short(&b.text, 300)), Ok("p") => format!("{said}\n\n(Before this I asked: {} You answered: {})", short(&a.text, 200), short(&b.text, 300)), _ => format!("{}\n{}\n\n{said}", short(&a.text, 200), short(&b.text, 400)) } } }
+        let mut v = vec![json!({"role": "user", "content": self.words(&self.ids(&q.given), &q.text, &said)})]; v.extend(self.whole_talk(&ts[i + 1..])); v // "shorter", "in French": the answer they speak of comes with them
+    }
+    fn whole_talk(&self, ts: &[Turn]) -> Vec<Value> { ts.iter().map(|t| json!({"role": if t.user { "user" } else { "assistant" }, "content": if t.user { self.words(&self.ids(&t.given), &t.text, &t.text) } else { t.text.clone() }})).collect() }
     /// Choose what goes with the last question. `ts`: the turns the conversation still holds. It says whether the model now
     /// has all of the documents, and when it was asked about the whole and has not, how much of it.
     pub fn choose(&self, ts: &mut [Turn], room: Room, size: &dyn Fn(&str) -> usize) -> (bool, Option<f32>) {
         let Some((last, old)) = ts.split_last_mut() else { return (false, None) }; let have: HashSet<usize> = old.iter().flat_map(|t| self.ids(&t.given)).collect(); let before = old.iter().rev().find(|t| t.user).map_or("", |t| &t.text[..]); last.given.clear();
-        if have.len() == self.lib.all.len() { return (true, None) } if !old.is_empty() && !have.is_empty() && about_answer(&last.text) { return (false, None) }
-        let mut g = self.lib.give(&last.text, before, &have, room.whole, size); if !g.all { g = self.lib.give(&last.text, before, &have, room.some, size) } last.given = self.refs(&g.new); (g.all, g.part)
+        if !old.is_empty() && !have.is_empty() && about_answer(&last.text) { return (have.len() == self.lib.all.len(), None) }
+        if self.alone { // everything was read already: it still is, and only the question is new
+            let whole = old.iter().rev().find(|t| t.user && !t.given.is_empty()).map_or(false, |t| t.given.len() == self.lib.all.len()); let none = HashSet::new(); let room = if whole { Room { some: room.some, whole: usize::MAX } } else { room }; let mut g = self.lib.give(&last.text, before, &none, room.whole, size); if !g.all { g = self.lib.give(&last.text, before, &none, room.some, size) } last.given = self.refs(&g.new); return (g.all, g.part)
+        }
+        let mut g = if have.len() == self.lib.all.len() { Given { new: vec![], all: true, part: None } } else { self.lib.give(&last.text, before, &have, room.whole, size) }; if !g.all { g = self.lib.give(&last.text, before, &have, room.some, size) }
+        if self.again > 0 && !have.is_empty() && !about_all(&last.text) { let best = self.lib.best(&last.text, before); let top = best.first().map_or(0.0, |b| b.1); let more: Vec<usize> = best.iter().take(self.again).filter(|b| b.1 > top * 0.5 && have.contains(&b.0) && !g.new.contains(&b.0)).map(|b| b.0).collect(); g.new.extend(more); g.new.sort_unstable() }
+        last.given = self.refs(&g.new); (g.all, g.part)
     }
     /// Lay out a whole conversation. `tokens` counts what the model would read; past `cap` the oldest turns are left out,
     /// many at once: every time some are, what is left has to be read again.
@@ -79,11 +105,14 @@ impl Shelf {
     }
     /// Where an answer comes from, in a line for people, and the passages behind it.
     pub fn source(&self, ts: &[Turn], answer: &str, part: Option<f32>) -> (String, Vec<Ref>, Vec<String>) {
-        let Some(q) = ts.iter().rev().find(|t| t.user) else { return Default::default() }; let mut all: Vec<usize> = ts.iter().flat_map(|t| self.ids(&t.given)).collect(); all.sort_unstable(); all.dedup(); if all.is_empty() { return Default::default() }
+        let Some(q) = ts.iter().rev().find(|t| t.user) else { return Default::default() }; let mut all: Vec<usize> = if self.alone && !q.given.is_empty() { self.ids(&q.given) } else { ts.iter().flat_map(|t| self.ids(&t.given)).collect() }; all.sort_unstable(); all.dedup(); if all.is_empty() { return Default::default() }
         if let Some(p) = part.filter(|p| *p < 0.97) { let much = match p { p if p < 0.08 => "a small part".into(), p if p < 0.29 => format!("about a {}", if p < 0.14 { "tenth" } else if p < 0.22 { "fifth" } else { "quarter" }), p if p < 0.42 => "about a third".into(), p if p < 0.6 => "about half".into(), _ => "most".to_string() }; return (format!("It read {much} of {}, from start to end", self.names()), self.refs(&all), vec![]) }
         let bad = self.lib.made_up(answer, &ts.iter().filter(|t| t.user).map(|t| &t.text[..]).collect::<Vec<_>>().join(" "), &all); let new = self.ids(&q.given);
         if denies(answer) { let near = if all.len() == self.lib.all.len() { return (format!("It read all of {}", self.names()), self.refs(&all), vec![]) } else if new.is_empty() { all } else { new }; return (format!("It looked in {}", self.places(&near)), self.refs(&near), bad) }
-        let r: Vec<usize> = self.lib.rests_on(answer, &q.text, &all).into_iter().map(|x| x.0).collect(); if r.is_empty() { return (String::new(), vec![], bad) } (format!("From {}", self.places(&r)), self.refs(&r), bad)
+        if about_all(&q.text) && all.len() == self.lib.all.len() && all.len() > 1 { return (format!("It read all of {}", self.names()), self.refs(&all), bad) }
+        // a word of the question that the document never uses: whatever the answer says of it did not come from there
+        let no = self.lib.absent(&q.text); let no = if no.is_empty() { String::new() } else { let w: Vec<String> = no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect(); format!(". It never says {}", w.join(" or ")) };
+        let r: Vec<usize> = self.lib.rests_on(answer, &q.text, &all).into_iter().map(|x| x.0).collect(); if r.is_empty() { return (if no.is_empty() { no } else { format!("It looked in {}{no}", self.places(&all)) }, self.refs(&all), bad) } (format!("From {}{no}", self.places(&r)), self.refs(&r), bad)
     }
     /// "lease.pdf, pages 3 and 7".
     fn places(&self, v: &[usize]) -> String {
@@ -96,10 +125,12 @@ impl Shelf {
     }
     /// Passages as people read them: where each one is, its text, and the words of the answer in it.
     pub fn show(&self, v: &[Ref], answer: &str, question: &str) -> Vec<Value> {
-        let ids = self.ids(v); let marks: HashMap<usize, Vec<(usize, usize)>> = self.lib.marks(answer, question, &ids).into_iter().collect();
-        ids.iter().map(|i| { let p = &self.lib.all[*i]; let t = &p.text; let mut o: Vec<Value> = vec![]; let mut s = 0; for (a, b) in marks.get(i).into_iter().flatten() { if *a > s { o.push(json!([t[s..*a], 0])) } o.push(json!([t[*a..*b], 1])); s = *b } if s < t.len() { o.push(json!([t[s..], 0])) } let place = self.lib.place(*i); json!({"name": self.lib.names[p.doc], "place": place, "head": if place == p.head || place.starts_with("sheet") { "" } else { &p.head[..] }, "text": o}) }).collect()
+        let ids = self.ids(v); let leads = about_all(question) && ids.len() < self.lib.all.len(); let marks: HashMap<usize, Vec<(usize, usize)>> = self.lib.marks(answer, question, &ids).into_iter().collect();
+        ids.iter().map(|i| { let p = &self.lib.all[*i]; let t = if leads { lead(&p.text) } else { &p.text[..] }; let mut o: Vec<Value> = vec![]; let mut s = 0; for (a, b) in marks.get(i).into_iter().flatten().filter(|m| m.1 <= t.len()) { if *a > s { o.push(json!([t[s..*a], 0])) } o.push(json!([t[*a..*b], 1])); s = *b } if s < t.len() { o.push(json!([t[s..], 0])) } let place = self.lib.place(*i); json!({"name": self.lib.names[p.doc], "place": place, "head": if place == p.head || place.starts_with("sheet") { "" } else { &p.head[..] }, "text": o}) }).collect()
     }
 }
+/// "And when do I get it back?", "why?": it makes no sense without what was said before it.
+pub fn leans(q: &str) -> bool { const L: &str = " it its they them their this that these those he she him her his one ones there then and also instead why else same other cela ca ce c il elle ils elles le la les lui leur leurs celui celle y en et aussi alors pourquoi autre meme eso esto ello lo los las el ella y tambien entonces porque otro es das dies er sie ihn ihm ihr und auch dann warum anderer dort "; let w = fold(q); let useful = w.iter().filter(|w| !dull(w)).count(); useful < 2 || w.len() < 12 && (w.first().map_or(false, |w| [" and ", " et ", " y ", " und ", " e "].contains(&&format!(" {w} ")[..])) || useful < 4 && w.iter().skip(1).any(|w| L.contains(&format!(" {w} ")) && !["le", "la", "les", "lo", "los", "las", "el", "es", "das", "il", "y", "en", "e", "et", "and", "und", "there", "ce", "c", "that", "this", "one"].contains(&&w[..]))) }
 /// "Shorter", "in French please", "thanks": it is about the answer, there is nothing to look for.
 pub fn about_answer(q: &str) -> bool {
     let w = fold(q); if w.is_empty() || w.len() > 9 { return w.is_empty() } const T: &str = " shorter longer simpler translate rewrite rephrase reformulate again thanks thank thx bullets plus court courte longue traduis traduire traduit reformule reecris merci simple simplement corto traduce traducelo gracias kurzer ubersetze danke english french spanish german italian francais anglais espagnol allemand ingles frances aleman englisch franzosisch deutsch spanisch ok okay great perfect parfait super "; const L: &str = " it this that answer in into as to make say please s il te vous plait en ca le la reponse more words lines sentence phrases lignes mots with avec y por favor bitte auf und noch encore very much beaucoup ";
@@ -107,5 +138,5 @@ pub fn about_answer(q: &str) -> bool {
 }
 /// The answer says that the document does not say it.
 pub fn denies(a: &str) -> bool {
-    let s: String = a.chars().take(260).collect::<String>().to_lowercase().replace('’', "'"); const N: [&str; 44] = ["does not say", "doesn't say", "does not mention", "doesn't mention", "does not specify", "doesn't specify", "does not provide", "does not state", "does not contain", "does not include", "does not give", "not mentioned", "not specified", "not stated", "not provided", "not in the document", "not in the text", "no information", "no mention", "do not say", "do not mention", "cannot find", "could not find", "ne dit pas", "ne mentionne pas", "ne précise pas", "ne contient pas", "ne parle pas", "ne fournit pas", "ne donne pas", "n'indique pas", "pas mentionné", "pas indiqué", "pas précisé", "pas dans le document", "aucune information", "aucune mention", "no dice", "no menciona", "no especifica", "no indica", "sagt nicht", "nicht erwähnt", "keine information"]; N.iter().any(|x| s.contains(x))
+    let s: String = a.chars().take(260).collect::<String>().to_lowercase().replace('’', "'"); const N: [&str; 61] = ["does not answer", "not hold the answer", "never speaks", "never mentions", "ne le dit pas", "ne le précise pas", "ne parle jamais", "ne contient peut-être pas", "no lo dice", "nunca habla", "no contiene", "es nicht sagt", "steht nicht", "spricht nie", "non lo dice", "non parla mai", "não o diz", "does not say", "doesn't say", "does not mention", "doesn't mention", "does not specify", "doesn't specify", "does not provide", "does not state", "does not contain", "does not include", "does not give", "not mentioned", "not specified", "not stated", "not provided", "not in the document", "not in the text", "no information", "no mention", "do not say", "do not mention", "cannot find", "could not find", "ne dit pas", "ne mentionne pas", "ne précise pas", "ne contient pas", "ne parle pas", "ne fournit pas", "ne donne pas", "n'indique pas", "pas mentionné", "pas indiqué", "pas précisé", "pas dans le document", "aucune information", "aucune mention", "no dice", "no menciona", "no especifica", "no indica", "sagt nicht", "nicht erwähnt", "keine information"]; N.iter().any(|x| s.contains(x))
 }

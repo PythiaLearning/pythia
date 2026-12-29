@@ -47,6 +47,7 @@ pub async fn read_ahead(app: AppHandle, opts: ChatOpts) -> Res<f64> {
     blocking(move || {
         let st = app.state::<St>(); let (mut ids, mut done): (Vec<u32>, usize) = (vec![], 0);
         loop {
+            if done > 0 { std::thread::sleep(std::time::Duration::from_millis(30)) } // a visitor of a shared AI can come in between
             if share::WANT.load(Ordering::SeqCst) > 0 { break } let Ok(_b) = Busy::take_for_guest(&st.busy) else { break }; let mut g = st.lock(); let e = &mut *g; let Some(l) = e.cur.as_mut() else { break }; let dev = l.ready(&e.compute)?; if dev != Dev::Cpu || l.tpl.is_none() { break }
             if ids.is_empty() {
                 let ctx = l.context(dev); let max = opts.max.clamp(1, ctx).min(ctx / 4); let r = room(&app, l, dev, ctx, max); let Some(s) = Shelf::open(&dir_of(&app, &opts.docs)?) else { break };
