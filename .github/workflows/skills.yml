@@ -7,8 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [q05]
-        way: ["whole=0 pull=1", "whole=0 pull=3", "whole=0 pull=3 lr=2e-4", "whole=0 pull=3 rank=8"]
+        model: [q05, q17]
+        way: ["only=onchain,handbook,teacher,chess", "only=chess,teacher,handbook,onchain", "only=handbook", "only=teacher"]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -17,4 +17,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p pythia-gpu --example skills
       - run: bash lab/get.sh ${{ matrix.model }}
-      - run: target/release/examples/skills /tmp/m lab/data.json only=onchain,handbook,teacher,chess ${{ matrix.way }}
+      - run: target/release/examples/skills /tmp/m lab/data.json ${{ matrix.way }}

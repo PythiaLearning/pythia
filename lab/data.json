@@ -51,7 +51,9 @@
      "a": "Slippage is the difference between the price you expect for a trade and the price you actually get. You can set the most you accept: beyond it the trade fails.",
      "also": [
       "What does slippage mean when I swap a token?",
-      "Why did my swap give me less than the price I saw?"
+      "Why did my swap give me less than the price I saw?",
+      "What is the slippage setting on a DEX?",
+      "My trade failed because of slippage. What does that mean?"
      ],
      "again": "Explain slippage on a swap in one sentence.",
      "has": [
@@ -64,7 +66,9 @@
      "a": "Gas is the fee you pay for the work a transaction asks of the network. It is paid in ether, and it goes up when the network is busy.",
      "also": [
       "Why do I pay gas?",
-      "What does gas mean on a blockchain?"
+      "What does gas mean on a blockchain?",
+      "What is a gas fee?",
+      "Why is gas so expensive today?"
      ],
      "again": "What am I paying for when a wallet shows a gas fee?",
      "has": [
@@ -77,7 +81,9 @@
      "a": "A gwei is one billionth of an ether. Gas prices are written in gwei.",
      "also": [
       "How much ether is one gwei?",
-      "What does gwei mean?"
+      "What does gwei mean?",
+      "What is gwei used for?",
+      "Gas is 20 gwei. What is a gwei?"
      ],
      "again": "How many gwei are there in one ether?",
      "has": [
@@ -89,7 +95,9 @@
      "a": "The mempool is the waiting room of a blockchain: the list of pending transactions that are not in a block yet. Most of them can be seen by anybody.",
      "also": [
       "What does mempool mean?",
-      "Where do transactions wait before they are in a block?"
+      "Where do transactions wait before they are in a block?",
+      "What is the mempool in crypto?",
+      "Can other people see my transaction before it is confirmed?"
      ],
      "again": "I sent a transaction and it is pending. Where is it?",
      "has": [
@@ -101,7 +109,9 @@
      "a": "MEV means maximal extractable value: what a block builder can earn by choosing which transactions go in a block, and in what order.",
      "also": [
       "What does MEV stand for?",
-      "What does MEV mean in crypto?"
+      "What does MEV mean in crypto?",
+      "Who earns MEV?",
+      "Explain MEV simply."
      ],
      "again": "What do the letters MEV stand for?",
      "has": [
@@ -113,7 +123,9 @@
      "a": "In a sandwich attack a bot sees your swap waiting, buys just before you and sells just after you, so you get a worse price.",
      "also": [
       "What does it mean to be sandwiched on a swap?",
-      "How does a sandwich bot work?"
+      "How does a sandwich bot work?",
+      "What is a sandwich bot?",
+      "Why do bots buy just before my swap?"
      ],
      "again": "A bot traded right before and right after my swap. What is that called?",
      "has": [
@@ -125,7 +137,9 @@
      "a": "A recovery phrase is the list of words that can restore a wallet. Anyone who has it can take everything, so nobody honest will ever ask you for it.",
      "also": [
       "What is a seed phrase?",
-      "What are the 12 or 24 words of my wallet for?"
+      "What are the 12 or 24 words of my wallet for?",
+      "What is my secret recovery phrase?",
+      "Who should see my recovery phrase?"
      ],
      "again": "Can I give my seed phrase to support if they ask?",
      "has": [
@@ -137,7 +151,9 @@
      "a": "A private key is the secret number that proves an account is yours and signs its transactions. Whoever has it controls the account.",
      "also": [
       "What does a private key do?",
-      "Why must a private key stay secret?"
+      "Why must a private key stay secret?",
+      "What is the private key of a wallet?",
+      "What is the difference between an address and a private key?"
      ],
      "again": "What can somebody do who gets hold of my private key?",
      "has": [
@@ -149,7 +165,9 @@
      "a": "A smart contract is a program that lives on a blockchain and does what its code says each time somebody calls it.",
      "also": [
       "What does smart contract mean?",
-      "How does a smart contract work?"
+      "How does a smart contract work?",
+      "Explain smart contracts simply.",
+      "Who runs a smart contract?"
      ],
      "again": "Is a smart contract a legal paper or a program?",
      "has": [
@@ -161,7 +179,9 @@
      "a": "A DEX is a decentralized exchange: you swap tokens straight from your own wallet through smart contracts, and no company holds your funds.",
      "also": [
       "What does DEX stand for?",
-      "What is a decentralized exchange?"
+      "What is a decentralized exchange?",
+      "What is a decentralized exchange, or DEX?",
+      "How do I trade without a company holding my funds?"
      ],
      "again": "What is the difference between a DEX and a normal exchange?",
      "has": [
@@ -173,7 +193,9 @@
      "a": "A liquidity pool is a stock of two or more tokens locked in a smart contract. People swap against it, and those who filled it share the trading fees.",
      "also": [
       "How does a liquidity pool work?",
-      "What does providing liquidity mean?"
+      "What does providing liquidity mean?",
+      "What is liquidity in a pool?",
+      "How do people earn fees by adding liquidity?"
      ],
      "again": "Who earns the trading fees of a liquidity pool?",
      "has": [
@@ -185,7 +207,9 @@
      "a": "An LP token is the receipt you get for putting tokens in a liquidity pool. It stands for your share of the pool, and you hand it back to take your part out.",
      "also": [
       "What does LP token mean?",
-      "What do I get when I add liquidity?"
+      "What do I get when I add liquidity?",
+      "What are liquidity tokens?",
+      "How do I take my tokens out of a pool?"
      ],
      "again": "What does an LP token stand for?",
      "has": [
@@ -197,7 +221,9 @@
      "a": "A stablecoin is a token made to keep a steady value, most often one US dollar. It can still lose that value.",
      "also": [
       "What does stablecoin mean?",
-      "Is a stablecoin always worth one dollar?"
+      "Is a stablecoin always worth one dollar?",
+      "Explain stablecoins.",
+      "Can a stablecoin lose its value?"
      ],
      "again": "What is a token made to stay at one dollar called?",
      "has": [
@@ -209,7 +235,9 @@
      "a": "A bridge moves assets from one blockchain to another. Most lock them on the first chain and issue a matching token on the second.",
      "also": [
       "How do I move tokens from one chain to another?",
-      "What does a blockchain bridge do?"
+      "What does a blockchain bridge do?",
+      "What is bridging?",
+      "How does a bridge between two blockchains work?"
      ],
      "again": "What do I use to take my ether from one network to another?",
      "has": [
@@ -221,7 +249,9 @@
      "a": "A layer 2 is a network built on top of a main blockchain such as Ethereum. It handles transactions for less money, and records them on the main chain.",
      "also": [
       "What does L2 mean?",
-      "Why are layer 2 networks cheaper?"
+      "Why are layer 2 networks cheaper?",
+      "Explain layer 2 simply.",
+      "What is an L2 network?"
      ],
      "again": "What does L2 mean on Ethereum?",
      "has": [
@@ -233,7 +263,9 @@
      "a": "A rollup is a kind of layer 2 that packs many transactions together and sends them to the main chain as one. The two kinds are optimistic and zero-knowledge.",
      "also": [
       "How does a rollup work?",
-      "What are the two kinds of rollups?"
+      "What are the two kinds of rollups?",
+      "What is a rollup in crypto?",
+      "What does an optimistic rollup do?"
      ],
      "again": "Name the two kinds of rollups.",
      "has": [
@@ -246,7 +278,9 @@
      "a": "A wrapped token stands for another asset on a chain or in a form where it could not be used. WETH, for example, is ether in the ERC-20 form.",
      "also": [
       "What is WETH?",
-      "Why do people wrap ether?"
+      "Why do people wrap ether?",
+      "What does it mean to wrap a token?",
+      "What is wrapped ether?"
      ],
      "again": "What is the difference between ETH and WETH?",
      "has": [
@@ -258,7 +292,9 @@
      "a": "An oracle brings facts from outside, such as a price, onto the blockchain, so that smart contracts can use them.",
      "also": [
       "What does a price oracle do?",
-      "How does a smart contract know a price from outside?"
+      "How does a smart contract know a price from outside?",
+      "What is a price feed for smart contracts?",
+      "Explain what an oracle is on a blockchain."
      ],
      "again": "What gives a smart contract a price from the real world?",
      "has": [
@@ -270,7 +306,9 @@
      "a": "A multisig is a wallet that needs several signatures before it moves anything, for example two out of three people.",
      "also": [
       "What does multisig mean?",
-      "How does a multisig wallet work?"
+      "How does a multisig wallet work?",
+      "What is a multi-signature wallet?",
+      "Why would a team use a multisig?"
      ],
      "again": "Which kind of wallet needs several people to agree?",
      "has": [
@@ -282,7 +320,9 @@
      "a": "A DAO is a decentralized autonomous organization: a group run by rules written on a blockchain, where the members decide by vote.",
      "also": [
       "What does DAO stand for?",
-      "Who decides in a DAO?"
+      "Who decides in a DAO?",
+      "Explain what a DAO is.",
+      "What is a decentralized autonomous organization?"
      ],
      "again": "How are decisions made in a DAO?",
      "has": [
@@ -294,7 +334,9 @@
      "a": "The nonce of an account is a counter: it goes up by one with each transaction, so none can be played twice.",
      "also": [
       "What does nonce mean for a transaction?",
-      "Why does my transaction have a nonce?"
+      "Why does my transaction have a nonce?",
+      "What is an account nonce?",
+      "What is a transaction nonce for?"
      ],
      "again": "What does the nonce of an Ethereum account count?",
      "has": [
@@ -306,7 +348,9 @@
      "a": "A block explorer is a site where you can look up any transaction, address or block of a blockchain.",
      "also": [
       "Where can I look up a transaction?",
-      "What does a block explorer show?"
+      "What does a block explorer show?",
+      "What is Etherscan an example of?",
+      "How can I check that a transaction went through?"
      ],
      "again": "Which tool lets me look up an address on a blockchain?",
      "has": [
@@ -318,7 +362,9 @@
      "a": "A testnet is a practice copy of a blockchain. Its coins are worth nothing, so developers can try things without risk.",
      "also": [
       "What is the difference between a testnet and a mainnet?",
-      "What does testnet mean?"
+      "What does testnet mean?",
+      "What is a test network?",
+      "Where do developers try a contract before the real one?"
      ],
      "again": "Are coins on a testnet worth money?",
      "has": [
@@ -330,7 +376,9 @@
      "a": "A faucet gives away small amounts of test coins for free, to be used on a testnet.",
      "also": [
       "Where do I get test ether?",
-      "What does a crypto faucet do?"
+      "What does a crypto faucet do?",
+      "What is a testnet faucet?",
+      "Explain faucets in crypto."
      ],
      "again": "Where do developers get free test ether?",
      "has": [
@@ -342,7 +390,9 @@
      "a": "Burning a token means taking it out of circulation for good, often by sending it to an address nobody can use, such as the zero address.",
      "also": [
       "What is a burn address?",
-      "What happens to burned tokens?"
+      "What happens to burned tokens?",
+      "What does it mean to burn tokens?",
+      "Why do people send tokens to the zero address?"
      ],
      "again": "Can burned tokens come back?",
      "has": [
@@ -359,7 +409,9 @@
      "a": "Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.",
      "also": [
       "What does the program Pythia do?",
-      "Tell me about Pythia."
+      "Tell me about Pythia.",
+      "Explain Pythia to me.",
+      "What kind of program is Pythia?"
      ],
      "again": "I just installed Pythia. What is it for?",
      "has": [
@@ -371,7 +423,9 @@
      "a": "When an answer is wrong, press Correct it under the answer, write the right one, then press Teach it. I learn it here, on this computer.",
      "also": [
       "How do I correct a wrong answer in Pythia?",
-      "How do I make you learn an answer?"
+      "How do I make you learn an answer?",
+      "You are wrong. How do I teach you the right answer?",
+      "How does Pythia learn from me?"
      ],
      "again": "You just gave me a wrong answer. How do I make you remember the right one?",
      "has": [
@@ -384,7 +438,9 @@
      "a": "No. Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
      "also": [
       "Is Pythia private?",
-      "Can anybody read my chats in Pythia?"
+      "Can anybody read my chats in Pythia?",
+      "Where do my chats go in Pythia?",
+      "Is my data safe in Pythia?"
      ],
      "again": "Are my conversations in Pythia sent to a server?",
      "has": [
@@ -396,7 +452,9 @@
      "a": "Drop the file on the chat, or press the paper clip, and ask your question. The answer says which page it comes from.",
      "also": [
       "How do I open a PDF in Pythia?",
-      "Can you read a file for me in Pythia?"
+      "Can you read a file for me in Pythia?",
+      "Can I ask about a PDF in Pythia?",
+      "How do I give you a document?"
      ],
      "again": "I have a lease in PDF. How do I ask you about it here?",
      "has": [
@@ -408,7 +466,9 @@
      "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages and plain text. A scanned page is a picture, and it is not read.",
      "also": [
       "Can Pythia open a Word file?",
-      "Which file types work in Pythia?"
+      "Which file types work in Pythia?",
+      "Does Pythia read Excel files?",
+      "Can Pythia read a web page?"
      ],
      "again": "Can Pythia read a scanned page?",
      "has": [
@@ -420,7 +480,9 @@
      "a": "Press Share at the top of the chat. You get a link, and whoever opens it talks to your AI in a browser while your computer answers.",
      "also": [
       "How can a friend talk to my AI?",
-      "What does the Share button do in Pythia?"
+      "What does the Share button do in Pythia?",
+      "How do I get a link to my AI?",
+      "How do people open the AI I share?"
      ],
      "again": "I want my sister to try my AI from her phone. What do I do in Pythia?",
      "has": [
@@ -433,7 +495,9 @@
      "a": "Not the real one: it answers from your computer. While it is off, a small model in the visitor's browser replies from what the link holds.",
      "also": [
       "What happens to my link when I close Pythia?",
-      "Must my computer stay on when I share my AI?"
+      "Must my computer stay on when I share my AI?",
+      "Can people talk to my AI at night, when my computer is off?",
+      "Do I have to leave Pythia open for my shared AI?"
      ],
      "again": "I shared my AI and turned my computer off. Who answers now?",
      "has": [
@@ -445,7 +509,9 @@
      "a": "The network is the list of the AIs people share right now. Yours is on it only once you turn it on in Share.",
      "also": [
       "How do I find other people's AIs in Pythia?",
-      "How do I put my AI on the network?"
+      "How do I put my AI on the network?",
+      "What is the list of shared AIs in Pythia?",
+      "Where can I talk to AIs that other people made?"
      ],
      "again": "Is my AI on the Pythia network by default?",
      "has": [
@@ -457,7 +523,9 @@
      "a": "Open Your AI, then Take it with you, and save a GGUF file. Ollama and LM Studio both open it.",
      "also": [
       "How do I take my AI to LM Studio?",
-      "How do I export my AI from Pythia?"
+      "How do I export my AI from Pythia?",
+      "How do I run my AI in another program?",
+      "How do I save my AI as a GGUF file?"
      ],
      "again": "Which file do I save in Pythia to use my AI in LM Studio?",
      "has": [
@@ -469,7 +537,9 @@
      "a": "Type pythia. Pick a model with the arrows, talk to it, and write the right answer when it is wrong.",
      "also": [
       "How do I start Pythia from the command line?",
-      "Is there a Pythia command?"
+      "Is there a Pythia command?",
+      "What is the command to start Pythia?",
+      "Can I use Pythia without the app?"
      ],
      "again": "What do I type in a terminal to talk to a model with Pythia?",
      "has": [
@@ -481,7 +551,9 @@
      "a": "In the terminal, /fix lets you write the answer I should have given. Then /teach makes me learn it.",
      "also": [
       "How do I correct you in the terminal?",
-      "What is /teach for?"
+      "What is /teach for?",
+      "How do I fix an answer in the terminal?",
+      "What is the /fix command?"
      ],
      "again": "In the Pythia terminal, which two commands correct an answer and train it in?",
      "has": [
@@ -494,7 +566,9 @@
      "a": "In the terminal, /base lets you hear the model as it was before the training. Type it again to come back to yours.",
      "also": [
       "How do I hear the model before training in the terminal?",
-      "How do I leave /base?"
+      "How do I leave /base?",
+      "What is the /base command?",
+      "How do I compare with the untrained model in the terminal?"
      ],
      "again": "Which command of the Pythia terminal lets me hear the untrained model?",
      "has": [
@@ -506,7 +580,9 @@
      "a": "At the top of the chat, press Before training: the next answers come from the model as it was. Press Yours to come back.",
      "also": [
       "What is the Before training button?",
-      "How do I hear the original model in the app?"
+      "How do I hear the original model in the app?",
+      "What does Before training mean at the top of the chat?",
+      "How do I switch between yours and the original?"
      ],
      "again": "In the Pythia app, how do I see what the model said before I taught it?",
      "has": [
@@ -518,7 +594,9 @@
      "a": "Press How it answers at the top of the chat. There you write what I should always keep in mind, and set my imagination and the longest answer.",
      "also": [
       "How do I give you a role in Pythia?",
-      "Where do I set the temperature in Pythia?"
+      "Where do I set the temperature in Pythia?",
+      "How do I set your instructions in Pythia?",
+      "Where do I change your settings in the chat?"
      ],
      "again": "I want you to always answer in French. Where do I write that in Pythia?",
      "has": [
@@ -530,7 +608,9 @@
      "a": "Press 3D scene under the box, or start with the word draw, and say what you want to see in one sentence.",
      "also": [
       "How do I draw in Pythia?",
-      "Can Pythia make a 3D picture?"
+      "Can Pythia make a 3D picture?",
+      "Where is the 3D button in Pythia?",
+      "How do I ask for a 3D scene?"
      ],
      "again": "How do I get a red ball on a table drawn in Pythia?",
      "has": [
@@ -542,7 +622,9 @@
      "a": "Paste its contract in the chat. Pythia reads it on Robinhood Chain and shows who holds it and which of your rules it breaks. It never says to buy or to sell.",
      "also": [
       "What happens when I paste a contract in Pythia?",
-      "Can Pythia check a token?"
+      "Can Pythia check a token?",
+      "Is this token safe? Can Pythia look at it?",
+      "How does Pythia read a contract?"
      ],
      "again": "Which chain does Pythia read when it checks a token?",
      "has": [
@@ -554,7 +636,9 @@
      "a": "Type pythia pc, or run the test in Settings. It trains for a few seconds, then says how large a model this computer can teach.",
      "also": [
       "What does pythia pc do?",
-      "How do I test my computer in Pythia?"
+      "How do I test my computer in Pythia?",
+      "Is my computer good enough to train a model?",
+      "How large a model can I teach?"
      ],
      "again": "How do I find out which size of model my computer can teach?",
      "has": [
@@ -566,7 +650,9 @@
      "a": "Qwen3 1.7B, a download of 1.1 GB. On a small computer, take Qwen2.5 0.5B.",
      "also": [
       "What is the best model for a normal computer in Pythia?",
-      "Which model do I get first in Pythia?"
+      "Which model do I get first in Pythia?",
+      "Is Qwen3 1.7B a good choice in Pythia?",
+      "Which AI should I download?"
      ],
      "again": "My computer is small. Which model should I get in Pythia?",
      "has": [
@@ -578,7 +664,9 @@
      "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
      "also": [
       "Do I need an account for Pythia?",
-      "What is the license of Pythia?"
+      "What is the license of Pythia?",
+      "Does Pythia cost money?",
+      "Is Pythia open source?"
      ],
      "again": "How much does Pythia cost a month?",
      "has": [
@@ -590,7 +678,9 @@
      "a": "Pythia is written in Rust, with few dependencies. The same code runs on processors, on graphics cards and in a browser.",
      "also": [
       "Which programming language is Pythia made with?",
-      "Is Pythia written in Python?"
+      "Is Pythia written in Python?",
+      "Who can read the code of Pythia, and what language is it in?",
+      "What is the code of Pythia written in?"
      ],
      "again": "In which language did they code Pythia?",
      "has": [
@@ -602,7 +692,9 @@
      "a": "Pyth is the little cobra in the corner of your screen, the mascot of Pythia. He wakes up when you copy the contract of a token.",
      "also": [
       "What is the snake on my screen?",
-      "What does Pyth do?"
+      "What does Pyth do?",
+      "Who is the cobra of Pythia?",
+      "What is the mascot of Pythia?"
      ],
      "again": "There is a small snake in the corner of my screen. Who is that?",
      "has": [
@@ -614,7 +706,9 @@
      "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
      "also": [
       "How do skills work in Pythia?",
-      "What happens when I add a skill?"
+      "What happens when I add a skill?",
+      "What are skills in Pythia?",
+      "Can I undo a skill?"
      ],
      "again": "What is inside a skill file in Pythia?",
      "has": [
@@ -626,7 +720,9 @@
      "a": "Three things: a GGUF file for Ollama and LM Studio, a small LoRA adapter, or the full model as a Hugging Face folder.",
      "also": [
       "Which formats does Pythia export?",
-      "What is in Take it with you?"
+      "What is in Take it with you?",
+      "How do I save the full model from Pythia?",
+      "What does Pythia export?"
      ],
      "again": "Name the three forms in which my AI can leave Pythia.",
      "has": [
@@ -639,7 +735,9 @@
      "a": "Press Share, then save it as a file: its name ends in .pythia, and whoever has Pythia can open it.",
      "also": [
       "What is a .pythia file?",
-      "How do I open a .pythia file?"
+      "How do I open a .pythia file?",
+      "How do I send my AI to somebody without a link?",
+      "Can I save my AI as one file?"
      ],
      "again": "What does the file of an AI made with Pythia end in?",
      "has": [
@@ -651,7 +749,9 @@
      "a": "After its first lesson Pythia asks for its name. You can change it later: open Your AI and press Rename.",
      "also": [
       "How do I rename my AI?",
-      "Where do I change the name of my AI?"
+      "Where do I change the name of my AI?",
+      "How do I give my AI a name?",
+      "Can I rename a version in Pythia?"
      ],
      "again": "I gave my AI a silly name. How do I change it in Pythia?",
      "has": [
@@ -668,7 +768,9 @@
      "a": "Think of a jar of coins that buys ten loaves this year and only nine next year. The coins are the same, but prices went up. That is inflation. Can you think of something that costs more than it used to?",
      "also": [
       "What is inflation?",
-      "Help me understand inflation."
+      "Help me understand inflation.",
+      "Why does money lose value?",
+      "Teach me about inflation."
      ],
      "again": "Can you explain inflation to me?",
      "has": [
@@ -681,7 +783,9 @@
      "a": "Think of a fire drill. Nothing is burning, but everybody learns what to do. A vaccine shows your body a harmless form of a germ, or a piece of it, so it is ready for the real one. What do you think happens when the real germ comes?",
      "also": [
       "How does a vaccine work?",
-      "Help me understand vaccines."
+      "Help me understand vaccines.",
+      "Teach me how vaccines work.",
+      "What does a vaccine do?"
      ],
      "again": "I never understood vaccines. How do they work?",
      "has": [
@@ -694,7 +798,9 @@
      "a": "Think of cutting a piece of gold in half, again and again. The smallest piece that is still gold is an atom. Everything around you is made of them. What do you think your chair is made of?",
      "also": [
       "What is an atom?",
-      "Help me understand atoms."
+      "Help me understand atoms.",
+      "Teach me about atoms.",
+      "What are things made of?"
      ],
      "again": "Can you tell me what atoms are?",
      "has": [
@@ -707,7 +813,9 @@
      "a": "Think of water running through a pipe. In a wire, tiny particles called electrons move along in the same way, and that flow does the work. What do you think a switch does to the flow?",
      "also": [
       "What is electricity?",
-      "How does electricity work?"
+      "How does electricity work?",
+      "Teach me about electricity.",
+      "What is an electric current?"
      ],
      "again": "How does electricity move in a wire?",
      "has": [
@@ -720,7 +828,9 @@
      "a": "Think of a lamp and a tilted ball going around it. The Earth leans, so for half the year your side leans toward the Sun, and that is summer. What season is it on the other side then?",
      "also": [
       "Why are there seasons?",
-      "Help me understand the seasons."
+      "Help me understand the seasons.",
+      "Teach me about the seasons.",
+      "What causes the seasons?"
      ],
      "again": "What makes summer and winter?",
      "has": [
@@ -733,7 +843,9 @@
      "a": "Think of borrowing a neighbor's bike and giving it back with a small thank-you gift. A loan is money you borrow, and the gift is the interest. What happens to the gift if you keep the bike longer?",
      "also": [
       "What is a loan?",
-      "How does a loan work?"
+      "How does a loan work?",
+      "Teach me about loans.",
+      "What is interest?"
      ],
      "again": "How do loans and interest work?",
      "has": [
@@ -746,7 +858,9 @@
      "a": "Think of a kitchen inside a leaf. The leaf takes sunlight, water and air, and cooks its own sugar. It lets out oxygen, which we breathe. What do you think happens to a plant kept in the dark?",
      "also": [
       "What is photosynthesis?",
-      "How do plants make food?"
+      "How do plants make food?",
+      "Teach me about photosynthesis.",
+      "What does a leaf do with sunlight?"
      ],
      "again": "How does a plant feed itself?",
      "has": [
@@ -759,7 +873,9 @@
      "a": "Think of a recipe. It lists small steps in a clear order, and anyone who follows them gets the same cake. An algorithm is a recipe for a computer. What steps would you write for making tea?",
      "also": [
       "What is an algorithm?",
-      "Help me understand algorithms."
+      "Help me understand algorithms.",
+      "Teach me about algorithms.",
+      "What is an algorithm in computing?"
      ],
      "again": "People keep saying algorithm. What does it mean?",
      "has": [
@@ -772,7 +888,9 @@
      "a": "Think of a gentle hand pulling a blanket up in one place. The Moon's gravity pulls the sea a little, and the water rises. As the Earth turns, each coast passes through the high water. How often do you think that happens in a day?",
      "also": [
       "Why are there tides?",
-      "What causes tides?"
+      "What causes tides?",
+      "Teach me about tides.",
+      "How does the Moon move the sea?"
      ],
      "again": "Why does the sea go up and down?",
      "has": [
@@ -785,7 +903,9 @@
      "a": "Think of a pizza cut into four equal slices. If you eat one, you ate one out of four, and we write that 1/4. The bottom number says how many slices there are. What would two slices be?",
      "also": [
       "What is a fraction?",
-      "Help me understand fractions."
+      "Help me understand fractions.",
+      "Teach me about fractions.",
+      "What does 1/4 mean?"
      ],
      "again": "My daughter does not get fractions. How would you explain them?",
      "has": [
@@ -798,7 +918,9 @@
      "a": "Think of a very long cookbook kept in nearly every cell of your body. DNA is that book, and each recipe tells the cell how to make something. What do you think happens if one letter is copied wrong?",
      "also": [
       "What is DNA?",
-      "Help me understand DNA."
+      "Help me understand DNA.",
+      "Teach me about DNA.",
+      "How does DNA work?"
      ],
      "again": "What does DNA do in the body?",
      "has": [
@@ -811,7 +933,9 @@
      "a": "Think of umbrellas on a rainy day. Everybody wants one and the shop has few, so the price goes up. When the sun is back, it goes down. What would happen if ten shops sold umbrellas?",
      "also": [
       "What is supply and demand?",
-      "Why do prices go up and down?"
+      "Why do prices go up and down?",
+      "Teach me about supply and demand.",
+      "Why do umbrellas cost more when it rains?"
      ],
      "again": "What decides the price of things in a market?",
      "has": [
@@ -824,7 +948,9 @@
      "a": "Think of holding your hand flat out of a car window and tilting it a little. The air pushes it up. A wing does the same with a lot of air, fast. What do you think happens if the plane slows down too much?",
      "also": [
       "How do planes fly?",
-      "Why does a plane stay in the air?"
+      "Why does a plane stay in the air?",
+      "Teach me how planes fly.",
+      "How does a wing work?"
      ],
      "again": "What keeps an airplane up?",
      "has": [
@@ -837,7 +963,9 @@
      "a": "Think of a drain so strong that nothing near it can get out, not even light. A black hole is a great deal of matter packed into a tiny space, and its gravity is that drain. Why do you think we call it black?",
      "also": [
       "What is a black hole?",
-      "Help me understand black holes."
+      "Help me understand black holes.",
+      "Teach me about black holes.",
+      "Why can't light leave a black hole?"
      ],
      "again": "Tell me about black holes.",
      "has": [
@@ -850,7 +978,9 @@
      "a": "Think of roads between millions of houses, with letters going everywhere. The internet is those roads for computers: messages are cut into small parcels and put back together at the door. What do you think happens when one road is closed?",
      "also": [
       "What is the internet?",
-      "How does the internet work?"
+      "How does the internet work?",
+      "Teach me about the internet.",
+      "How do messages travel on the internet?"
      ],
      "again": "How do computers talk to each other over the internet?",
      "has": [
@@ -863,7 +993,9 @@
      "a": "Think of a pond: a reed turns small ripples aside, and long waves roll past it. Sunlight holds all colors, and the air turns blue light aside much more than red, so blue reaches you from everywhere. What color is the sky at sunset?",
      "also": [
       "Why is the sky blue?",
-      "What makes the sky blue?"
+      "What makes the sky blue?",
+      "Teach me why the sky is blue.",
+      "Why isn't the sky green?"
      ],
      "again": "Where does the blue of the sky come from?",
      "has": [
@@ -876,7 +1008,9 @@
      "a": "Think of a note that says copy me, slipped into a busy copy shop. A virus is a tiny set of instructions that gets into a cell and makes the cell copy it. Why do you think it cannot multiply on its own?",
      "also": [
       "What is a virus?",
-      "How does a virus work?"
+      "How does a virus work?",
+      "Teach me about viruses.",
+      "How do viruses multiply?"
      ],
      "again": "What is a virus, in simple words?",
      "has": [
@@ -889,7 +1023,9 @@
      "a": "Think of a row of one hundred squares. If you color 25 of them, you colored 25 percent. Percent only means out of a hundred. How many squares would be half?",
      "also": [
       "What is a percentage?",
-      "Help me understand percentages."
+      "Help me understand percentages.",
+      "Teach me about percentages.",
+      "What does 25 percent mean?"
      ],
      "again": "How do percentages work?",
      "has": [
@@ -902,7 +1038,9 @@
      "a": "Think of two rooms, one crowded and one empty, joined by a corridor. Inside a battery, chemistry crowds electrons on one side, and they do work on their way to the other. What do you think a flat battery looks like?",
      "also": [
       "How does a battery work?",
-      "What is a battery?"
+      "What is a battery?",
+      "Teach me about batteries.",
+      "How do batteries store power?"
      ],
      "again": "What happens inside a battery?",
      "has": [
@@ -915,7 +1053,9 @@
      "a": "Think of beetles on a dark tree. Birds see the light ones first, so the dark ones live and have young. Over many generations the beetles get darker. That is evolution at work. What would happen on a pale tree?",
      "also": [
       "What is evolution?",
-      "Help me understand evolution."
+      "Help me understand evolution.",
+      "Teach me about evolution.",
+      "How does natural selection work?"
      ],
      "again": "How do animals change over time?",
      "has": [
@@ -928,7 +1068,9 @@
      "a": "Think of a snowball rolling down a hill. It picks up snow, and the bigger it is, the more it picks up. With compound interest you earn on what you already earned. What makes a bigger snowball, a steeper hill or a longer one?",
      "also": [
       "What is compound interest?",
-      "How does compound interest work?"
+      "How does compound interest work?",
+      "Teach me about compound interest.",
+      "How do savings grow over time?"
      ],
      "again": "What do people mean by interest on interest?",
      "has": [
@@ -941,7 +1083,9 @@
      "a": "Think of a ball resting on a stretched sheet, and a marble that rolls toward it. Things with mass pull on each other, and the Earth is so big that it pulls you down. Where do you think you would weigh less?",
      "also": [
       "What is gravity?",
-      "How does gravity work?"
+      "How does gravity work?",
+      "Teach me about gravity.",
+      "What keeps us on the ground?"
      ],
      "again": "Why do things fall?",
      "has": [
@@ -954,7 +1098,9 @@
      "a": "Think of a group of friends choosing a film. Nobody orders the others: they vote, and next week they can choose again. Democracy is that, for a whole country. What should happen to those who voted for another film?",
      "also": [
       "What is democracy?",
-      "Help me understand democracy."
+      "Help me understand democracy.",
+      "Teach me about democracy.",
+      "Why do people vote?"
      ],
      "again": "How does a democracy work?",
      "has": [
@@ -967,7 +1113,9 @@
      "a": "Think of a glass of water on a sunny table that throws colors on the wall. Raindrops do the same: light bends as it goes in, bounces off the back and bends again on its way out, and the colors spread. Where do you think the Sun is when you see a rainbow?",
      "also": [
       "What makes a rainbow?",
-      "Why do rainbows appear?"
+      "Why do rainbows appear?",
+      "Teach me about rainbows.",
+      "How are rainbows made?"
      ],
      "again": "How does rain turn into a rainbow?",
      "has": [
@@ -980,7 +1128,9 @@
      "a": "Think of two mirrors facing each other, each showing the other, smaller and smaller. In code, recursion is a function that calls itself on a smaller piece until the piece is tiny. What would happen if it never got smaller?",
      "also": [
       "What is recursion?",
-      "Help me understand recursion."
+      "Help me understand recursion.",
+      "Teach me about recursion.",
+      "What is a recursive function?"
      ],
      "again": "What does recursive mean in programming?",
      "has": [
@@ -1008,7 +1158,9 @@
      "a": "The Sicilian Defense is 1. e4 c5. Black fights for the center from the side, with the c-pawn.",
      "also": [
       "Which opening starts with 1. e4 c5?",
-      "How does Black play the Sicilian?"
+      "How does Black play the Sicilian?",
+      "What are the moves of the Sicilian Defense?",
+      "White plays e4 and Black answers c5. What is it called?"
      ],
      "again": "In chess, what are the first moves of the Sicilian?",
      "has": [
@@ -1021,7 +1173,9 @@
      "a": "The French Defense is 1. e4 e6. Black gets ready to push a pawn to d5 on the next move.",
      "also": [
       "Which opening starts with 1. e4 e6?",
-      "How does Black play the French Defense in chess?"
+      "How does Black play the French Defense in chess?",
+      "What are the first moves of the French Defense?",
+      "Explain the French Defense to a beginner."
      ],
      "again": "White opens 1. e4 and Black answers e6. What is this opening called?",
      "has": [
@@ -1033,7 +1187,9 @@
      "a": "The Caro-Kann Defense is 1. e4 c6. Black gets ready to play d5 and keeps the bishop on c8 free.",
      "also": [
       "Which opening starts with 1. e4 c6?",
-      "How does Black play the Caro-Kann?"
+      "How does Black play the Caro-Kann?",
+      "What are the moves of the Caro-Kann Defense?",
+      "White plays e4 and Black answers c6. What is it called?"
      ],
      "again": "Tell me the first moves of the Caro-Kann.",
      "has": [
@@ -1046,7 +1202,9 @@
      "a": "The Ruy Lopez is 1. e4 e5 2. Nf3 Nc6 3. Bb5. The bishop puts pressure on the knight that defends e5. It is also called the Spanish Opening.",
      "also": [
       "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bb5?",
-      "What is the Spanish Opening in chess?"
+      "What is the Spanish Opening in chess?",
+      "Where does White's bishop go in the Ruy Lopez?",
+      "What are the moves of the Spanish Opening?"
      ],
      "again": "What are the first three moves of the Ruy Lopez?",
      "has": [
@@ -1058,7 +1216,9 @@
      "a": "The Italian Game is 1. e4 e5 2. Nf3 Nc6 3. Bc4. The bishop looks at f7, the weakest square near the black king.",
      "also": [
       "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bc4?",
-      "How do I play the Italian Game?"
+      "How do I play the Italian Game?",
+      "What are the first three moves of the Italian Game?",
+      "Which opening puts White's bishop on c4 on move three?"
      ],
      "again": "Where does White put the bishop in the Italian Game?",
      "has": [
@@ -1070,7 +1230,9 @@
      "a": "The Scotch Game is 1. e4 e5 2. Nf3 Nc6 3. d4. White opens the center right away.",
      "also": [
       "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. d4?",
-      "How do I play the Scotch Game?"
+      "How do I play the Scotch Game?",
+      "What are the moves of the Scotch Game?",
+      "In the Scotch Game, what does White do on move three?"
      ],
      "again": "What is White's third move in the Scotch Game?",
      "has": [
@@ -1082,7 +1244,9 @@
      "a": "The Queen's Gambit is 1. d4 d5 2. c4. White offers the c-pawn to get more of the center.",
      "also": [
       "Which opening starts with 1. d4 d5 2. c4?",
-      "How do I play the Queen's Gambit?"
+      "How do I play the Queen's Gambit?",
+      "What are the first two moves of the Queen's Gambit?",
+      "White plays d4, Black d5, and White plays c4. What is it called?"
      ],
      "again": "Which pawn does White offer in the Queen's Gambit?",
      "has": [
@@ -1094,7 +1258,9 @@
      "a": "The Queen's Gambit Declined is 1. d4 d5 2. c4 e6. Black does not take the pawn and holds the center.",
      "also": [
       "Which opening starts with 1. d4 d5 2. c4 e6?",
-      "How does Black decline the Queen's Gambit?"
+      "How does Black decline the Queen's Gambit?",
+      "What are the moves of the Queen's Gambit Declined?",
+      "Black refuses the pawn in the Queen's Gambit. How?"
      ],
      "again": "After 1. d4 d5 2. c4, Black plays e6. What is the name of this opening?",
      "has": [
@@ -1106,7 +1272,9 @@
      "a": "The Queen's Gambit Accepted is 1. d4 d5 2. c4 dxc4. Black takes the pawn and gives White the center for a while.",
      "also": [
       "Which opening starts with 1. d4 d5 2. c4 dxc4?",
-      "How does Black accept the Queen's Gambit?"
+      "How does Black accept the Queen's Gambit?",
+      "What are the moves of the Queen's Gambit Accepted?",
+      "Black captures the pawn in the Queen's Gambit. What is the opening called?"
      ],
      "again": "After 1. d4 d5 2. c4, Black takes on c4. What is the name of this opening?",
      "has": [
@@ -1118,7 +1286,9 @@
      "a": "The Slav Defense is 1. d4 d5 2. c4 c6. Black supports d5 with the c-pawn and keeps the bishop on c8 free.",
      "also": [
       "Which opening starts with 1. d4 d5 2. c4 c6?",
-      "How does Black play the Slav?"
+      "How does Black play the Slav?",
+      "What are the moves of the Slav Defense?",
+      "In the Queen's Gambit Black supports d5 with c6. What is it called?"
      ],
      "again": "Which pawn move makes the Slav Defense after 1. d4 d5 2. c4?",
      "has": [
@@ -1130,7 +1300,9 @@
      "a": "The King's Indian Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7. Black lets White build a big center and attacks it later.",
      "also": [
       "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7?",
-      "How does Black play the King's Indian?"
+      "How does Black play the King's Indian?",
+      "What are the moves of the King's Indian Defense?",
+      "What is Black's plan in the King's Indian?"
      ],
      "again": "Where does Black's bishop go in the King's Indian Defense?",
      "has": [
@@ -1142,7 +1314,9 @@
      "a": "The Nimzo-Indian Defense is 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Black pins the knight on c3.",
      "also": [
       "Which opening starts with 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4?",
-      "How does Black play the Nimzo-Indian?"
+      "How does Black play the Nimzo-Indian?",
+      "What are the moves of the Nimzo-Indian Defense?",
+      "Which defense pins the knight on c3 with a bishop on b4?"
      ],
      "again": "Which knight does Black pin in the Nimzo-Indian?",
      "has": [
@@ -1154,7 +1328,9 @@
      "a": "The English Opening is 1. c4. White takes hold of the d5 square from the side.",
      "also": [
       "Which opening starts with 1. c4?",
-      "How do I play the English Opening?"
+      "How do I play the English Opening?",
+      "What are the moves of the English Opening?",
+      "Which opening is it when White plays the c-pawn first?"
      ],
      "again": "White starts with the move c4. What is this opening called?",
      "has": [
@@ -1166,7 +1342,9 @@
      "a": "The Scandinavian Defense is 1. e4 d5. Black attacks the e4 pawn on the very first move.",
      "also": [
       "Which opening starts with 1. e4 d5?",
-      "How does Black play the Scandinavian?"
+      "How does Black play the Scandinavian?",
+      "What are the moves of the Scandinavian Defense?",
+      "Which defense attacks the e4 pawn on the first move with d5?"
      ],
      "again": "White plays 1. e4 and Black answers d5 at once. Name this opening.",
      "has": [
@@ -1178,7 +1356,9 @@
      "a": "The Pirc Defense is 1. e4 d6 2. d4 Nf6 3. Nc3 g6. Black lets White take the center and puts the bishop on g7.",
      "also": [
       "Which opening starts with 1. e4 d6 2. d4 Nf6 3. Nc3 g6?",
-      "How does Black play the Pirc?"
+      "How does Black play the Pirc?",
+      "What are the moves of the Pirc Defense?",
+      "How does the Pirc Defense begin?"
      ],
      "again": "What is Black's first move in the Pirc Defense?",
      "has": [
@@ -1190,7 +1370,9 @@
      "a": "Alekhine's Defense is 1. e4 Nf6. Black invites the white pawns forward, to attack them later.",
      "also": [
       "Which opening starts with 1. e4 Nf6?",
-      "How does Black play the Alekhine?"
+      "How does Black play the Alekhine?",
+      "What are the moves of Alekhine's Defense?",
+      "Which defense answers 1. e4 with a knight?"
      ],
      "again": "White plays 1. e4 and Black brings the knight to f6. Which opening is it?",
      "has": [
@@ -1202,7 +1384,9 @@
      "a": "The Dutch Defense is 1. d4 f5. Black takes hold of the e4 square and often attacks the king.",
      "also": [
       "Which opening starts with 1. d4 f5?",
-      "How does Black play the Dutch in chess?"
+      "How does Black play the Dutch in chess?",
+      "What are the moves of the Dutch Defense?",
+      "White plays d4 and Black answers f5. What is it called?"
      ],
      "again": "What does Black answer to 1. d4 in the Dutch Defense?",
      "has": [
@@ -1214,7 +1398,9 @@
      "a": "The King's Gambit is 1. e4 e5 2. f4. White offers the f-pawn for a fast attack.",
      "also": [
       "Which opening starts with 1. e4 e5 2. f4?",
-      "How do I play the King's Gambit?"
+      "How do I play the King's Gambit?",
+      "What are the moves of the King's Gambit?",
+      "Which opening offers the f-pawn on move two?"
      ],
      "again": "Which pawn does White offer in the King's Gambit?",
      "has": [
@@ -1226,7 +1412,9 @@
      "a": "The Petrov Defense is 1. e4 e5 2. Nf3 Nf6. Black attacks the pawn on e4 instead of defending e5.",
      "also": [
       "Which opening starts with 1. e4 e5 2. Nf3 Nf6?",
-      "What is the Russian Game in chess?"
+      "What is the Russian Game in chess?",
+      "What are the moves of the Petrov Defense?",
+      "Black copies White's knight move and attacks e4. Which opening is it?"
      ],
      "again": "What is Black's second move in the Petrov Defense?",
      "has": [
@@ -1238,7 +1426,9 @@
      "a": "The Vienna Game is 1. e4 e5 2. Nc3. White defends e4 first and can still push the f-pawn.",
      "also": [
       "Which opening starts with 1. e4 e5 2. Nc3?",
-      "How do I play the Vienna Game?"
+      "How do I play the Vienna Game?",
+      "What are the moves of the Vienna Game?",
+      "Which opening brings the queen's knight to c3 on move two?"
      ],
      "again": "Which piece does White move second in the Vienna Game, and where?",
      "has": [
@@ -1250,7 +1440,9 @@
      "a": "The Philidor Defense is 1. e4 e5 2. Nf3 d6. Black defends e5 with a pawn: solid, but a little narrow.",
      "also": [
       "Which opening starts with 1. e4 e5 2. Nf3 d6?",
-      "How does Black play the Philidor?"
+      "How does Black play the Philidor?",
+      "What are the moves of the Philidor Defense?",
+      "Which defense protects e5 with the d-pawn?"
      ],
      "again": "How does Black defend the e5 pawn in the Philidor?",
      "has": [
@@ -1262,7 +1454,9 @@
      "a": "The Grünfeld Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black hits the center at once with the d-pawn.",
      "also": [
       "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 d5?",
-      "How does Black play the Grünfeld?"
+      "How does Black play the Grünfeld?",
+      "What are the moves of the Grünfeld Defense?",
+      "How does the Grünfeld begin?"
      ],
      "again": "What is Black's third move in the Grünfeld?",
      "has": [
@@ -1274,7 +1468,9 @@
      "a": "The Catalan Opening is 1. d4 Nf6 2. c4 e6 3. g3. White's bishop goes to g2 and looks down the long diagonal.",
      "also": [
       "Which opening starts with 1. d4 Nf6 2. c4 e6 3. g3?",
-      "How do I play the Catalan?"
+      "How do I play the Catalan?",
+      "What are the moves of the Catalan Opening?",
+      "Which opening combines d4 and c4 with g3?"
      ],
      "again": "On which square does White's bishop go in the Catalan?",
      "has": [
@@ -1286,7 +1482,9 @@
      "a": "The Réti Opening is 1. Nf3 d5 2. c4. White attacks the center from the side before putting pawns in it.",
      "also": [
       "Which opening starts with 1. Nf3 d5 2. c4?",
-      "How do I play the Réti?"
+      "How do I play the Réti?",
+      "What are the moves of the Réti Opening?",
+      "How does the Réti begin?"
      ],
      "again": "What is White's first move in the Réti Opening?",
      "has": [
@@ -1298,7 +1496,9 @@
      "a": "Bird's Opening is 1. f4. White takes hold of the e5 square with the f-pawn.",
      "also": [
       "Which opening starts with 1. f4?",
-      "How do I play the Bird in chess?"
+      "How do I play the Bird in chess?",
+      "What are the moves of Bird's Opening?",
+      "Which opening is it when White plays the f-pawn first?"
      ],
      "again": "White begins the game with f4. What is this opening called?",
      "has": [
