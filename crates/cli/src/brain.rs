@@ -174,7 +174,7 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
 pub fn next(o: &Open) -> String { match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } } }
 pub fn new_run(name: &str) -> PathBuf { let mut slug: String = name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") } home().join("runs").join(format!("{}-{:x}", slug.trim_matches('-'), now())) }
 pub fn pace(o: &Open) -> (PathBuf, String) { (home().join("pace.json"), format!("{} {}", o.name, if o.gm.is_some() { "card" } else { "processor" })) }
-pub struct Learned { pub steps: usize, pub secs: f64, pub stopped: bool, pub known: usize, pub kept: usize }
+pub struct Learned { pub steps: usize, pub secs: f64, pub stopped: bool, pub known: usize, pub lost: usize }
 /// Learn `new` on top of what is there, go over `old` meanwhile, and keep the result as a version. None when it was stopped and `part`
 /// of it is not worth keeping: the AI is then as it was.
 #[allow(clippy::too_many_arguments)]
@@ -183,9 +183,9 @@ pub fn study(o: &mut Open, new: &[Vec<Value>], old: &[Vec<Value>], book: &Book, 
     if o.run.is_none() || o.m.lora_r == 0 { o.m.remove_lora(); o.m.add_lora(16, 32.0, &TARGETS, 0); if gpu { o.place(comp)? } } else if let Some(g) = o.gm.as_mut() { g.lora_on = true } if o.gm.is_none() { o.m.materialize()? }
     o.m.lora_on = true; o.se = None; o.gs = None; o.base = false; let lr = if o.m.n_params() < 300_000_000 { 5e-4 } else { 3e-4 }; let r = teach::study(&mut o.m, &mut o.gm, &mut c, lr, |a, b, c| on(a, b, c)); if o.m.is_quick() { o.m.release() }
     if r.stopped && !(part && r.steps > 0) { o.m.remove_lora(); if let Some(d) = &o.run { io::load_adapter_dir(&mut o.m, d)? } if gpu { o.place(comp)? } return Ok(None) }
-    if !r.stopped { let (p, k) = pace(o); teach::paced(&p, &k, r.tokens as f64 / r.secs.max(0.1)) } let out = new_run(&o.name); io::save_adapter_dir(&o.m, &o.name, &out)?; book.write(&out)?; let ((first, last), (known, kept)) = (c.level(), c.count());
+    if !r.stopped { let (p, k) = pace(o); teach::paced(&p, &k, r.tokens as f64 / r.secs.max(0.1)) } let out = new_run(&o.name); io::save_adapter_dir(&o.m, &o.name, &out)?; book.write(&out)?; let ((first, last), known) = (c.level(), c.count().0);
     fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": fs::canonicalize(&o.dir).unwrap_or(o.dir.clone()), "from": from, "device": o.device, "lessons": new.len(), "base_val": first, "best_val": last, "steps": r.steps, "secs": r.secs})).unwrap()).map_err(|e| e.to_string())?;
-    o.run = Some(out); o.title = Some(title); Ok(Some(Learned { steps: r.steps, secs: r.secs, stopped: r.stopped, known, kept }))
+    o.run = Some(out); o.title = Some(title); Ok(Some(Learned { steps: r.steps, secs: r.secs, stopped: r.stopped, known, lost: c.lost() }))
 }
 
 fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {

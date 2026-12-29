@@ -77,6 +77,10 @@ pub struct Bw { ds: Vec<f32>, dgt: Vec<f32>, dup: Vec<f32>, dyn_: Vec<f32>, do_:
 pub struct Ws { pub xs: Vec<f32>, pub x: Vec<f32>, pub xr: Vec<f32>, pub dx: Vec<f32>, lc: Lc, lcs: Vec<Lc>, bw: Bw,
     /// Keep every layer's activations when they fit in this many bytes (else recompute per layer).
     pub cache_budget: usize,
+    /// Asked for a whole answer at each place instead of one token: the shares of the likeliest ones (`train::shares`), for the
+    /// next pass. The gradient is then the one of the KL divergence to them, and nothing moves where the model still says the same.
+    /// The number says how much it counts.
+    pub soft: Option<(Vec<Vec<(u32, f32)>>, f32)>,
     hxh: Vec<f32>, hrs: Vec<f32>, hy: Vec<f32>, hdy: Vec<f32>, logits: Vec<f32> }
 impl Ws {
     pub fn new() -> Ws {
@@ -614,6 +618,7 @@ impl Model {
         // only the places with a target need the vocabulary: gather them, and put their gradients back at the end
         let at: Vec<usize> = if cnt < n { (0..n).filter(|&i| tgt[i] >= 0).collect() } else { vec![] }; let (all, n) = (n, cnt);
         let some: Vec<i32>; let tgt = if at.is_empty() { tgt } else { some = at.iter().map(|&i| tgt[i]).collect(); for (k, &i) in at.iter().enumerate() { ws.hy.copy_within(i * d..i * d + d, k * d) } &some[..] };
+        let (soft, inv) = match ws.soft.take() { Some((q, k)) => (Some(q), inv * k), None => (None, inv) }; let place = |i: usize| if at.is_empty() { i } else { at[i] };
         let ch = std::env::var("PYTHIA_CH").ok().and_then(|x| x.parse().ok()).unwrap_or(((16 << 20) / v).clamp(16, 256)).min(n.max(1)); // at most 64 MB of logits at a time
         ensure(&mut ws.logits, ch * v);
         let mut total = 0f64; let mut r0 = 0;
@@ -626,6 +631,12 @@ impl Model {
                 let row = unsafe { pl.slice(i * v, v) }; let tg = tgt[r0 + i];
                 if tg < 0 { row.fill(0.0); return; }
                 let mx = vmax(row); let z = exp_sub_sum(row, mx) as f64;
+                if let Some(q) = soft.as_ref().map(|q| &q[place(r0 + i)]) {
+                    // the likeliest ones against their shares; the rest of the vocabulary against what was left to it, in the form it has now
+                    let now: Vec<f32> = q.iter().map(|q| (row[q.0 as usize] as f64 / z) as f32).collect(); let (rest, had) = ((1.0 - now.iter().sum::<f32>()).max(1e-6), (1.0 - q.iter().map(|q| q.1).sum::<f32>()).max(0.0));
+                    unsafe { *(pp as *mut f64).add(i) = q.iter().zip(&now).map(|(q, p)| (q.1 * (q.1.max(1e-9) / p.max(1e-9)).ln()) as f64).sum::<f64>() + (had * (had.max(1e-6) / rest).ln()) as f64 };
+                    if back { let s = inv / z as f32 * (1.0 - had / rest); for x in row.iter_mut() { *x *= s } for (q, p) in q.iter().zip(&now) { row[q.0 as usize] = inv * (p - q.1) } } return;
+                }
                 let p_t = row[tg as usize] as f64 / z;
                 unsafe { *(pp as *mut f64).add(i) = -(p_t.max(1e-300)).ln() };
                 if back { let s = inv / z as f32; for x in row.iter_mut() { *x *= s } row[tg as usize] -= inv; }
@@ -753,7 +764,9 @@ impl Model {
     }
 
     /// The `k` likeliest tokens after every position of `b` texts of length `t`, with their share of the choice.
-    pub fn likely(&self, ids: &[u32], b: usize, t: usize, k: usize, ws: &mut Ws) -> Vec<Vec<(u32, f32)>> {
+    pub fn likely(&self, ids: &[u32], b: usize, t: usize, k: usize, ws: &mut Ws) -> Vec<Vec<(u32, f32)>> { self.after(ids, b, t, ws, |row| crate::train::likeliest(row, k)) }
+    /// What `f` makes of the logits after every position.
+    pub fn after<T: Send>(&self, ids: &[u32], b: usize, t: usize, ws: &mut Ws, f: impl Fn(&[f32]) -> T) -> Vec<T> {
         let (d, v, n) = (self.cfg.dim, self.cfg.vocab, b * t);
         let mut x = std::mem::take(&mut ws.x); ensure(&mut x, n * d); self.embed_rows(&ids[..n], &mut x);
         for l in 0..self.cfg.layers { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
@@ -761,7 +774,7 @@ impl Model {
         let ch = 64.min(n); ensure(&mut ws.logits, ch * v); let mut out = Vec::with_capacity(n);
         for r in (0..n).step_by(ch) {
             let cn = ch.min(n - r); gemm(cn, v, d, &ws.hy[r * d..], d, 1, &self.p[self.head_w()], 1, d, &mut ws.logits, v, false, 1.0);
-            out.extend(ws.logits[..cn * v].chunks(v).map(|row| crate::train::likeliest(row, k)));
+            out.extend(ws.logits[..cn * v].chunks(v).map(&f));
         }
         out
     }

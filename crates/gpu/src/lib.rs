@@ -84,7 +84,7 @@ impl Gpu {
         let mut g = Gpu { device, queue, name: info.name.clone(), backend: format!("{:?}", info.backend), kind: kind_of(info.device_type).into(), max_binding: limits.max_storage_buffer_binding_size as u64, pipes: HashMap::new() };
         for f in ["f32", "f16", "q8", "q4"] { g.pipe(&format!("mm_{f}"), &kernels::with_format(kernels::MATMUL, f)); g.pipe(&format!("gather_{f}"), &kernels::with_format(kernels::GATHER, f)); }
         for (n, s) in [("rms_fwd", kernels::RMS_FWD), ("rms_bwd", kernels::RMS_BWD), ("rope", kernels::ROPE), ("bias", kernels::ADD_BIAS), ("softmax", kernels::SOFTMAX), ("attn_p", kernels::ATTN_P),
-            ("rowdot", kernels::ROWDOT), ("attn_ds", kernels::ATTN_DS), ("swiglu_fwd", kernels::SWIGLU_FWD), ("swiglu_bwd", kernels::SWIGLU_BWD), ("ce", kernels::CE), ("sumsq", kernels::SUMSQ), ("adam", kernels::ADAM)] { g.pipe(n, s) }
+            ("rowdot", kernels::ROWDOT), ("attn_ds", kernels::ATTN_DS), ("swiglu_fwd", kernels::SWIGLU_FWD), ("swiglu_bwd", kernels::SWIGLU_BWD), ("ce", kernels::CE), ("ce_soft", kernels::CE_SOFT), ("sumsq", kernels::SUMSQ), ("adam", kernels::ADAM)] { g.pipe(n, s) }
         Ok(g)
     }
     fn pipe(&mut self, name: &str, src: &str) {
@@ -328,9 +328,17 @@ impl GpuModel {
 
     /// Loss over b sequences of length t; with `train`, accumulates LoRA gradients on the GPU.
     /// Each layer is recomputed from its saved input during the backward pass, so memory stays small.
-    pub fn forward_backward(&mut self, ids: &[u32], tgt: &[i32], b: usize, t: usize, train: bool) -> (f64, usize) {
+    pub fn forward_backward(&mut self, ids: &[u32], tgt: &[i32], b: usize, t: usize, train: bool) -> (f64, usize) { self.pass(ids, tgt, None, b, t, train) }
+    /// The same against whole answers, one per place that has a target, counted `k` times (see `Ws::soft`): only the gradients, no loss.
+    pub fn backward_soft(&mut self, ids: &[u32], tgt: &[i32], soft: &[Vec<(u32, f32)>], k: f32) { self.pass(ids, tgt, Some((soft, k)), 1, ids.len(), true); }
+    fn pass(&mut self, ids: &[u32], tgt: &[i32], soft: Option<(&[Vec<(u32, f32)>], f32)>, b: usize, t: usize, train: bool) -> (f64, usize) {
         assert!(t <= self.rope_len, "sequence longer than the GPU rope table");
         let n = b * t; self.alloc(b, t, train);
+        if let Some((q, _)) = soft {
+            // 64 places for each, the empty ones on tokens that have no share and are not among the others
+            self.need(&[("who", n * 64), ("had", n * 64)]); let (mut who, mut had) = (Vec::with_capacity(n * 64), Vec::with_capacity(n * 64)); for q in q { assert_eq!(q.len(), 64); for (t, p) in q { who.push(*t); had.push(*p) } }
+            self.g.queue.write_buffer(self.b("who"), 0, bytemuck::cast_slice(&who)); self.g.queue.write_buffer(self.b("had"), 0, bytemuck::cast_slice(&had));
+        }
         let s = &*self; let c = &s.cfg; let (d, v, nl) = (c.dim, c.vocab, c.layers);
         s.g.queue.write_buffer(s.b("ids"), 0, bytemuck::cast_slice(&ids[..n]));
         s.g.queue.write_buffer(s.b("tg"), 0, bytemuck::cast_slice(&tgt[..n]));
@@ -340,13 +348,14 @@ impl GpuModel {
         e.run(&format!("gather_{}", ew.fmt.tag()), &[n as u32, d as u32, ew.qoff, c.embed_scale().to_bits()], &[s.b("ids"), &ew.buf, s.b("x")], Enc::threads(n * d));
         for l in 0..nl { if train { e.copy(s.b("x"), 0, s.b("xs"), l * n * d, n * d) } s.layer_fwd(&mut e, l, s.b("x"), b, t) }
         s.rms(&mut e, s.b("x"), s.norm, n, "hxh", "hrs", "hy");
-        let hw = &s.w[s.hw()]; let ch = 64.min(n); let inv = 1.0 / cnt.max(1) as f32;
+        let hw = &s.w[s.hw()]; let ch = 64.min(n); let inv = soft.map_or(1.0, |s| s.1) / cnt.max(1) as f32;
         let mut r0 = 0;
         while r0 < n {
             let cn = (n - r0).min(ch);
             let mut lg = Mm::new(cn, v, d); lg.ars = d; lg.acs = 1; lg.aoff = r0 * d; lg.brs = 1; lg.bcs = d; lg.ldc = v;
             e.mm(&lg, s.b("hy"), hw, s.b("logits"));
-            e.run("ce", &[cn as u32, v as u32, r0 as u32, train as u32, inv.to_bits()], &[s.b("logits"), s.b("tg"), s.b("loss")], Enc::grid(cn));
+            if soft.is_some() { e.run("ce_soft", &[cn as u32, v as u32, r0 as u32, 0, inv.to_bits(), 0, 0, 0], &[s.b("logits"), s.b("tg"), s.b("who"), s.b("had")], Enc::grid(cn)) } else {
+            e.run("ce", &[cn as u32, v as u32, r0 as u32, train as u32, inv.to_bits()], &[s.b("logits"), s.b("tg"), s.b("loss")], Enc::grid(cn)); }
             if train { let mut dy = Mm::new(cn, d, v); dy.ars = v; dy.acs = 1; dy.brs = d; dy.bcs = 1; dy.ldc = d; dy.coff = r0 * d; e.mm(&dy, s.b("logits"), hw, s.b("hdy")); }
             r0 += cn;
         }
@@ -359,13 +368,15 @@ impl GpuModel {
                 s.layer_bwd(&mut e, l, b, t);
             }
         }
-        e.submit();
+        e.submit(); if soft.is_some() { return (0.0, cnt) }
         let loss: f64 = s.g.read_f32(s.b("loss"), n).iter().map(|x| *x as f64).sum();
         (loss, cnt)
     }
 
     /// The `k` likeliest tokens after every position of `b` texts of length `t`; see `Model::likely`.
-    pub fn likely(&mut self, ids: &[u32], b: usize, t: usize, k: usize) -> Vec<Vec<(u32, f32)>> {
+    pub fn likely(&mut self, ids: &[u32], b: usize, t: usize, k: usize) -> Vec<Vec<(u32, f32)>> { self.after(ids, b, t, |row| pythia_core::train::likeliest(row, k)) }
+    /// What `f` makes of the logits after every position.
+    pub fn after<T>(&mut self, ids: &[u32], b: usize, t: usize, f: impl Fn(&[f32]) -> T) -> Vec<T> {
         let n = b * t; self.alloc(b, t, false); let s = &*self; let c = &s.cfg; let (d, v) = (c.dim, c.vocab);
         s.g.queue.write_buffer(s.b("ids"), 0, bytemuck::cast_slice(&ids[..n]));
         let mut e = Enc::new(&s.g); let ew = &s.w[s.embed];
@@ -376,24 +387,24 @@ impl GpuModel {
         for r in (0..n).step_by(ch) {
             let cn = ch.min(n - r); let mut lg = Mm::new(cn, v, d); lg.ars = d; lg.acs = 1; lg.aoff = r * d; lg.brs = 1; lg.bcs = d; lg.ldc = v;
             let mut e = Enc::new(&s.g); e.mm(&lg, s.b("hy"), hw, s.b("logits")); e.submit();
-            out.extend(s.g.read_f32(s.b("logits"), cn * v).chunks(v).map(|row| pythia_core::train::likeliest(row, k)));
+            out.extend(s.g.read_f32(s.b("logits"), cn * v).chunks(v).map(&f));
         }
         out
     }
 
     /// One AdamW step on the LoRA adapter: zero grads, forward + backward, clip to norm 1, update.
     pub fn step(&mut self, ids: &[u32], tgt: &[i32], b: usize, t: usize, lr: f32) -> (f32, f32) {
-        self.zero(); let (l, c) = self.forward_backward(ids, tgt, b, t, true); let norm = self.adam(lr); ((l / c.max(1) as f64) as f32, norm)
+        self.zero(); let (l, c) = self.forward_backward(ids, tgt, b, t, true); let norm = self.adam(lr, 1.0); ((l / c.max(1) as f64) as f32, norm)
     }
     pub fn zero(&self) { let mut e = Enc::new(&self.g); for g in self.grad.values() { e.clear(g) } e.submit(); }
-    /// The step itself, on the gradients added up since `zero`. Returns their norm.
-    pub fn adam(&mut self, lr: f32) -> f32 {
+    /// The step itself, on the gradients of `n` passes added up since `zero`: their mean, clipped to norm 1. Returns the norm of the sum.
+    pub fn adam(&mut self, lr: f32, n: f32) -> f32 {
         let tr = self.trainable();
         let mut e = Enc::new(&self.g);
         for (slot, i) in tr.iter().enumerate() { e.run("sumsq", &[self.w[*i].n as u32, slot as u32], &[&self.grad[i], self.b("sq")], (1, 1, 1)); }
         e.submit();
         let norm = self.g.read_f32(self.b("sq"), tr.len()).iter().map(|x| *x as f64).sum::<f64>().sqrt() as f32;
-        let clip = if norm > 1.0 { 1.0 / norm } else { 1.0 };
+        let clip = if norm > n { 1.0 / norm } else { 1.0 / n };
         self.t_adam += 1; let (b1, b2) = (0.9f32, 0.999f32);
         let (c1, c2) = (1.0 / (1.0 - b1.powi(self.t_adam)), 1.0 / (1.0 - b2.powi(self.t_adam)));
         let mut e = Enc::new(&self.g);

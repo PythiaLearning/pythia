@@ -195,10 +195,10 @@ pub fn study(app: &AppHandle, st: &St, l: &mut Loaded, compute: &Compute, s: Stu
     if r.stopped && !(s.part && r.steps > 0) { drop(gm); l.m.remove_lora(); if let Some(d) = l.run.as_ref().filter(|_| on_top) { io::load_adapter_dir(&mut l.m, d)? } return Ok(None) }
     if !r.stopped { teach::paced(&data_dir(app).join("pace.json"), &pace_key(l, dev), r.tokens as f64 / r.secs.max(0.1)) }
     let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
-    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); io::save_adapter_dir(&l.m, &l.name, &out)?; s.book.write(&out)?; let (first, last) = c.level(); let (known, kept) = c.count(); let secs = t0.elapsed().as_secs_f64();
+    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); io::save_adapter_dir(&l.m, &l.name, &out)?; s.book.write(&out)?; let (first, last) = c.level(); let known = c.count().0; let secs = t0.elapsed().as_secs_f64();
     write_json(&out.join("train_log.json"), &json!({"title": s.title, "base": l.dir, "from": if on_top { from.clone() } else { String::new() }, "device": dev_label(dev), "lessons": s.new.len(), "base_val": first, "best_val": last, "steps": r.steps, "secs": secs}))?;
     l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(s.title.clone()); share::opened(app, &share::id(l), on_top.then_some(&from[..]));
-    let r = json!({"phase": "done", "base_val": first, "best_val": last, "steps": r.steps, "stopped": r.stopped, "held": false, "lessons": s.new.len(), "known": known, "old": s.old.len(), "kept": kept, "title": s.title, "out": out, "secs": secs}); app.emit("train", r.clone()).ok(); Ok(Some(r))
+    let r = json!({"phase": "done", "base_val": first, "best_val": last, "steps": r.steps, "stopped": r.stopped, "held": false, "lessons": s.new.len(), "known": known, "old": s.old.len(), "lost": c.lost(), "title": s.title, "out": out, "secs": secs}); app.emit("train", r.clone()).ok(); Ok(Some(r))
 }
 pub fn pace_key(l: &Loaded, d: Dev) -> String { format!("{} {}", l.name, if d == Dev::Cpu { "processor" } else { "card" }) }
 

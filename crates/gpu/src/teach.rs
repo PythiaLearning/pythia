@@ -1,7 +1,7 @@
 //! Teaching a handful of corrected answers, on the CPU or the GPU: the loop the desktop app and the
 //! terminal share. What is learned and what is kept is decided by `pythia_core::lesson`.
 use crate::GpuModel;
-use pythia_core::{lesson::{Course, Lessons}, model::{Grads, Model, Ws}, train::{AdamW, Rehearsal}};
+use pythia_core::{lesson::{Course, Lessons}, model::{Grads, Model, Ws}, train::{shares, AdamW, Rehearsal}};
 use std::time::Instant;
 
 pub enum Now { /** share of the everyday conversations read */ Read(f32), /** loss on the answer it knows least */ Worst { step: usize, loss: f32 }, Step { step: usize, loss: f32, lr: f32 } }
@@ -41,7 +41,7 @@ pub struct Studied { pub steps: usize, pub rounds: usize, /** tokens read */ pub
 /// it is and the seconds since the first one, and returns false to stop there. The result is in `m`, and in `gm`.
 pub fn study(m: &mut Model, gm: &mut Option<GpuModel>, c: &mut Course, lr: f32, mut on: impl FnMut(usize, f32, f64) -> bool) -> Studied {
     let t0 = Instant::now(); let mut ws = Ws::new(); let mut was = vec![]; let mut go = on(0, 0.0, 0.0);
-    for ids in c.everyday() { if !go { break } was.push(match gm.as_mut() { Some(g) => g.likely(ids, 1, ids.len(), Rehearsal::CHOICES), None => m.likely(ids, 1, ids.len(), Rehearsal::CHOICES, &mut ws) }); go = on(0, 0.0, 0.0) }
+    for ids in c.everyday() { if !go { break } was.push(match gm.as_mut() { Some(g) => g.after(ids, 1, ids.len(), |r| shares(r, Rehearsal::CHOICES)), None => m.after(ids, 1, ids.len(), &mut ws, |r| shares(r, Rehearsal::CHOICES)) }); go = on(0, 0.0, 0.0) }
     if !go { return Studied { steps: 0, rounds: 0, tokens: 0, stopped: true, secs: t0.elapsed().as_secs_f64() } } c.remember(was);
     let mut g = if gm.is_none() { Some((Grads::new(m), AdamW::new(m, 0.0))) } else { None }; let (mut steps, mut tokens) = (0, 0); let t1 = Instant::now();
     while go {
@@ -50,8 +50,11 @@ pub fn study(m: &mut Model, gm: &mut Option<GpuModel>, c: &mut Course, lr: f32, 
             if c.again() { continue } break
         };
         match (gm.as_mut(), g.as_mut()) { (Some(g), _) => g.zero(), (None, Some(g)) => g.0.zero(), _ => unreachable!() }
-        for r in &rows { let w = r.x.len(); tokens += w; let (s, n) = match (gm.as_mut(), g.as_mut()) { (Some(g), _) => g.forward_backward(&r.x, &r.y, 1, w, true), (None, Some(g)) => m.forward_backward(&r.x, &r.y, 1, w, &mut ws, Some(&mut g.0)), _ => unreachable!() }; c.heard(r, (s / n.max(1) as f64) as f32) }
-        let lr = lr * ((steps + 1) as f32 / 10.0).min(1.0); match (gm.as_mut(), g.as_mut()) { (Some(g), _) => { g.adam(lr); } (None, Some((g, opt))) => { opt.step(m, g, lr); } _ => unreachable!() }
+        for r in &rows { let w = r.x.len(); tokens += w;
+            if let Some(d) = r.day { match (gm.as_mut(), g.as_mut()) { (Some(g), _) => g.backward_soft(&r.x, &r.y, &c.was[d], c.pull), (None, Some(g)) => { ws.soft = Some((c.was[d].clone(), c.pull)); m.forward_backward(&r.x, &r.y, 1, w, &mut ws, Some(&mut g.0)); } _ => unreachable!() } continue }
+            let (s, n) = match (gm.as_mut(), g.as_mut()) { (Some(g), _) => g.forward_backward(&r.x, &r.y, 1, w, true), (None, Some(g)) => m.forward_backward(&r.x, &r.y, 1, w, &mut ws, Some(&mut g.0)), _ => unreachable!() }; c.heard(r, (s / n.max(1) as f64) as f32) }
+        let lr = lr * ((steps + 1) as f32 / 10.0).min(1.0); let k = rows.len() as f32;
+        match (gm.as_mut(), g.as_mut()) { (Some(g), _) => { g.adam(lr, k); } (None, Some((g, opt))) => { opt.of = k; opt.step(m, g, lr); } _ => unreachable!() } // the mean of the texts, clipped to norm 1
         steps += 1; go = on(steps, c.done(), t1.elapsed().as_secs_f64());
     }
     if let Some(g) = gm.as_ref() { g.download_trainable(m) } Studied { steps, rounds: c.round, tokens, stopped: !go, secs: t0.elapsed().as_secs_f64() }

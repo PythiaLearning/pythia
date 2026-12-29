@@ -35,8 +35,9 @@ $('slFile').onclick = async () => { const p = await T.dialog.open({ title: 'A sk
 async function slOpen(from, at) {
   $('slMsg').textContent = ''; if (slBusy()) return null; const r = await invoke('skill_open', { from, at }).catch(e => { $('slMsg').textContent = String(e); return null; }); if (r) { if (from === 'link') $('slUrl').value = ''; slRead(r); } return r;
 }
+const slAnd = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : String(l[0]);
 /** What to look at twice, in one sentence each. */
-const slFlags = f => { const by = {}; for (const [i, w] of f) (by[w] = by[w] || []).push(i); return Object.entries(by).map(([w, l]) => { const n = l.filter(i => i != null).map(i => i + 1); return `${w[0].toUpperCase() + w.slice(1)}${n.length ? `, in lesson${n.length > 1 ? 's' : ''} ${n.join(', ')}` : ''}${l.includes(null) ? `${n.length ? ', and' : ','} outside the lessons` : ''}.`; }); };
+const slFlags = f => { const by = {}; for (const [i, w] of f) (by[w] = by[w] || []).push(i); return Object.entries(by).map(([w, l]) => { const n = l.filter(i => i != null).map(i => i + 1); return `${w[0].toUpperCase() + w.slice(1)}: ${[n.length && `lesson${n.length > 1 ? 's' : ''} ${slAnd(n)}`, l.includes(null) && 'the name, the description or a test question'].filter(Boolean).join(', and ')}.`; }); };
 function slRead(r) {
   const s = r.skill, m = S.model, me = mineName(), odd = new Set(r.flags.map(f => f[0])), t = r.time, need = m && !learns(m.params / 1e9);
   const body = `<p class="slabout">${esc(s.about)}</p>${r.flags.length ? `<div class="slflag"><b>Look at this twice</b>${slFlags(r.flags).map(x => `<p>${esc(x)}</p>`).join('')}</div>` : ''}<ol class="slread">${s.lessons.map((l, i) => `<li${odd.has(i) ? ' class="odd"' : ''}><b>${esc(l.q)}</b><p>${esc(l.a)}</p>${l.also ? `<small>Also asked: ${l.also.map(esc).join(' ')}</small>` : ''}</li>`).join('')}</ol>${s.tests.length ? `<details><summary>${some(s.tests.length, 'test question')}, never learned: they show what it changes</summary><ul class="slread">${s.tests.map(x => `<li><b>${esc(x.q)}</b>${x.a ? `<p>${esc(x.a)}</p>` : ''}</li>`).join('')}</ul></details>` : ''}${s.sources.length ? `<details><summary>Where it comes from</summary>${s.sources.map(x => `<p>${esc(x)}</p>`).join('')}</details>` : ''}`;
@@ -66,9 +67,9 @@ async function slAdd(s) {
   const r = await invoke('skill_add', { skill: s }).catch(e => { err = String(e); return null; }); L_.run = null; slHold(false); if (r) slNow(r.model); if (go.at === 'skills') slLook(); if (r) slAfter(r, me); else if (err) { slSheet(false); fail(err); } else { slSheet(false); toast(`Stopped. ${me} is as it was.`); } return r;
 }
 function slAfter(r, me) {
-  const t = r.shown, n = k => t.filter(x => x[k]).length, k = r.taught, lost = k.old - k.kept, mark = x => x == null ? '' : x ? ' class="yes"' : ' class="no"';
+  const t = r.shown, n = k => t.filter(x => x[k]).length, k = r.taught, mark = x => x == null ? '' : x ? ' class="yes"' : ' class="no"';
   const sub = t.some(x => x.now != null) ? `${me} had ${n('was')} of ${t.length} right before. Now it has ${n('now')}.` : 'The same questions, before and after.';
-  slShow('after', r.name, sub, `${lost > 0 ? `<p class="slflag">It answers ${lost} of the ${k.old} things it knew before less well now.</p>` : ''}<div class="slba"><span class="mid">Before</span><span class="mid">Now</span>${t.map(x => `<b>${esc(x.q)}</b><div${mark(x.was)}>${md(x.before) || '…'}</div><div${mark(x.now)}>${md(x.after) || '…'}</div>`).join('')}</div>`,
+  slShow('after', r.name, sub, `${k.lost ? `<p class="slflag">Of the ${some(k.old, 'answer')} it was taught before, ${k.lost} went. Go back if they matter more to you, or teach them again.</p>` : ''}<div class="slba"><span class="mid">Before</span><span class="mid">Now</span>${t.map(x => `<b>${esc(x.q)}</b><div${mark(x.was)}>${md(x.before) || '…'}</div><div${mark(x.now)}>${md(x.after) || '…'}</div>`).join('')}</div>`,
     [['Keep it', () => { slSheet(false); toast(`${mineName()} has ${r.name}.`); }, 'hot'], ['Go back', () => slBack(r, me), 'ghost']], `Go back brings ${me} back exactly as it was.`);
 }
 async function slBack(r, me) {
