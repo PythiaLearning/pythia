@@ -44,7 +44,7 @@ let PC = { ram_gb: 16, vram_gb: 0, gpu: null };
 async function hardware() {
   const h = await invoke('hardware').catch(fail); if (!h) return; PC = h; const g = h.gpu && h.gpu.kind !== 'software' ? h.gpu : null, gb = x => Math.round(x) + ' GB';
   $('hw').innerHTML = (g ? `<b>${esc(g.name)}</b>${g.kind === 'discrete' ? 'graphics card' + (h.vram_gb ? ', ' + gb(h.vram_gb) + ' of its own memory' : '') : 'graphics in the processor'}` : '<b>No graphics card</b>the processor does the work')
-    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf();
+    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf(); if (!S.model && !C.chat) paintThread(); // the one to get depends on it
 }
 
 // ---------- model ----------

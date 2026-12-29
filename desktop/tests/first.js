@@ -7,7 +7,7 @@
     while (!window.__ready) await wait(100);
     if (await invoke('selftest_env', { name: 'AGAIN' }) !== 'yes') {
       const n0 = C.list.length; if (S.model) throw new Error('this computer already has a model: the test starts from nothing');
-      await ok('the box takes any question', $('say').placeholder === 'Ask anything', $('say').placeholder); await ok('and shows what to ask', /birthday/.test($('ideas').textContent) && !/smart contract/.test($('ideas').textContent)); await shot('f1-first');
+      await ok('the box takes any question', $('say').placeholder === 'Ask anything', $('say').placeholder); await ok('and shows what to ask', /birthday/.test($('ideas').textContent) && !/smart contract/.test($('ideas').textContent)); await ok('and which AI can be taught here, when it is another one', await till(() => best() === pupil() || $('flow').textContent.includes('To teach one on this computer, take ' + nice(pupil()[0])), 20), `${best()[0]}, ${pupil()[0]}, ${PC.ram_gb} GB`); await shot('f1-first');
       $('repo').value = 'HuggingFaceTB/SmolLM2-135M-Instruct'; D.want = $('repo').value; // the smallest one, for a test
       $('say').value = 'What is your name?'; await send(); await ok('a question asked before there is a model stays', C.chat.messages.length === 1 && !!q('[data-a="get"]') && /has to come to this computer first/.test($('flow').textContent), $('flow').textContent.trim().slice(0, 120)); await ok('and is kept with the chats', C.list.length === n0 + 1); await shot('f2-asked');
       // the line is cut in the middle of the download
