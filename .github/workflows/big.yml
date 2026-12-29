@@ -9,8 +9,9 @@ jobs:
       matrix:
         include:
           - { name: 16B, os: ubuntu-latest, r: "0,1", url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B }
-          - { name: 16B, os: ubuntu-24.04-arm, r: "0,1", url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B }
+          - { name: 16B, os: ubuntu-latest, r: "0,1", url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, again: 1 }
           - { name: 30B, os: ubuntu-latest, r: "0", url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507 }
+          - { name: 30B, os: ubuntu-latest, r: "0", url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507, again: 1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -27,5 +28,5 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON > cfg.log; cmake --build build -j4 2>&1 | tail -1; cmake --build build -j4 --target llama-bench llama-completion llama-perplexity llama-tokenize 2>&1 | tail -1
       - run: cargo build --release -p pythia-core --features parallel --examples
       - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
-      - run: bash lab_last.sh ${{ matrix.name }}
+      - run: bash lab_best.sh ${{ matrix.name }}
         env: { R: "${{ matrix.r }}" }
