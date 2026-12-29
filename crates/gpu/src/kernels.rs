@@ -298,6 +298,43 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) nw: vec3<
 }
 "#;
 
+/// The same against the shares of the 64 likeliest tokens at each place, and what they leave to the others (see `Ws::soft`).
+pub const CE_SOFT: &str = r#"
+struct P { rows: u32, v: u32, r0: u32, a: u32, inv: f32, b: u32, c: u32, d: u32 }
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var<storage, read_write> L: array<f32>;
+@group(0) @binding(2) var<storage, read> tg: array<i32>;
+@group(0) @binding(3) var<storage, read> who: array<u32>;
+@group(0) @binding(4) var<storage, read> had: array<f32>;
+var<workgroup> sh: array<f32, 256>;
+var<workgroup> top: array<f32, 64>;
+@compute @workgroup_size(256)
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
+    let r = wg.x + wg.y * nw.x; if (r >= p.rows) { return; }
+    let o = r * p.v; let q = (p.r0 + r) * 64u; let none = tg[p.r0 + r] < 0;
+    var m = -3.0e38;
+    for (var j = l.x; j < p.v; j += 256u) { m = max(m, L[o + j]); }
+    sh[l.x] = m; workgroupBarrier();
+    for (var k = 128u; k > 0u; k >>= 1u) { if (l.x < k) { sh[l.x] = max(sh[l.x], sh[l.x + k]); } workgroupBarrier(); }
+    let mx = sh[0]; workgroupBarrier();
+    var s = 0.0;
+    for (var j = l.x; j < p.v; j += 256u) { s += exp(L[o + j] - mx); }
+    sh[l.x] = s; workgroupBarrier();
+    for (var k = 128u; k > 0u; k >>= 1u) { if (l.x < k) { sh[l.x] += sh[l.x + k]; } workgroupBarrier(); }
+    let z = sh[0]; workgroupBarrier();
+    var t = 0.0; if (l.x < 64u) { t = exp(L[o + who[q + l.x]] - mx) / z; top[l.x] = t; }
+    sh[l.x] = t; workgroupBarrier();
+    for (var k = 32u; k > 0u; k >>= 1u) { if (l.x < k) { sh[l.x] += sh[l.x + k]; } workgroupBarrier(); }
+    let rest = max(1.0 - sh[0], 1e-6); workgroupBarrier();
+    if (l.x < 64u) { sh[l.x] = had[q + l.x]; } workgroupBarrier();
+    for (var k = 32u; k > 0u; k >>= 1u) { if (l.x < k) { sh[l.x] += sh[l.x + k]; } workgroupBarrier(); }
+    let left = max(1.0 - sh[0], 0.0); let f = select(p.inv / z * (1.0 - left / rest), 0.0, none);
+    for (var j = l.x; j < p.v; j += 256u) { L[o + j] = exp(L[o + j] - mx) * f; }
+    storageBarrier();
+    if (l.x < 64u && !none) { L[o + who[q + l.x]] = p.inv * (top[l.x] - had[q + l.x]); }
+}
+"#;
+
 pub const SUMSQ: &str = r#"
 struct P { n: u32, slot: u32, a: u32, b: u32 }
 @group(0) @binding(0) var<uniform> p: P;
