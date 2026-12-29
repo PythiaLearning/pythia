@@ -8,9 +8,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: 35B, url: unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q4_K_S.gguf, repo: Qwen/Qwen3.6-35B-A3B, run: lab_hybrid.sh, ppl: "", kinds: "", rp: "0" }
+          - { os: ubuntu-latest, name: 30B, url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507, fits: "0", ppl: "8", pre: "" }
+          - { os: ubuntu-latest, name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, fits: "1", ppl: "20", pre: "" }
+          - { os: ubuntu-latest, name: 35B, url: unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q4_K_S.gguf, repo: Qwen/Qwen3.6-35B-A3B, fits: "0", ppl: "8", pre: "<think>\\n" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -18,22 +20,26 @@ jobs:
         with: { key: "${{ matrix.os }}" }
       - uses: actions/cache@v4
         id: lc
-        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-${{ matrix.os }}-all" }
+        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-${{ matrix.os }}-all2" }
       - name: llama.cpp
         if: steps.lc.outputs.cache-hit != 'true'
         run: |
           git clone -q https://github.com/ggml-org/llama.cpp ~/lc && cd ~/lc && git checkout -q 5c9cd370bbf6c9fa4aaf4a73fd28c89df47d6098
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON > cfg.log && grep -E "variant" cfg.log; cmake --build build -j4 2>&1 | tail -1
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON > cfg.log && grep -E "variant" cfg.log; cmake --build build -j4 2>&1 | tail -1; cmake --build build -j4 --target llama-bench llama-completion llama-perplexity llama-tokenize 2>&1 | tail -1; ls build/bin | tr "\n" " "
       - name: build
         run: |
-          B="cargo build --release -p pythia-core --features parallel"; cp crates/core/src/big.rs /tmp/big.rs; X=target/release/examples; E=crates/core/examples; back() { cp /tmp/big.rs crates/core/src/big.rs; touch crates/core/src/big.rs; rm -f $E/kl.rs $E/speedp.rs; }
-          python3 lab_patch.py && cp lab_kl.rs $E/kl.rs && $B --example kl && cp $X/kl /tmp/kl; back
-          python3 lab_prof.py && cp lab_speedp.rs $E/speedp.rs && $B --example speedp && cp $X/speedp /tmp/speedp; back
-          sed -i 's/use crate::crew::{each as each_job, rows};/use crate::util::{pfor as each_job, prows as rows};/' crates/core/src/big.rs && $B --example speed && cp $X/speed /tmp/speed_rayon; back
-          $B --examples && cargo test --release -p pythia-core --features parallel && cargo build --release -p pythia-cli
+          cargo build --release -p pythia-core --features parallel --examples && cargo test --release -p pythia-core --features parallel && cargo build --release -p pythia-cli
       - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
-      - run: bash ${{ matrix.run }} ${{ matrix.name }}
-        env: { PPL: "${{ matrix.ppl }}", KINDS: "${{ matrix.kinds }}", RP: "${{ matrix.rp }}" }
+      - run: bash lab_final.sh ${{ matrix.name }}
+        env: { PPL: "${{ matrix.ppl }}", FITS: "${{ matrix.fits }}", PRE: "${{ matrix.pre }}" }
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - run: RUSTFLAGS="-C target-feature=+simd128" cargo build --release -p pythia-wasm --target wasm32-unknown-unknown
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -42,4 +48,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --release -p pythia-core --features parallel
-      - run: cargo run --release -p pythia-core --features parallel --example blocks
+      - run: cargo check --release -p pythia-desktop
+      - run: cargo test --release --locked
