@@ -94,7 +94,10 @@ impl Library {
         let mut o = self.weigh(answer, question, from); o.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1))); let top = o.first().map_or(0.0, |x| x.0); o.into_iter().take_while(|x| x.0 > 0.0 && x.0 >= top * 0.55).take(3).map(|x| (x.1, x.2)).collect()
     }
     /// The words to mark in each passage: from byte to byte.
-    pub fn marks(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> { self.weigh(answer, question, from).into_iter().map(|x| (x.1, x.2)).collect() }
+    pub fn marks(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> {
+        // "ten working days after the end": one mark, not five with holes between them
+        self.weigh(answer, question, from).into_iter().map(|(_, i, v)| { let t = &self.all[i].text; let mut o: Vec<(usize, usize)> = vec![]; for (a, b) in v { match o.last_mut() { Some(l) if { let gap = &t[l.1..a]; gap.len() < 16 && !gap.contains(['.', '\n', ';', ':', '|', '?', '!']) && spans(gap).iter().all(|w| dull(&w.2)) } => l.1 = b, _ => o.push((a, b)) } } (i, o) }).collect()
+    }
     /// The numbers of an answer that are neither in what the model read nor in the question: it made them up, or worked them out.
     pub fn made_up(&self, answer: &str, question: &str, from: &[usize]) -> Vec<String> {
         let mut have: HashSet<String> = HashSet::new(); let mut add = |t: &str| for w in fold(t) { for x in number_words(&w) { have.insert((*x).into()); } if let Some((a, b)) = w.split_once('.') { have.insert(a.into()); have.insert(b.into()); } have.insert(w); }; add(question); for i in from { add(&self.all[*i].text); add(&self.all[*i].head); add(&self.place(*i)); add(&self.names[self.all[*i].doc]) }
