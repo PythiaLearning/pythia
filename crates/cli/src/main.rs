@@ -98,7 +98,7 @@ fn run_name(arg: &str) -> String { arg.trim_end_matches('/').rsplit('/').next().
 fn load_for(dir: &Path, a: &Args, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if gpu_fmt(a).is_some() && !scratch && !a.has("full") { ok(io::load_dir_lazy(dir)) } else { load(dir, scratch, seed) }
 }
-/// The same, to answer: on the processor the matrices are kept in 8 bits.
+/// The same, to answer: on the processor the matrices are kept in 8 bits, or in the 4 of their file.
 fn load_to_answer(dir: &Path, a: &Args) -> (Model, Tokenizer) {
     let (mut m, tok) = ok(io::load_dir_lazy(dir)); if gpu_fmt(a).is_none() { ok(m.quicken()) } (m, tok)
 }

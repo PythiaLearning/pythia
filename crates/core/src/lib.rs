@@ -22,6 +22,7 @@ pub mod xarchive;
 pub mod pack;
 pub mod eight;
 pub mod block;
+#[cfg(not(target_arch = "wasm32"))] mod press;
 pub mod big;
 pub mod delta;
 #[cfg(not(target_arch = "wasm32"))]

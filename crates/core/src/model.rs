@@ -3,7 +3,7 @@
 //! QKV bias (Qwen2), QK norm (Qwen3), Gemma 3 (sliding windows, sandwich norms, GELU gates),
 //! tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
-use crate::{big::{Big, Said}, delta, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
+use crate::{big::{Big, Said}, block::Fmt, delta, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
 
 #[derive(Clone, Debug)]
@@ -46,7 +46,7 @@ pub struct Model {
     lazy_build: bool,
     /// The weights come from a GGUF file, where a few of them are kept another way.
     gguf: bool,
-    /// The base matrices in 8 bits, to answer on a processor (see `quicken`).
+    /// The base matrices in 8 bits, to answer in a browser, or for a Gemma (see `quicken`).
     fast: Option<Arc<Vec<Option<Q8>>>>,
     /// The matrices used where they are in the file, for a model that may not fit in memory (see `big.rs`).
     big: Option<Arc<Big>>,
@@ -256,18 +256,32 @@ impl Model {
         for i in 0..self.p.len() { if self.p[i].is_empty() && self.numel(i) > 0 { let w = self.weight(i)?.into_owned(); self.p[i] = w } }
         Ok(())
     }
-    /// Make the base matrices ready to answer on a processor: in 8 bits, read from the files one at a time, so that
-    /// a model of 1.5 billion weights takes 1.7 GB and not 6. Small models stay as they are.
+    /// Make the base matrices ready to answer on a processor, read from the files one at a time: those of a file in 4 bits as they are, the others
+    /// in 8. A model of 1.7 billion weights then takes 1 or 2 GB, and not 7. Small models stay in full.
     pub fn quicken(&mut self) -> Res<()> {
         if self.fast.is_some() || self.big.is_some() { self.release(); return Ok(()) } if self.cfg.moe.is_some() || self.in_blocks() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
         #[cfg(not(target_arch = "wasm32"))] if self.cfg.moe.is_some() && crate::shelf::memory().is_some_and(|f| self.n_params() / 8 * 9 > f.1) { return Err(format!("this model takes {:.0} GB of memory from these files. Its 4-bit GGUF file (Q4_K_M), named model.gguf in the same folder, runs in much less", self.n_params() as f64 * 1.125e-9)) }
         if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
+        // the way of the large models, in memory: a Gemma, and the browser, keep the older one
+        if std::env::var_os("PYTHIA_OLD").is_none() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
         let mut v = Vec::with_capacity(self.p.len());
         for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.is_router(i) { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
         self.fast = Some(Arc::new(v)); self.release(); Ok(())
     }
-    /// Is this one of the GGUF files whose matrices can be used where they are (Q4_K_M and its kind)? With those in Q4_0 or Q8_0 everything stays as it was.
+    /// Is this one of the GGUF files whose matrices can be used where they are (Q4_K_M and its kind)? Those in Q4_0 are laid out anew in memory, see `block::four`.
     fn in_blocks(&self) -> bool { self.src.as_ref().is_some_and(|f| f.iter().any(|f| f.tensors.values().any(|t| matches!(t.0.as_str(), "Q4_K" | "Q5_K")))) }
+    /// How matrix `i` is kept to answer, when it is not already in one of these formats in its file.
+    pub(crate) fn bits(&self, i: usize) -> Fmt {
+        let n = &self.names[i]; let most = i == self.embed || Some(i) == self.head || n.contains("v_proj") || n.contains("down_proj") && n.split('.').nth(2).and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| { let k = self.cfg.layers; l < k / 8 || l >= 7 * k / 8 || (l - k / 8) % 3 == 2 });
+        match std::env::var("PYTHIA_BITS").as_deref() { Ok("6") => Fmt::Q6K, Ok("5") => if most { Fmt::Q6K } else { Fmt::Q5K }, Ok("4") => if most { Fmt::Q6K } else { Fmt::Q4K }, _ => Fmt::Q7 }
+    }
+    /// In how many bits most of the model will be kept to answer on a processor, and the bytes that takes.
+    pub fn kept(&self) -> (u32, usize) {
+        let mut by = std::collections::BTreeMap::new(); let mut all = 0; let small = self.n_params() < 20_000_000;
+        for i in 0..self.p.len() { if self.shapes[i].len() != 2 || self.names[i].contains("lora_") { continue } let n = self.numel(i); let file = self.src.as_ref().and_then(|f| f.iter().find_map(|f| f.tensors.get(&self.names[i]))).map_or("", |t| t.0.as_str());
+            let (b, size) = if small { (32, 4 * n) } else if self.cfg.gemma.is_some() { (8, n / 64 * 72) } else { let f = Fmt::of(file).unwrap_or(if file == "Q4_0" { Fmt::Q4 } else { self.bits(i) }); (match f { Fmt::Q4 | Fmt::Q4K => 4, Fmt::Q5K => 5, Fmt::Q6K => 6, Fmt::Q7 => 8 }, self.shapes[i][0] * self.shapes[i][1].div_ceil(256) * f.bytes()) }; *by.entry(b).or_insert(0) += n; all += size }
+        (by.into_iter().max_by_key(|x| x.1).map_or(32, |x| x.0), all)
+    }
     /// Give back the memory of the matrices that are also in the files. Learning reads them again.
     pub fn release(&mut self) { if self.src.is_some() { for i in 0..self.p.len() { if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.train[i] && !self.is_router(i) { self.p[i] = vec![] } } } }
     /// Forget the 8-bit copy, when the weights under it change.
@@ -335,7 +349,7 @@ impl Model {
                 gemm(l.out, l.inp, r, &pb, r, 1, &pa, l.inp, 1, &mut self.p[l.w], l.inp, true, s);
             }
         }
-        self.lora_on = false;
+        self.lora_on = false; self.src = None; // the files no longer say what the weights are
     }
 
     /// RoPE cos/sin tables ([pos][head_dim/2]) for at least `len` positions (shared with the GPU backend).

@@ -2,15 +2,17 @@
 //! mixture of experts only the few that a word goes through are read. What was said before is kept in bytes.
 //!
 //! Nothing here depends on how many tokens are read at once: a prompt read whole, or word by word, gives the same bits.
-use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, model::{Lin, Model, Tables}, safetensors::StFile, util::*, Res};
+use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, gguf, model::{Lin, Model, Tables}, safetensors::StFile, util::*, Res};
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))] use crate::shelf::{self, Part, Shelf};
 
 #[cfg(not(target_arch = "wasm32"))] use crate::crew::{each as each_job, rows};
 #[cfg(target_arch = "wasm32")] use crate::util::{pfor as each_job, prows as rows};
+#[cfg(not(target_arch = "wasm32"))] use crate::press::press as squeeze;
+#[cfg(target_arch = "wasm32")] fn squeeze(_: Fmt, _: &[f32], _: usize) -> Vec<u8> { unreachable!() }
 
-/// Where a matrix is: in the file, or in memory in 7 bits when its format there is not one the kernels read.
-enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, rows: usize, cols: usize }, None }
+/// Where a matrix is: in the file, or in memory when its format there is not one the kernels read.
+enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, fmt: Fmt, rows: usize, cols: usize }, None }
 pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
     /// The experts at hand, when the file is larger than the memory that is free.
     #[cfg(not(target_arch = "wasm32"))] shelf: Option<Mutex<Shelf>> }
@@ -33,10 +35,10 @@ wide! {
     fn swiglu(g: &mut [f32], u: &[f32]) { for (g, u) in g.iter_mut().zip(u) { *g = *g * fsigmoid(*g) * u } }
     /// To bytes, with one scale.
     fn small(x: &[f32], o: &mut [i8]) -> f32 { let m = vmax(x).max(-x.iter().fold(0f32, |a, b| if *b < a { *b } else { a })); if !(m > 0.0 && m.is_finite()) { o.fill(0); return 0.0 } let i = 127.0 / m; for (o, x) in o.iter_mut().zip(x) { *o = unsafe { (x * i).round_ties_even().to_int_unchecked::<i32>() } as i8 } m / 127.0 }
-    /// To bytes, each 32 numbers with their own whole number, and one scale for all.
-    fn parts(x: &[f32], o: &mut [i8], n: &mut [i16], s: &mut f32) {
-        let top = |x: &[f32]| x.iter().fold(0f32, |a, b| a.max(b.abs())); let m = top(x); if !(m > 0.0 && m.is_finite()) { o.fill(0); n.fill(1); *s = 0.0; return } let one = m / (127.0 * 127.0); *s = one;
-        for ((x, o), n) in x.chunks(PART).zip(o.chunks_mut(PART)).zip(n) { *n = (top(x) / (127.0 * one)).ceil().clamp(1.0, 127.0) as i16; let i = 1.0 / (one * *n as f32); for (o, x) in o.iter_mut().zip(x) { *o = unsafe { (x * i).round_ties_even().clamp(-127.0, 127.0).to_int_unchecked::<i32>() } as i8 } }
+    /// To bytes, each 32 numbers with their own whole number, up to `most`, and one scale for all.
+    fn parts(x: &[f32], o: &mut [i8], n: &mut [i16], s: &mut f32, most: f32) {
+        let top = |x: &[f32]| x.iter().fold(0f32, |a, b| a.max(b.abs())); let m = top(x); if !(m > 0.0 && m.is_finite()) { o.fill(0); n.fill(1); *s = 0.0; return } let one = m / (127.0 * most); *s = one;
+        for ((x, o), n) in x.chunks(PART).zip(o.chunks_mut(PART)).zip(n) { *n = (top(x) / (127.0 * one)).ceil().clamp(1.0, most) as i16; let i = 1.0 / (one * *n as f32); for (o, x) in o.iter_mut().zip(x) { *o = unsafe { (x * i).round_ties_even().clamp(-127.0, 127.0).to_int_unchecked::<i32>() } as i8 } }
     }
     /// From what one query found in each key, how much it looks at each of them, times the scale of its value.
     fn share(d: &[i32], ks: &[f32], vs: &[f32], sc: f32, p: &mut [f32]) { for ((p, d), k) in p.iter_mut().zip(d).zip(ks) { *p = *d as f32 * (k * sc) } let m = vmax(p); let z = 1.0 / exp_sub_sum(p, m); for (p, v) in p.iter_mut().zip(vs) { *p *= z * v } }
@@ -109,16 +111,19 @@ unsafe fn dots_part<E: Eight, const A: usize, const B: usize>(y: *const f32, w: 
 struct Job<'a> { m: Mat<'a>, a: usize, b: usize, x: &'a X, who: &'a [u32], out: SPtr, ld: usize }
 
 impl Big {
-    /// `None` when no matrix of the model is in a format that can be used in place.
+    /// `None` when the model is not one that can be answered with from here: a mixture of experts whose files are not in 4 bits, a Gemma.
     pub fn new(m: &Model) -> Res<Option<Big>> {
         let Some(files) = m.src.clone() else { return Ok(None) }; if m.cfg.gemma.is_some() || m.cfg.head_dim % 8 != 0 { return Ok(None) } let mut w = vec![]; let mut some = false;
         for i in 0..m.p.len() {
-            if m.shapes[i].len() != 2 || m.is_router(i) { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
-            let place = files.iter().enumerate().find_map(|(at, f)| f.tensors.get(&m.names[i]).filter(|_| !f.meta.contains_key(&format!("heads:{}", m.names[i]))).and_then(|(dt, _, a, b)| Fmt::of(dt).filter(|_| cols % block::S == 0).map(|fmt| W::File { at, from: f.start + a, to: f.start + b, fmt, rows, cols })));
+            if m.shapes[i].len() != 2 || m.is_router(i) || m.names[i].contains("lora_") { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
+            let place = files.iter().enumerate().find_map(|(at, f)| f.tensors.get(&m.names[i]).filter(|_| !m.train[i] && !f.meta.contains_key(&format!("heads:{}", m.names[i]))).and_then(|(dt, _, a, b)| Fmt::of(dt).filter(|_| cols % block::S == 0).map(|fmt| W::File { at, from: f.start + a, to: f.start + b, fmt, rows, cols })));
             w.push(match place { Some(p) => { some = true; if let W::File { at, to, .. } = &p { if *to > files[*at].data.len() { return Err(format!("{}: the file is cut short", m.names[i])) } } p } None => W::None });
         }
-        if !some { return Ok(None) }
-        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) { let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]); if cols % block::S != 0 { return Ok(None) } w[i] = W::Mem { b: block::pack(&m.weight(i)?), rows, cols } } }
+        if !some && (m.cfg.moe.is_some() || cfg!(target_arch = "wasm32")) { return Ok(None) }
+        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) && !m.names[i].contains("lora_") { let (rows, cols, name) = (m.shapes[i][0], m.shapes[i][1], &m.names[i]); let full = cols.next_multiple_of(block::S);
+            let four = files.iter().find_map(|f| f.tensors.get(name).filter(|t| t.0 == "Q4_0" && cols % 32 == 0 && !m.train[i]).map(|(_, _, a, b)| (f, &f.data[f.start + a..f.start + b])));
+            w[i] = if let Some((f, b)) = four { let h: Option<usize> = f.meta.get(&format!("heads:{name}")).and_then(|h| h.parse().ok()); W::Mem { b: block::four(b, rows, cols, |r| h.map_or(r, |h| gguf::row_in_file(r, rows / h))), fmt: Fmt::Q4, rows, cols: full } }
+                else { let fmt = m.bits(i); let w = m.weight(i)?; W::Mem { b: if fmt == Fmt::Q7 { block::pack(&w, cols) } else { squeeze(fmt, &w, cols) }, fmt, rows, cols: full } } } }
         #[cfg(not(target_arch = "wasm32"))] let shelf = {
             // the rest of the file, the memory of the conversation and some room to work come first
             let inside = m.layers.iter().filter(|l| l.moe.is_some()).all(|l| [l.g.w, l.u.w, l.d.w].iter().all(|i| matches!(w[*i], W::File { .. }))); let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
@@ -130,7 +135,7 @@ impl Big {
     /// How many experts are kept at hand and how many there are, then how many times one was there and how many times it had to be read.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.shelf.as_ref().map(|s| { let s = s.lock().unwrap(); (s.room().0, s.room().1, s.hits, s.reads) }) }
-    fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, rows, cols } => Mat::new(Fmt::Q7, *rows, *cols, b), W::None => unreachable!() } }
+    fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, b), W::None => unreachable!() } }
     fn work(&self, j: &Job) {
         // SAFETY: jobs of one list never share a place to write
         let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; j.m.mul(self.kind, j.a, j.b, j.x, j.who, out, j.ld)
@@ -168,15 +173,15 @@ impl Big {
             for (l, y) in [(&ly.q, &mut q), (&ly.k, &mut k), (&ly.v, &mut v)] { if let Some(b) = l.b { for r in y.chunks_exact_mut(l.out) { add(r, &m.p[b]) } } }
             each(n, &|i| for (p, dim, w) in [(pq, qd, ly.qn), (pk, kd, ly.kn)] { for r in unsafe { p.slice(i * dim, dim) }.chunks_exact_mut(hd) { if let Some(w) = w { let t: &[f32] = unsafe { std::slice::from_raw_parts(r.as_ptr(), hd) }; norm(t, &m.p[w], cfg.eps, r) } let at = (p0 + i) * h2; turn(&mut r[..2 * h2], &cos[at..at + h2], &sin[at..at + h2]) } });
             for g in 0..nkv { let l = li * nkv + g; let end = p0 + n; let per = hd.div_ceil(PART); for (all, sc) in [(&mut said.k[l], &mut said.ks[l]), (&mut said.v[l], &mut said.vs[l])] { if all.capacity() < end * hd { all.reserve_exact((end + 1024) * hd - all.len()) } all.resize(end * hd, 0); sc.resize(end, 0.0) } said.kn[l].resize(end * per, 0);
-                for i in 0..n { let (at, from) = (p0 + i, i * kd + g * hd); said.vs[l][at] = small(&v[from..from + hd], &mut said.v[l][at * hd..at * hd + hd]); parts(&k[from..from + hd], &mut said.k[l][at * hd..at * hd + hd], &mut said.kn[l][at * per..at * per + per], &mut said.ks[l][at]) } }
+                for i in 0..n { let (at, from) = (p0 + i, i * kd + g * hd); said.vs[l][at] = small(&v[from..from + hd], &mut said.v[l][at * hd..at * hd + hd]); parts(&k[from..from + hd], &mut said.k[l][at * hd..at * hd + hd], &mut said.kn[l][at * per..at * per + per], &mut said.ks[l][at], 127.0) } }
             // after the last keys and values, only the tokens that somebody asks about go on
             if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); q.copy_within(k * qd..n * qd, 0); if gated { q2.copy_within(2 * k * qd..2 * n * qd, 0) } x.truncate(last * d); n = last; p0 += k }
             // every head looks back: by groups of heads that share their keys, and by tokens
             { let po = SPtr(o.as_mut_ptr()); let said = &*said; let (four, sc, q, tot) = (rep.div_ceil(4), cfg.attn_scale(), &q, p0 + n); let by = 8.min(n);
                 each_job(nkv * four * n.div_ceil(by), |t| { let (tok, t) = (t / (nkv * four), t % (nkv * four)); let (g, f) = (t / four, t % four); let (l, heads, i0, i1) = (li * nkv + g, (rep - 4 * f).min(4), tok * by, ((tok + 1) * by).min(n)); let rows = (i1 - i0) * heads; let see = p0 + i1;
-                    let per = hd.div_ceil(PART); let (mut dot, mut w, mut qb, mut to) = (vec![0i32; see], vec![0f32; rows * see], vec![0i8; hd], vec![0f32; rows * hd]); debug_assert!(see <= tot);
+                    let per = hd.div_ceil(PART); let (mut dot, mut w, mut qb, mut to) = (vec![0i32; see], vec![0f32; rows * see], vec![0i8; hd], vec![0f32; rows * hd]); let mut qn = vec![0i16; per]; debug_assert!(see <= tot);
                     // what a token must not see yet keeps a share of zero
-                    for i in i0..i1 { let e = p0 + i + 1; for h in 0..heads { let at = i * qd + (g * rep + 4 * f + h) * hd; let s = small(&q[at..at + hd], &mut qb); near(self.kind, &qb, &said.k[l][..e * hd], &said.kn[l][..e * per], &mut dot[..e]); share(&dot[..e], &said.ks[l][..e], &said.vs[l][..e], s * sc, &mut w[((i - i0) * heads + h) * see..][..e]) } }
+                    for i in i0..i1 { let e = p0 + i + 1; for h in 0..heads { let at = i * qd + (g * rep + 4 * f + h) * hd; let mut s = 0f32; parts(&q[at..at + hd], &mut qb, &mut qn, &mut s, (ASK / per as f32).clamp(1.0, 8.0)); near(self.kind, &qb, &qn, &said.k[l][..e * hd], &said.kn[l][..e * per], &mut dot[..e]); share(&dot[..e], &said.ks[l][..e], &said.vs[l][..e], s * sc, &mut w[((i - i0) * heads + h) * see..][..e]) } }
                     mix(&w, see, rows, see, &said.v[l], hd, &mut to);
                     // SAFETY: each group of heads of each token has its own place
                     for (r, to) in to.chunks_exact(hd).enumerate() { unsafe { po.slice((i0 + r / heads) * qd + (g * rep + 4 * f + r % heads) * hd, hd) }.copy_from_slice(to) } }) }
@@ -257,16 +262,18 @@ fn route(e: &Moe, w: &[f32], y: &[f32], n: usize, d: usize) -> Vec<(u32, f32)> {
 }
 /// How many numbers of a key share a whole number.
 const PART: usize = 32;
+/// The same for a question, whose numbers are smaller: what is added up in `near` has to fit in 32 bits, 127 x 127 x 32 x 127 x 32, whatever the size of a head.
+const ASK: f32 = 32.0;
 /// One query against every key, in whole numbers.
-fn near(kind: Kind, q: &[i8], k: &[i8], n: &[i16], o: &mut [i32]) {
-    let hd = q.len(); let per = hd.div_ceil(PART); assert!(k.len() == hd * o.len() && n.len() == per * o.len()); #[cfg(target_arch = "x86_64")] if kind != Kind::Plain && hd % PART == 0 { return unsafe { near_avx2(q, k, n, o) } }
-    let _ = kind; for ((o, k), n) in o.iter_mut().zip(k.chunks_exact(hd)).zip(n.chunks_exact(per)) { *o = q.chunks(PART).zip(k.chunks(PART)).zip(n).map(|((q, k), n)| *n as i32 * q.iter().zip(k).map(|(a, b)| *a as i32 * *b as i32).sum::<i32>()).sum() }
+fn near(kind: Kind, q: &[i8], qn: &[i16], k: &[i8], n: &[i16], o: &mut [i32]) {
+    let hd = q.len(); let per = hd.div_ceil(PART); assert!(qn.len() == per && k.len() == hd * o.len() && n.len() == per * o.len()); #[cfg(target_arch = "x86_64")] if kind != Kind::Plain && hd % PART == 0 { return unsafe { near_avx2(q, qn, k, n, o) } }
+    let _ = kind; for ((o, k), n) in o.iter_mut().zip(k.chunks_exact(hd)).zip(n.chunks_exact(per)) { *o = q.chunks(PART).zip(k.chunks(PART)).zip(n.iter().zip(qn)).map(|((q, k), (n, m))| *n as i32 * *m as i32 * q.iter().zip(k).map(|(a, b)| *a as i32 * *b as i32).sum::<i32>()).sum() }
 }
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn near_avx2(q: &[i8], k: &[i8], n: &[i16], o: &mut [i32]) {
+unsafe fn near_avx2(q: &[i8], qn: &[i16], k: &[i8], n: &[i16], o: &mut [i32]) {
     use std::arch::x86_64::*; let per = q.len() / PART; let mut pos = vec![_mm256_setzero_si256(); per]; let mut sign = pos.clone(); for i in 0..per { sign[i] = _mm256_loadu_si256(q.as_ptr().add(i * PART) as *const _); pos[i] = _mm256_abs_epi8(sign[i]) }
-    let row = |j: usize| { let (k, n) = (k.as_ptr().add(j * per * PART), n.as_ptr().add(j * per)); let mut a = _mm256_setzero_si256(); for i in 0..per { let p = _mm256_maddubs_epi16(*pos.get_unchecked(i), _mm256_sign_epi8(_mm256_loadu_si256(k.add(i * PART) as *const _), *sign.get_unchecked(i))); a = _mm256_add_epi32(a, _mm256_madd_epi16(p, _mm256_set1_epi16(*n.add(i)))) } a };
+    let row = |j: usize| { let (k, n) = (k.as_ptr().add(j * per * PART), n.as_ptr().add(j * per)); let mut a = _mm256_setzero_si256(); for i in 0..per { let p = _mm256_maddubs_epi16(*pos.get_unchecked(i), _mm256_sign_epi8(_mm256_loadu_si256(k.add(i * PART) as *const _), *sign.get_unchecked(i))); a = _mm256_add_epi32(a, _mm256_madd_epi16(p, _mm256_set1_epi16(*n.add(i) * *qn.get_unchecked(i)))) } a };
     let m = o.len(); let mut j = 0; while j + 4 <= m { let v = _mm256_hadd_epi32(_mm256_hadd_epi32(row(j), row(j + 1)), _mm256_hadd_epi32(row(j + 2), row(j + 3))); _mm_storeu_si128(o.as_mut_ptr().add(j) as *mut _, _mm_add_epi32(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1))); j += 4 }
     while j < m { let v: [i32; 8] = std::mem::transmute(row(j)); o[j] = v.iter().sum(); j += 1 }
 }
@@ -277,8 +284,8 @@ mod tests {
     #[test]
     fn keys_are_met_in_the_same_way_everywhere() {
         let mut r = Rng::new(2); for hd in [16usize, 24, 32, 64, 96, 128, 256] { let per = hd.div_ceil(PART); let mut v = |n: usize| -> Vec<f32> { (0..n).map(|i| r.normal() as f32 * if i % 40 < 3 { 6.0 } else { 0.7 }).collect() }; let (q, k) = (v(hd), v(hd * 23)); let (mut qb, mut kb, mut n, mut s) = (vec![0i8; hd], vec![0i8; hd * 23], vec![0i16; per * 23], vec![0f32; 23]);
-            let sq = small(&q, &mut qb); for j in 0..23 { parts(&k[j * hd..(j + 1) * hd], &mut kb[j * hd..(j + 1) * hd], &mut n[j * per..(j + 1) * per], &mut s[j]) } let mut a = [0i32; 23]; near(Kind::Plain, &qb, &kb, &n, &mut a);
+            let (mut qn, mut sq) = (vec![0i16; per], 0f32); parts(&q, &mut qb, &mut qn, &mut sq, (ASK / per as f32).clamp(1.0, 8.0)); for j in 0..23 { parts(&k[j * hd..(j + 1) * hd], &mut kb[j * hd..(j + 1) * hd], &mut n[j * per..(j + 1) * per], &mut s[j], 127.0) } let mut a = [0i32; 23]; near(Kind::Plain, &qb, &qn, &kb, &n, &mut a);
             for j in 0..23 { let k = &k[j * hd..(j + 1) * hd]; let want: f32 = q.iter().zip(k).map(|(a, b)| a * b).sum(); let size = (vdot(&q, &q) * vdot(k, k)).sqrt(); assert!((a[j] as f32 * sq * s[j] - want).abs() < 0.012 * size, "{} for {want}, {size}", a[j] as f32 * sq * s[j]) }
-            for kind in block::kinds() { let mut b = [0i32; 23]; near(kind, &qb, &kb, &n, &mut b); assert_eq!(a, b, "{kind:?} {hd}") } }
+            for kind in block::kinds() { let mut b = [0i32; 23]; near(kind, &qb, &qn, &kb, &n, &mut b); assert_eq!(a, b, "{kind:?} {hd}") } }
     }
 }
