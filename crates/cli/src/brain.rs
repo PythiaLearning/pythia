@@ -150,7 +150,7 @@ fn prompt(o: &Open, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res
 fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: bool, seed: u64, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
     let ctx = o.card().context; let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
     if o.base != base { o.base = base; o.se = None; o.gs = None }
-    let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: temp, top_k: 50, top_p: 0.95, repeat_penalty: 1.1 };
+    let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: temp, top_k: 50, top_p: 0.95, repeat_penalty: o.m.held_back() };
     let (tok, mut acc, mut first, mut last) = (&o.tok, vec![], None, Instant::now()); let rate = |n: usize, f: Option<Instant>| f.map_or(0.0, |f| { let d = f.elapsed().as_secs_f64(); if n > 1 && d > 0.0 { (n - 1) as f64 / d } else { 0.0 } });
     let mut on = |t: u32| {
         acc.push(t); if first.is_none() { first = Some(Instant::now()) }

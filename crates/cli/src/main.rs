@@ -148,7 +148,7 @@ fn main() {
             let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let prompt = a.s("prompt").unwrap_or("");
-            let s = Sampler { temperature: a.f("temp", 0.8) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.95) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
+            let s = Sampler { temperature: a.f("temp", 0.8) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.95) as f32, repeat_penalty: a.f("repeat", m.held_back() as f64) as f32 };
             let (ids, stop) = if a.has("chat") {
                 let tpl = template(dir); let mut msgs = vec![];
                 if let Some(sy) = a.s("system") { msgs.push(serde_json::json!({"role": "system", "content": sy})) }
@@ -172,7 +172,7 @@ fn main() {
             let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let tpl = template(dir); let stop = tpl.stop_tokens(&tok, &m.cfg.eos);
-            let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
+            let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", m.held_back() as f64) as f32 };
             let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
             let (mut se, mut gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); // each turn only reads what is new
             let mut msgs: Vec<serde_json::Value> = vec![];
@@ -198,8 +198,8 @@ fn main() {
             let host = a.s("host").unwrap_or("127.0.0.1"); let port = a.u("port", 8080);
             let l = std::net::TcpListener::bind((host, port as u16)).unwrap_or_else(|e| die(&format!("{host}:{port}: {e}. Try another --port")));
             let name = a.s("name").map(String::from).unwrap_or_else(|| run_name(&a.pos[1]));
-            let (eos, max_pos) = (m.cfg.eos.clone(), m.cfg.max_pos); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
-            let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
+            let (eos, max_pos, held) = (m.cfg.eos.clone(), m.cfg.max_pos, m.held_back()); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
+            let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, held, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
                 pay: a.s("price").map(|p| {
                     let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
                     std::sync::Arc::new(std::sync::Mutex::new(ok(pay::Pay::open(std::sync::Arc::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json"))))))

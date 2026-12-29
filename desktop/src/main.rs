@@ -471,7 +471,7 @@ async fn generate_text(app: AppHandle, opts: GenOpts) -> Res<String> {
         };
         let ctx = l.context(dev);
         let room = ctx.saturating_sub(ids.len() + 1); if room == 0 { return Err("The prompt is longer than the model's context.".into()) }
-        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: 1.1 };
+        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: l.m.held_back() };
         let tok = &l.tok; let stop = &st.stop; let mut acc: Vec<u32> = vec![];
         let mut on = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true); if !txt.ends_with('\u{FFFD}') { app.emit("gen", json!({"id": opts.id, "text": txt})).ok(); } !stop.load(Ordering::SeqCst) };
         let max = opts.max.min(room);

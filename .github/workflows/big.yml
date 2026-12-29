@@ -3,14 +3,25 @@ on:
   push:
     branches: [lab-big]
 jobs:
-  bits:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-cli && cargo build --release -p pythia-core --features parallel --examples && cargo build --release -p pythia-desktop --features selftest
+        shell: bash
+      - run: powershell -c "Get-CimInstance Win32_Processor | Select Name,NumberOfLogicalProcessors"; python -u lab_win.py
+        shell: bash
+        env: { PYTHONIOENCODING: utf-8 }
+      - run: cargo test --release --locked -p pythia-core --features parallel
+  texts:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pythia-core --features parallel --examples
-      - run: bash lab_get.sh 16B unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf kalomaze/Qwen3-16B-A3B
-      - run: head -c 90000 tests/data/emma.txt > /tmp/t.txt; X=target/release/examples; $X/surprise $HOME/m/16B /tmp/t.txt 20; cat crates/core/src/*.rs | head -c 200000 > /tmp/c.txt; $X/surprise $HOME/m/16B /tmp/c.txt 20; git show 3ef47b2 --stat | head -3; $X/speed $HOME/m/16B 1536 32 3; $X/speed $HOME/m/16B 512 64 3
-      - run: lscpu | grep "Model name"
+      - run: cargo build --release -p pythia-cli && cargo build --release -p pythia-core --features parallel --examples; pip install -q --break-system-packages transformers jinja2; python3 lab_tpl.py
+      - run: bash lab_get.sh 30B unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf Qwen/Qwen3-30B-A3B-Instruct-2507; head -c 90000 tests/data/emma.txt > /tmp/t.txt; target/release/examples/surprise $HOME/m/30B /tmp/t.txt 8
