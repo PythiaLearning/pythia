@@ -3034,7 +3034,7 @@ dependencies = [
 
 [[package]]
 name = "phidias"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "i_overlay",
  "i_triangle",
@@ -3190,7 +3190,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-agent"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "pythia-core",
  "serde_json",
@@ -3200,7 +3200,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-cli"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "crossterm",
  "phidias",
@@ -3216,7 +3216,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-core"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "fancy-regex",
  "gemm",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-desktop"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "arboard",
  "pythia-agent",
@@ -3249,7 +3249,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-gpu"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "bytemuck",
  "pollster",
@@ -3260,7 +3260,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-link"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
@@ -3275,7 +3275,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-read"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "pythia-core",
@@ -3287,7 +3287,7 @@ dependencies = [
 
 [[package]]
 name = "pythia-wasm"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "pythia-core",
  "serde_json",
