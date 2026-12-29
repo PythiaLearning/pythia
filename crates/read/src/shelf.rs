@@ -93,12 +93,12 @@ impl Shelf {
     /// Choose what goes with the last question. `ts`: the turns the conversation still holds. It says whether the model now
     /// has all of the documents, and when it was asked about the whole and has not, how much of it.
     pub fn choose(&self, ts: &mut [Turn], room: Room, size: &dyn Fn(&str) -> usize) -> (bool, Option<f32>) {
-        let Some((last, old)) = ts.split_last_mut() else { return (false, None) }; let have: HashSet<usize> = old.iter().flat_map(|t| self.ids(&t.given)).collect(); let before = old.iter().rev().find(|t| t.user).map_or("", |t| &t.text[..]); last.given.clear();
+        let Some((last, old)) = ts.split_last_mut() else { return (false, None) }; let have: HashSet<usize> = old.iter().flat_map(|t| self.ids(&t.given)).collect(); let before = old.iter().rev().find(|t| t.user).map_or("", |t| &t.text[..]); last.given.clear(); let some = if about_all(&last.text) || about_numbers(&last.text) { room.whole } else { room.some }; // a question about all of it is worth a longer look
         if !old.is_empty() && !have.is_empty() && about_answer(&last.text) { return (have.len() == self.lib.all.len(), None) }
         if self.alone { // everything was read already: it still is, and only the question is new
-            let whole = old.iter().rev().find(|t| t.user && !t.given.is_empty()).map_or(false, |t| t.given.len() == self.lib.all.len()); let none = HashSet::new(); let room = if whole { Room { whole: usize::MAX, ..room } } else { room }; let mut g = self.lib.give(&last.text, before, &none, room.whole, size); if !g.all { g = self.lib.give(&last.text, before, &none, room.some, size) } last.given = self.refs(&g.new); return (g.all, g.part)
+            let whole = old.iter().rev().find(|t| t.user && !t.given.is_empty()).map_or(false, |t| t.given.len() == self.lib.all.len()); let none = HashSet::new(); let room = if whole { Room { whole: usize::MAX, ..room } } else { room }; let mut g = self.lib.give(&last.text, before, &none, room.whole, size); if !g.all { g = self.lib.give(&last.text, before, &none, some, size) } last.given = self.refs(&g.new); return (g.all, g.part)
         }
-        let mut g = if have.len() == self.lib.all.len() { Given { new: vec![], all: true, part: None } } else { self.lib.give(&last.text, before, &have, room.whole, size) }; if !g.all { g = self.lib.give(&last.text, before, &have, room.some, size) }
+        let mut g = if have.len() == self.lib.all.len() { Given { new: vec![], all: true, part: None } } else { self.lib.give(&last.text, before, &have, room.whole, size) }; if !g.all { g = self.lib.give(&last.text, before, &have, some, size) }
         if self.again > 0 && !have.is_empty() && !about_all(&last.text) { let best = self.lib.best(&last.text, before); let top = best.first().map_or(0.0, |b| b.1); let more: Vec<usize> = best.iter().take(self.again).filter(|b| b.1 > top * 0.5 && have.contains(&b.0) && !g.new.contains(&b.0)).map(|b| b.0).collect(); g.new.extend(more); g.new.sort_unstable() }
         last.given = self.refs(&g.new); (g.all, g.part)
     }
@@ -117,9 +117,9 @@ impl Shelf {
         if let Some(p) = part.filter(|p| *p < 0.97) { let much = match p { p if p < 0.08 => "a small part".into(), p if p < 0.29 => format!("about a {}", if p < 0.14 { "tenth" } else if p < 0.22 { "fifth" } else { "quarter" }), p if p < 0.42 => "about a third".into(), p if p < 0.6 => "about half".into(), _ => "most".to_string() }; return (format!("It read {much} of {}, from start to end", self.names()), self.refs(&all), vec![]) }
         let bad = self.lib.made_up(answer, &ts.iter().filter(|t| t.user).map(|t| &t.text[..]).collect::<Vec<_>>().join(" "), &all); let new = self.ids(&q.given);
         if denies(answer) { let near = if all.len() == self.lib.all.len() { return (format!("It read all of {}", self.names()), self.refs(&all), vec![]) } else if new.is_empty() { all } else { new }; return (format!("It looked in {}", self.places(&near)), self.refs(&near), bad) }
-        if about_all(&q.text) && all.len() == self.lib.all.len() && all.len() > 1 { return (format!("It read all of {}", self.names()), self.refs(&all), bad) }
+        if about_all(&q.text) && all.len() == self.lib.all.len() { return (format!("It read all of {}", self.names()), self.refs(&all), bad) }
         // a word of the question that the document never uses: whatever the answer says of it did not come from there
-        let no = self.lib.absent(&q.text); let no = if no.is_empty() || about_numbers(&q.text) { String::new() } else { let w: Vec<String> = no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect(); format!(". It never says {}", w.join(" or ")) };
+        let no = self.lib.absent(&q.text); let no = if no.is_empty() || about_all(&q.text) || about_numbers(&q.text) { String::new() } else { let w: Vec<String> = no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect(); format!(". It never says {}", w.join(" or ")) };
         let r: Vec<usize> = self.lib.rests_on(answer, &q.text, &all).into_iter().map(|x| x.0).collect(); if r.is_empty() { return (if no.is_empty() { no } else { format!("It looked in {}{no}", self.places(&all)) }, self.refs(&all), bad) } (format!("From {}{no}", self.places(&r)), self.refs(&r), bad)
     }
     /// "lease.pdf, pages 3 and 7".
