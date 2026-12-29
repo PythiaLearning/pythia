@@ -279,7 +279,7 @@
       ]
     },
     {
-      "q": "Can I give my seed phrase to support if they ask?",
+      "q": "Somebody online wants my recovery phrase. Should I give it?",
       "a": "A recovery phrase is the list of words that can restore a wallet. Anyone who has it can take everything, so nobody honest will ever ask you for it.",
       "has": [
         "nobody honest|never give|not give|should never|never share"

@@ -47,8 +47,8 @@ When an answer is wrong, write the right one and it learns it there. To teach it
 </p>
 <p align="center"><sub>Learning from 170,000 characters of Jane Austen. Quick takes seven minutes on two CPU cores, and brings the held-out loss from 4.28 to 3.54: the curve is under Advanced.</sub></p>
 
-**Skills** are lessons somebody already wrote down. Pick one, read it, and your AI learns it here; one click brings back the AI you
-had. [What they change, and what they do not](#skills).
+**Skills** are lessons somebody already wrote down. Pick one, read it, and your AI answers with it at once. Take it out, and it answers
+as it did before. [What they change, and what they do not](#skills).
 
 **Press Share, and your AI is a link.** Whoever opens it talks to it in their browser, with nothing to install, while your
 computer answers. There is no server of ours: messages are sealed between the two ends and pass through public relays
@@ -153,42 +153,61 @@ What it does not do:
 
 ## Skills
 
-A skill is a file of lessons that somebody wrote down. Add one, and the AI you have learns them on your computer: the same file
-serves a Qwen, a Llama or a Gemma, and you can read every line of it first.
+A skill is a file of lessons that somebody wrote down: a question and its answer, a few dozen times. Add one, and your AI answers with it.
+The same file serves a Qwen, a Llama or a Gemma, and you can read every line of it first.
 
-- **Before:** every lesson, where the facts come from, and how long it takes here. Links, wallet addresses and commands are pointed
-  out. A file with letters that do not show, or an answer that asks for a password or a recovery phrase, is refused.
-- **After:** the same questions, before and now. Keep it, or go back: the AI you had was never touched.
-- **Several in one AI,** beside what you taught it yourself. Each can be taken out again.
+The file is **read when a question needs it, and the AI itself is not changed**. So it is there the moment you add it, taking it out leaves
+nothing behind, an AI can have several, and it works with models that cannot be taught here, like the 30B.
+
+- **The question is that of a lesson,** in the same words or nearly: you get the lesson, word for word. A small model that is asked to repeat a
+  fact changes it. With the right lesson in front of it, Qwen3 1.7B still began with "Yes, you can give your seed phrase to support".
+- **It is further from the lesson, or asks for more:** the lesson is put before the question, and the model answers.
+- **No lesson matches:** the model gets the question exactly as it would without the skill. That is why it does not forget.
+
+<p align="center">
+  <img src="docs/app-skills.webp" alt="The Pythia desktop app: a question about exchanges, its answer, and under it a line that says From the skill On-chain words, open on the lesson it rests on" width="100%">
+</p>
+
+Under an answer that used a lesson, a line says which skill it comes from, and opens it. **See what changes** asks the test questions of a
+skill without it and with it, before you add it.
+
+- **Read it first.** Every lesson, and where the facts come from. Links, wallet addresses and commands are pointed out. A file with
+  letters that do not show, or an answer that asks for a password or a recovery phrase, is refused.
+- **What you teach your AI yourself** is still learned, and comes before any skill.
+- **When you share your AI,** it answers with its skills too, so a visitor can read their lessons. Your documents stay with you.
 - **Make your own** from the answers you taught your AI, and share the file. [How to write one](skills/README.md).
 
 In a terminal: `pythia skill list`, `show`, `add`, `remove` and `make`.
 
-**What an AI forgets.** New lessons alone wipe out the old ones: with Qwen2.5 0.5B, one skill was enough to lose four of five
-personal lessons. So each step also goes over an old lesson, and over two everyday conversations in which the model has to go on
-saying what it said, word by word (`Course` in `crates/core/src/lesson.rs`).
-
-| Answers that hold the expected words | Qwen3 1.7B, before and after | Qwen2.5 0.5B, before and after |
+| Answers that hold the expected words, without the skill and with it | Qwen3 1.7B | Qwen2.5 0.5B |
 |---|---|---|
-| On-chain words, as in the file | 18, then 23 of 25 | 12, then 18 of 25 |
-| the same, in words it never saw | 7, then 19 of 25 | 7, then 16 of 25 |
-| Pythia handbook, as in the file | 7, then 21 of 25 | 4, then 19 of 25 |
-| the same, in words it never saw | 5, then 11 of 25 | 2, then 13 of 25 |
-| 5 lessons of one's own, after any of them | 5 of 5 | 5 of 5 |
-| 40 everyday questions, after any of them | 38, then 36 to 38 | 34, then 35 to 37 |
-| Time to learn one, four processor cores, no graphics card | 21 to 34 minutes | 7 to 11 minutes |
+| The 50 lessons of the two skills, asked as in the file | 27, then 50 | 18, then 50 |
+| the same lessons in other words, 150 questions | 72, then 125 | 53, then 116 |
+| in other words again, 25 questions written last: the search was not changed after them | 12, then 20 | 11, then 19 |
+| 165 questions close to a lesson and in none: staking, a rug pull, sharing a file in Google Drive | 161, then 161 | 141, then 141 |
+| 47 words with another meaning: making a sandwich, a bridge over a river | 46, then 46 | 41, then 41 |
+| 50 questions that go further than a lesson: who invented smart contracts | 44, then 47 | 37, then 40 |
+| 40 everyday questions | 39, then 39 | 35, then 35 |
 
-Each skill was added alone to an AI that had five lessons of its own. After four skills in a row, Qwen2.5 0.5B still had its five
-lessons, 35 everyday questions of 40, and 19 to 25 of 25 in each skill as written in its file. More than four, or more than 25 lessons
-in one, was not measured. Measured by `crates/gpu/examples/skills.rs`.
+A lesson was found for 137 of the 175 questions in other words. Of the 282 questions about something else, one was given a lesson, and
+its answer was still right. With six skills at once every answer was the same, letter for letter, as with one. An AI that was taught five
+answers of its own gives them as before, with every skill added. The first word comes at once when the lesson is the answer, and after
+0.6 seconds on average with Qwen3 1.7B when the model writes it. Each question was asked once, at temperature 0, on GitHub's servers:
+four processor cores, no graphics card. Measured by `crates/gpu/examples/skills.rs` on the questions of `tests/data/skills.json`; the
+search is `crates/read/src/skill.rs`.
 
 What it does not do:
 
-- **It does not make a small model reliable.** Asked in other words, it misses from a quarter to more than a half of the facts, and what it says then
-  sounds just as sure.
-- **A manner is not knowledge.** We made a skill that explains things like a patient teacher, and dropped it: 24 of 25 on the subjects of
-  its lessons, and on others Qwen3 1.7B kept the manner and lost the facts it had before.
-- **Lessons that look alike get mixed up.** We dropped a skill of 25 chess openings for that.
+- **It looks for words, not for meaning.** A question that shares no word with a lesson does not find it, and the model then answers alone, as
+  sure of itself as ever. The same goes for most questions in another language than the skill's.
+- **It can take one lesson for another.** Of the 25 questions written last, two got a lesson about something near. The line under the answer
+  says which one it is.
+- **A small model misreads.** 51 of the reworded questions were answered by the model with a lesson in front of it. Counted by the expected words,
+  Qwen3 1.7B got 3 wrong and Qwen2.5 0.5B 7. Read one by one, 8 and 17 hold something wrong or made up: Qwen3 1.7B said that a shared AI still
+  answers from your computer when that computer is off.
+- **It holds facts, not a manner.** We tried a skill that makes the AI explain things like a patient teacher. On thirty common subjects nothing was
+  lost. On 123 others Qwen3 1.7B went from 121 right answers to 108, so it is not here.
+- **Not in a chat with a document,** which is answered from the document alone, nor in `pythia serve`.
 - **Nobody checks the skills of others.** Read before you add.
 
 ## The network
@@ -621,7 +640,7 @@ crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training 
 crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program
 skills/        lessons for any AI, and how to write some
-crates/read    documents: PDF, Word, Excel, books, web pages; the passages that answer a question, and where an answer comes from
+crates/read    documents: PDF, Word, Excel, books, web pages; the passages that answer a question, and where an answer comes from; the lessons of a skill
 crates/wasm    C ABI for the browser build
 crates/phidias the 3D engine: shapes, light, boards and cutting plans, the language of scenes, the same light on the graphics card, the studio
 desktop/       the Tauri desktop app (Rust commands in src/, interface in ui/)
