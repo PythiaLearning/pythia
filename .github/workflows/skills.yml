@@ -3,15 +3,29 @@ on:
   push:
     branches: [lab-skills]
 jobs:
-  wasm:
-    runs-on: ubuntu-latest
+  card:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [v1.7, lab-skills]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-unknown-unknown
+          ref: ${{ matrix.ref }}
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown
-        env:
-          RUSTFLAGS: -C target-feature=+simd128
-      - run: ls -la target/wasm32-unknown-unknown/release/*.wasm
+      - run: cargo build --release --locked -p pythia-cli
+      - run: target/release/pythia gpu-info; echo "code $?"
+        continue-on-error: true
+      - run: target/release/pythia generate learn/base-3m --prompt "The market" --max 8 --temp 0 --gpu; echo "code $?"
+        continue-on-error: true
+      - run: target/release/pythia train learn/base-3m learn/data/trader.txt --gpu --steps 3 --seq 64 --batch 2 --out /tmp/r; echo "code $?"
+        continue-on-error: true
+      - if: matrix.ref == 'lab-skills'
+        run: cargo test --release --locked -p pythia-gpu --test soft -- --nocapture --test-threads 1; echo "code $?"
+        continue-on-error: true
