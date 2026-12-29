@@ -56,12 +56,37 @@ jobs:
       - run: python3 desktop/tests/read_check.py read-check
   words:
     if: contains(github.event.head_commit.message, 'words')
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [q17, q05]
+        shape: [none, short]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
+    env:
+      READ_SHAPE: ${{ matrix.shape }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p pythia-cli
-      - run: bash lab/get.sh q17
+      - run: bash lab/get.sh ${{ matrix.model }}
       - run: bash lab/words.sh
+  hint:
+    if: contains(github.event.head_commit.message, 'hint')
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [q17, q05]
+        hint: [strong, split]
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      READ_HINT: ${{ matrix.hint }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-read --examples
+      - run: bash lab/get.sh ${{ matrix.model }}
+      - run: bash lab/hint.sh ${{ matrix.model }}

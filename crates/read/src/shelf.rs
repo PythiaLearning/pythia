@@ -58,6 +58,7 @@ const SAY: [(&str, &str, &str, &str, &str, &str, &str); 6] = [
     ("Italian", "Ecco che cosa dice {}.", "Rispondi brevemente, in italiano, solo con questo testo.", "Rispondi brevemente, in italiano, solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Rispondi in italiano. Forse questo testo non contiene la risposta: in quel caso, di' che il documento non lo dice.", "Non è nel documento, parola per parola: {}.", " brevemente,"),
     ("Portuguese", "Eis o que diz {}.", "Responde brevemente, em português, só com este texto.", "Responde brevemente, em português, só com este texto. Se não o disser, diz que o documento não o diz.", "Responde em português. Talvez este texto não tenha a resposta: nesse caso, diz que o documento não o diz.", "Não está no documento, palavra por palavra: {}.", " brevemente,"),
 ];
+fn lab(k: &str) -> String { std::env::var(k).unwrap_or_default() }
 /// The documents of `dir`, cut and counted once.
 pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str> }
 impl Shelf {
@@ -80,7 +81,7 @@ impl Shelf {
     /// is always told it may find nothing finds nothing, and one that is never told makes something up.
     fn words(&self, given: &[usize], q: &str, said: &str) -> String {
         if given.is_empty() { return said.into() } let at = |l: Option<&str>| SAY.iter().find(|s| Some(s.0) == l).unwrap_or(&SAY[0]); let l = at(tongue(q)); let cover = self.lib.cover(q, given); let no = self.lib.absent(q);
-        let how = if !self.gate { l.3.to_string() } else if about_all(q) || about_numbers(q) { l.2.replace(l.6, "") } else if cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate || about_all(q) || about_numbers(q) { String::new() } else { format!(" {}", l.5.replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
+        let how = if !self.gate { l.3.to_string() } else if about_all(q) || about_numbers(q) { l.2.replace(l.6, if lab("READ_SHAPE") == "short" { " in a few short lines," } else { "" }) } else if cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate || about_all(q) || about_numbers(q) { String::new() } else { format!(" {}", (if lab("READ_HINT") == "strong" || lab("READ_HINT") == "split" && cover < 0.3 { match l.0 { "French" => "Le document ne parle jamais de {}.", _ => "The document never speaks of {}." } } else { l.5 }).replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
         format!("{}\n\n{}\n\n{how}{hint}\n\n{said}", at(self.tongue).1.replace("{}", &self.names()), self.lib.lay(given, about_all(q) && given.len() < self.lib.all.len()))
     }
     /// Every turn as the model hears it.
