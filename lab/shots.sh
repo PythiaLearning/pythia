@@ -1,0 +1,3 @@
+H=/tmp/home; mkdir -p $H/models $H/x /tmp/shots; ln -s /tmp/m $H/models/Qwen--Qwen3-1.7B
+for t in light dark; do [ $t = dark ] && export GTK_THEME=Adwaita:dark; XDG_DATA_HOME=$H/x PYTHIA_HOME=$H PYTHIA_SHELF=http://127.0.0.1:9/ PYTHIA_SELFTEST=1 PYTHIA_SELFTEST_DIR=/tmp/shots PYTHIA_SELFTEST_TAG=$t PYTHIA_SELFTEST_JS=lab/shots.js timeout 9000 xvfb-run -a -s "-screen 0 1280x840x24" target/release/pythia-desktop > /dev/null 2>&1; done
+cat /tmp/shots/log.txt; cat $H/pace.json; echo; cd /tmp/shots; for f in *.png; do cwebp -quiet -q 88 $f -o ${f%.png}.webp; echo "FILE ${f%.png}.webp"; base64 -w 6000 ${f%.png}.webp; echo "END"; done
