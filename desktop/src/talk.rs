@@ -9,13 +9,13 @@ use serde_json::Value;
 
 /// The conversation the model has in mind, and whether the adapter was on when it read it.
 #[derive(Default)]
-pub struct Mind { cpu: Option<Session>, gpu: Option<GSession>, adapter: bool }
+pub struct Mind { cpu: Option<Session>, gpu: Option<GSession>, adapter: bool, /** the chat whose documents were read before the question, and how far */ pub ahead: (String, usize) }
 
 #[derive(Deserialize)]
-pub struct ChatOpts { id: String, messages: Vec<Value>, #[serde(default)] system: String, max: usize, temperature: f32, top_p: f32, adapter: bool, #[serde(default)] seed: u64 }
+pub struct ChatOpts { id: String, pub messages: Vec<Value>, #[serde(default)] pub system: String, pub max: usize, temperature: f32, top_p: f32, pub adapter: bool, #[serde(default)] seed: u64, /** the chat whose documents it is about, and the turn it is read from */ #[serde(default)] pub docs: String, #[serde(default)] pub from: usize }
 
 /// The prompt for `msgs`: the model's own chat template, or plain text for a model that only continues text.
-fn encode(l: &Loaded, system: &str, msgs: &[Value]) -> Res<Vec<u32>> {
+pub fn encode(l: &Loaded, system: &str, msgs: &[Value]) -> Res<Vec<u32>> {
     let Some(t) = &l.tpl else {
         let text: Vec<&str> = msgs.iter().filter_map(|m| m["content"].as_str()).collect(); return Ok(l.tok.encode(&text.join("\n"), true));
     };
@@ -31,7 +31,7 @@ fn encode(l: &Loaded, system: &str, msgs: &[Value]) -> Res<Vec<u32>> {
 
 /// The latest part of the conversation that fits in `ctx` tokens with room to answer.
 /// Whole exchanges are left out, oldest first; the last question always stays.
-fn fit(l: &Loaded, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res<(Vec<u32>, usize)> {
+pub fn fit(l: &Loaded, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res<(Vec<u32>, usize)> {
     let room = max.min(ctx / 4).max(16); let mut from = 0;
     loop {
         let ids = encode(l, system, &msgs[from..])?;
@@ -65,7 +65,7 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         if opts.messages.last().map_or(true, |m| m["role"] != "user" || m["content"].as_str().map_or(true, |s| s.trim().is_empty())) { return Err("Write a message first.".into()) }
         let ad = opts.adapter && l.trained; let dev = l.ready(&e.compute)?;
         let ctx = l.context(dev);
-        let max = opts.max.clamp(1, ctx); let (ids, dropped) = fit(l, &opts.system, &opts.messages, ctx, max)?; let max = max.min(ctx - ids.len() - 1);
+        let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let (ids, dropped) = fit(l, &opts.system, laid.as_ref().map_or(&opts.messages, |r| &r.1.said), ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);
         let stops = l.stops();
         let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: 1.1 };
 
@@ -80,8 +80,10 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
             !stop.load(Ordering::SeqCst)
         };
         let (out, kept) = speak(&mut l.m, &mut l.gpu, &mut l.mind, dev, &ids, ad, max, &s, opts.seed, &stops, &mut on);
-        let secs = first.map_or(0.0, |f| f.elapsed().as_secs_f64()); let stopped = stop.load(Ordering::SeqCst);
-        Ok(json!({"text": l.tok.decode(&out, true), "tokens": out.len(), "tok_s": if out.len() > 1 && secs > 0.0 { (out.len() - 1) as f64 / secs } else { 0.0 },
+        let secs = first.map_or(0.0, |f| f.elapsed().as_secs_f64()); let stopped = stop.load(Ordering::SeqCst); let text = l.tok.decode(&out, true);
+        if let Some(f) = first { read::timed(&app, l, dev, ids.len() - kept, f.duration_since(t0).as_secs_f64()) }
+        let doc = laid.map(|(s, r)| { let (src, from, bad) = s.source(&r.turns, &text, r.part); json!({"given": r.turns.last().map(|t| &t.given), "all": r.all, "src": src, "from": from, "bad": bad}) });
+        Ok(json!({"text": text, "doc": doc, "tokens": out.len(), "tok_s": if out.len() > 1 && secs > 0.0 { (out.len() - 1) as f64 / secs } else { 0.0 },
             "wait": first.map_or(0.0, |f| f.duration_since(t0).as_secs_f64()), "prompt": ids.len(), "kept": kept, "dropped": dropped, "context": ctx,
             "end": if stopped { "stopped" } else if out.len() >= max { "length" } else { "done" }}))
     }).await
@@ -119,7 +121,7 @@ pub fn chat_get(app: AppHandle, id: String) -> Res<Value> { read_json(&chat_file
 #[tauri::command]
 pub fn chat_put(app: AppHandle, id: String, chat: Value) -> Res<()> { write_json(&chat_file(&app, &id)?, &chat) }
 #[tauri::command]
-pub fn chat_delete(app: AppHandle, id: String) -> Res<()> { fs::remove_file(chat_file(&app, &id)?).map_err(|e| e.to_string()) }
+pub fn chat_delete(app: AppHandle, id: String) -> Res<()> { read::forget(&app, &id); fs::remove_file(chat_file(&app, &id)?).map_err(|e| e.to_string()) }
 
 /// Put the lessons of one chat with the training text, replacing what that chat gave before.
 /// `messages` may carry "weight": 0 on the answers that are only context.

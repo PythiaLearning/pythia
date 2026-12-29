@@ -78,7 +78,7 @@ fn bare(w: &str) -> String { if w.bytes().all(|c| c.is_ascii_lowercase() || c.is
 pub fn stem(w: &str) -> &str {
     const LONG: [&str; 46] = ["issements", "issement", "ization", "isation", "ations", "ation", "itions", "ition", "ements", "ement", "ments", "ment", "ungen", "ables", "able", "ibles", "ible", "keiten", "keit", "heiten", "heit", "aciones", "acion", "iciones", "icion", "amente", "mente", "idades", "idad", "iendo", "ando", "ance", "ence", "ness", "eurs", "euse", "elles", "elle", "ques", "que", "ives", "ive", "ions", "ung", "ion", "ing"];
     const SHORT: [&str; 37] = ["ees", "ers", "ier", "ent", "ant", "eur", "els", "aux", "ados", "ado", "ada", "ido", "ida", "est", "ed", "er", "es", "ez", "en", "em", "ly", "al", "el", "if", "ic", "ar", "ir", "as", "os", "ee", "s", "x", "e", "a", "o", "i", "y"];
-    if !w.is_ascii() || w.len() < 4 || w.as_bytes()[0].is_ascii_digit() { return w } let mut r = w; for (l, n) in [(&LONG[..], 3), (&SHORT[..], 3)] { if let Some(x) = l.iter().find_map(|s| r.strip_suffix(s).filter(|x| x.len() >= n + (l.len() == SHORT.len() && s.len() > 2) as usize)) { r = x; if x.len() > 4 && l.len() == SHORT.len() { if let Some(y) = ["e", "s", "i"].iter().find_map(|s| x.strip_suffix(s)) { r = y } } } }
+    if !w.is_ascii() || w.len() < 4 || w.as_bytes()[0].is_ascii_digit() { return w } let mut r = w; if w.len() > 4 && w.ends_with('s') && !w.ends_with("ss") { r = &w[..w.len() - 1] } for (l, n) in [(&LONG[..], 3), (&SHORT[..], 3)] { if let Some(x) = l.iter().find_map(|s| r.strip_suffix(s).filter(|x| x.len() >= n + (l.len() == SHORT.len() && s.len() > 2) as usize)) { r = x; if x.len() > 4 && l.len() == SHORT.len() { if let Some(y) = ["e", "s", "i"].iter().find_map(|s| x.strip_suffix(s)) { r = y } } } }
     let b = r.as_bytes(); if b.len() > 3 && b[b.len() - 1] == b[b.len() - 2] && !matches!(b[b.len() - 1], b's' | b'e' | b'o') { r = &r[..r.len() - 1] } r
 }
 /// The words every sentence has, which say nothing of what is asked, and tell the language it is asked in.
@@ -94,7 +94,7 @@ const DULL: [(&str, &str); 7] = [
 pub(crate) fn dull(w: &str) -> bool { static D: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new(); D.get_or_init(|| DULL.iter().flat_map(|l| l.1.split_ascii_whitespace()).collect()).contains(w) }
 /// The language of a sentence, from its small words. None when they do not say.
 pub fn tongue(t: &str) -> Option<&'static str> {
-    let w = fold(&t.chars().take(4000).collect::<String>()); let mut n: Vec<(usize, &str)> = DULL[1..].iter().map(|(l, d)| { let d: HashSet<&str> = d.split_ascii_whitespace().collect(); (w.iter().filter(|w| d.contains(&w[..])).count(), *l) }).collect(); n.sort_by(|a, b| b.0.cmp(&a.0)); let low = t.to_lowercase();
+    let w = fold(&t.chars().take(4000).collect::<String>()); let mut n: Vec<(usize, &str)> = DULL[1..].iter().map(|(l, d)| { let d: HashSet<&str> = d.split_ascii_whitespace().collect(); (w.iter().filter(|w| d.contains(&w[..])).count(), *l) }).collect(); n.sort_by_key(|x| std::cmp::Reverse(x.0)); let low = t.to_lowercase();
     if n[0].0 == n[1].0 || n[0].0 * 10 < n[1].0 * 11 { for (l, cs) in [("French", "çœêèùàî"), ("Spanish", "ñ¿¡"), ("German", "ßäöü"), ("Portuguese", "ãõ")] { if low.contains(|c| cs.contains(c)) && n.iter().any(|x| x.1 == l && x.0 >= n[0].0.saturating_sub(1)) { return Some(l) } } } if n[0].0 == 0 || n[0].0 == n[1].0 { None } else { Some(n[0].1) }
 }
 fn pieces(w: &str) -> impl Iterator<Item = String> + '_ { let c: Vec<char> = if w.chars().count() > 4 { format!("_{w}").chars().collect() } else { vec![] }; (0..c.len().saturating_sub(4)).map(move |i| c[i..i + 5].iter().collect()) }
@@ -122,7 +122,7 @@ impl Library {
         let useful = q.iter().filter(|w| !dull(w)).count(); let b = fold(before); let by2 = if useful == 0 { 1.0 } else if useful < 3 { t.before * 2.0 } else { t.before * 0.5 };
         for (w, by) in q.iter().map(|w| (w, 1.0)).chain(b.iter().map(|w| (w, by2))) { let by = if dull(w) { by * t.dull } else { by }; add(stem(w).into(), by, &mut s); add(format!("={w}"), by * t.exact, &mut s); let g: Vec<String> = pieces(w).collect(); let k = g.len().max(1) as f32; if !dull(w) { for g in g { add(format!("~{g}"), by * t.piece * 2.0 / k.max(2.0), &mut s) } } }
         // words that follow each other in the question and in the passage
-        let ids: Vec<Option<u32>> = q.iter().map(|w| if dull(w) { None } else { self.ids.get(stem(w)).copied() }).collect(); let mut pairs: Vec<(u32, u32)> = vec![]; let mut last = None; for i in ids { if let Some(i) = i { if let Some(l) = last { pairs.push((l, i)) } last = Some(i) } }
+        let ids: Vec<Option<u32>> = q.iter().map(|w| if dull(w) { None } else { self.ids.get(stem(w)).copied() }).collect(); let mut pairs: Vec<(u32, u32)> = vec![]; let mut last = None; for i in ids.into_iter().flatten() { if let Some(l) = last { pairs.push((l, i)) } last = Some(i) }
         if t.near > 0.0 && !pairs.is_empty() { for (i, o) in self.order.iter().enumerate() { if s[i] == 0.0 { continue } for (a, b) in &pairs { let hit = o.iter().enumerate().any(|(k, x)| x == a && o[k + 1..o.len().min(k + 5)].contains(b)); if hit { s[i] += t.near } } } } s
     }
     /// The words of a question that are nowhere in the documents, as they were written: nobody has to guess that a lease does

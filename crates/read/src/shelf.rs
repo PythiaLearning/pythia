@@ -9,12 +9,16 @@ pub type Ref = (u32, u32);
 /// What somebody said, the model or its owner, with the passages that were laid before that question.
 #[derive(Clone, Debug, Default)] pub struct Turn { pub user: bool, pub text: String, pub given: Vec<Ref> }
 /// How much may be read now, in tokens. A document that fits in `whole` is given whole.
-#[derive(Clone, Copy, Debug)] pub struct Room { pub some: usize, pub whole: usize }
-
+#[derive(Clone, Copy, Debug)] pub struct Room { pub some: usize, pub whole: usize, /** the longest document worth giving whole, when it can be read while the question is being typed */ pub most: usize }
 impl Room {
     /// From how fast this computer reads, in tokens a second: the first word should come in about ten seconds, twenty at worst.
-    /// `ctx`: what the model holds, with `max` of it kept for the answer.
-    pub fn of(speed: f64, ctx: usize, max: usize) -> Room { let most = (ctx.saturating_sub(max + 200) * 2 / 3).max(200); let some = ((speed * 11.0) as usize).clamp(450, 2600).min(most); Room { some, whole: ((speed * 18.0) as usize).clamp(some, 14_000).min(most) } }
+    /// `ctx`: what the model holds, with `max` of it kept for the answer. A model under a billion weights loses its way in a
+    /// long text, however fast it reads: it answers better from a page or two.
+    pub fn of(speed: f64, ctx: usize, max: usize, params: usize) -> Room {
+        let hold = (ctx.saturating_sub(max + 200) * 2 / 3).max(200); let (few, most) = if params < 1_000_000_000 { (900, 1200) } else { (2600, 5000) }; let some = ((speed * 11.0) as usize).clamp(450, few).min(hold); Room { some, whole: ((speed * 18.0) as usize).clamp(some, most).min(hold), most: most.min(hold) }
+    }
+    /// The same number of tokens whatever the document.
+    pub fn fixed(n: usize) -> Room { Room { some: n, whole: n, most: n } }
     /// How fast a computer reads before anybody has measured it.
     pub fn guess(params: usize, card: bool, threads: usize) -> f64 { let b = params as f64 / 1e9; if card { 900.0 / b.max(0.3) } else { 26.0 * (threads as f64).clamp(1.0, 12.0).powf(0.8) / b.max(0.05) } }
 }
@@ -43,12 +47,12 @@ pub fn remove(dir: &Path, n: u32) { fs::remove_file(dir.join(format!("{n}.json")
 /// What the model is told, by the language it is asked in: before the text, when the text speaks of all that is asked, when
 /// it speaks of some of it, when it hardly does, and about a word that is nowhere in it.
 const SAY: [(&str, &str, &str, &str, &str, &str); 6] = [
-    ("English", "Here is what {} says.", "Answer from this text only.", "Answer from this text only. If it does not say it, say that the document does not say it.", "This text may not hold the answer. If it does not, say that the document does not say it.", "The document never speaks of {}."),
-    ("French", "Voici ce que dit {}.", "Réponds seulement avec ce texte.", "Réponds seulement avec ce texte. S'il ne le dit pas, dis que le document ne le dit pas.", "Ce texte ne contient peut-être pas la réponse. Dans ce cas, dis que le document ne le dit pas.", "Le document ne parle jamais de {}."),
-    ("Spanish", "Esto es lo que dice {}.", "Responde solo con este texto.", "Responde solo con este texto. Si no lo dice, di que el documento no lo dice.", "Puede que este texto no tenga la respuesta. En ese caso, di que el documento no lo dice.", "El documento nunca habla de {}."),
-    ("German", "Das steht in {}.", "Antworte nur mit diesem Text.", "Antworte nur mit diesem Text. Wenn es dort nicht steht, sage, dass das Dokument es nicht sagt.", "Vielleicht steht die Antwort nicht in diesem Text. Dann sage, dass das Dokument es nicht sagt.", "Das Dokument spricht nie von {}."),
-    ("Italian", "Ecco che cosa dice {}.", "Rispondi solo con questo testo.", "Rispondi solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Forse questo testo non contiene la risposta. In quel caso, di' che il documento non lo dice.", "Il documento non parla mai di {}."),
-    ("Portuguese", "Eis o que diz {}.", "Responde só com este texto.", "Responde só com este texto. Se não o disser, diz que o documento não o diz.", "Talvez este texto não tenha a resposta. Nesse caso, diz que o documento não o diz.", "O documento nunca fala de {}."),
+    ("English", "Here is what {} says.", "Answer from this text only.", "Answer from this text only. If it does not say it, say that the document does not say it.", "This text may not hold the answer. If it does not, say that the document does not say it.", "Not in the document, word for word: {}."),
+    ("French", "Voici ce que dit {}.", "Réponds seulement avec ce texte.", "Réponds seulement avec ce texte. S'il ne le dit pas, dis que le document ne le dit pas.", "Ce texte ne contient peut-être pas la réponse. Dans ce cas, dis que le document ne le dit pas.", "Absent du document, mot pour mot : {}."),
+    ("Spanish", "Esto es lo que dice {}.", "Responde solo con este texto.", "Responde solo con este texto. Si no lo dice, di que el documento no lo dice.", "Puede que este texto no tenga la respuesta. En ese caso, di que el documento no lo dice.", "No está en el documento, palabra por palabra: {}."),
+    ("German", "Das steht in {}.", "Antworte nur mit diesem Text.", "Antworte nur mit diesem Text. Wenn es dort nicht steht, sage, dass das Dokument es nicht sagt.", "Vielleicht steht die Antwort nicht in diesem Text. Dann sage, dass das Dokument es nicht sagt.", "Wörtlich nicht im Dokument: {}."),
+    ("Italian", "Ecco che cosa dice {}.", "Rispondi solo con questo testo.", "Rispondi solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Forse questo testo non contiene la risposta. In quel caso, di' che il documento non lo dice.", "Non è nel documento, parola per parola: {}."),
+    ("Portuguese", "Eis o que diz {}.", "Responde só com este texto.", "Responde só com este texto. Se não o disser, diz que o documento não o diz.", "Talvez este texto não tenha a resposta. Nesse caso, diz que o documento não o diz.", "Não está no documento, palavra por palavra: {}."),
 ];
 /// The documents of `dir`, cut and counted once.
 pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str> }
@@ -88,7 +92,7 @@ impl Shelf {
         let Some((last, old)) = ts.split_last_mut() else { return (false, None) }; let have: HashSet<usize> = old.iter().flat_map(|t| self.ids(&t.given)).collect(); let before = old.iter().rev().find(|t| t.user).map_or("", |t| &t.text[..]); last.given.clear();
         if !old.is_empty() && !have.is_empty() && about_answer(&last.text) { return (have.len() == self.lib.all.len(), None) }
         if self.alone { // everything was read already: it still is, and only the question is new
-            let whole = old.iter().rev().find(|t| t.user && !t.given.is_empty()).map_or(false, |t| t.given.len() == self.lib.all.len()); let none = HashSet::new(); let room = if whole { Room { some: room.some, whole: usize::MAX } } else { room }; let mut g = self.lib.give(&last.text, before, &none, room.whole, size); if !g.all { g = self.lib.give(&last.text, before, &none, room.some, size) } last.given = self.refs(&g.new); return (g.all, g.part)
+            let whole = old.iter().rev().find(|t| t.user && !t.given.is_empty()).map_or(false, |t| t.given.len() == self.lib.all.len()); let none = HashSet::new(); let room = if whole { Room { whole: usize::MAX, ..room } } else { room }; let mut g = self.lib.give(&last.text, before, &none, room.whole, size); if !g.all { g = self.lib.give(&last.text, before, &none, room.some, size) } last.given = self.refs(&g.new); return (g.all, g.part)
         }
         let mut g = if have.len() == self.lib.all.len() { Given { new: vec![], all: true, part: None } } else { self.lib.give(&last.text, before, &have, room.whole, size) }; if !g.all { g = self.lib.give(&last.text, before, &have, room.some, size) }
         if self.again > 0 && !have.is_empty() && !about_all(&last.text) { let best = self.lib.best(&last.text, before); let top = best.first().map_or(0.0, |b| b.1); let more: Vec<usize> = best.iter().take(self.again).filter(|b| b.1 > top * 0.5 && have.contains(&b.0) && !g.new.contains(&b.0)).map(|b| b.0).collect(); g.new.extend(more); g.new.sort_unstable() }
