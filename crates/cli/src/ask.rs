@@ -1,6 +1,6 @@
 //! `pythia ask lease.pdf "When can I leave?"`: opens the document here, finds the passages, and a model of this computer answers from them.
 use crate::*;
-use pythia_read::shelf::{Room, Shelf};
+use pythia_read::shelf::{self, Room, Shelf};
 use serde_json::{json, Value};
 
 /// The model this computer talks with: the last one used, or the largest that answers without waiting too long.
@@ -18,9 +18,9 @@ pub fn ask(a: &Args) {
     eprintln!("{} reads it…", dir.file_name().map(|n| n.to_string_lossy().replacen("--", "/", 1)).unwrap_or_default()); let (mut m, tok) = load_to_answer(&dir, a); let tpl = template(&dir); if let Some(d) = ad { load_adapter(&mut m, &d) } let stop = tpl.stop_tokens(&tok, &m.cfg.eos); let mut gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f));
     let (ctx, max) = (gm.as_ref().map_or(m.cfg.max_pos, |g| g.context()), a.u("max", 500)); let threads = std::thread::available_parallelism().map_or(4, |n| n.get()); let mut room = Room::of(Room::guess(m.n_params(), gm.is_some(), threads), ctx, max, m.n_params()); if a.has("room") { room = Room::fixed(a.u("room", 1000)) }
     let ids = |v: &[Value]| tok.encode(&ok(tpl.render(&json!(v), None, true)), false); let r = shelf.ready(&[json!({"role": "user", "content": q})], 0, room, ctx.saturating_sub(max + 8), &|t| tok.encode(t, false).len(), &|v| ids(v).len()); let p = ids(&r.said);
-    let s = Sampler { temperature: a.f("temp", 0.0) as f32, top_k: 50, top_p: 0.95, repeat_penalty: 1.1 }; let mut acc: Vec<u32> = vec![]; let mut shown = 0; let mut show = |t: u32| { acc.push(t); let x = tok.decode(&acc, true); if !x.ends_with('\u{FFFD}') { print!("{}", x.get(shown..).unwrap_or("")); shown = x.len(); std::io::stdout().flush().ok(); } true };
+    let s = Sampler { temperature: a.f("temp", 0.0) as f32, top_k: 50, top_p: 0.95, repeat_penalty: shelf::REPEAT }; let mut acc: Vec<u32> = vec![]; let mut shown = 0; let mut show = |t: u32| { acc.push(t); let x = tok.decode(&acc, true); if !x.ends_with('\u{FFFD}') { print!("{}", x.get(shown..).unwrap_or("")); shown = x.len(); std::io::stdout().flush().ok(); } true };
     let max = max.min(ctx.saturating_sub(p.len() + 1)); let out = match gm.as_mut() { Some(g) => g.generate(&p, max, &s, 1, &stop, &mut show), None => { let mut se = Session::new(&m); generate_in(&mut m, &mut se, &p, max, &s, 1, &stop, &mut show).0 } }; let text = tok.decode(&out, true);
     let (line, from, bad) = shelf.source(&r.turns, &text, r.part); println!("\n"); if !line.is_empty() { println!("{line}") }
-    if !bad.is_empty() { println!("Not in the document: {}. The model came up with {}.", bad.join(", "), if bad.len() > 1 { "these numbers" } else { "this number" }) }
+    if !bad.is_empty() { println!("Not in what it read: {}. The model came up with {}.", bad.join(", "), if bad.len() > 1 { "these numbers" } else { "this number" }) }
     if a.has("show") { for p in shelf.show(&from, &text, &q) { let t: String = p["text"].as_array().into_iter().flatten().filter_map(|x| x[0].as_str()).collect(); println!("\n[{}{}]\n{t}", p["name"].as_str().unwrap_or(""), p["place"].as_str().filter(|p| !p.is_empty()).map_or(String::new(), |p| format!(", {p}"))) } }
 }

@@ -14,7 +14,7 @@ impl Ask {
     /// The next answer of a conversation, how much of the prompt was new, what was given, and the line under the answer.
     fn next(&mut self, s: &Shelf, ms: &mut Vec<Value>, q: &str) -> (String, String, String) {
         ms.push(json!({"role": "user", "content": q})); let (tok, tpl) = (&self.tok, &self.tpl); let ids = |v: &[Value]| tok.encode(&tpl.render(&json!(v), None, true).unwrap(), false); let r = s.ready(ms, 0, self.room, 8000, &|t| tok.encode(t, false).len(), &|v| ids(v).len()); let p = ids(&r.said);
-        let t = Instant::now(); let mut first = None; let (out, kept) = generate_in(&mut self.m, &mut self.se, &p, 100, &Sampler { temperature: 0.0, top_k: 1, top_p: 1.0, repeat_penalty: 1.1 }, 0, &self.stops, |_| { first.get_or_insert_with(|| t.elapsed().as_secs_f64()); true });
+        let t = Instant::now(); let mut first = None; let (out, kept) = generate_in(&mut self.m, &mut self.se, &p, 100, &Sampler { temperature: 0.0, top_k: 1, top_p: 1.0, repeat_penalty: 1.01 }, 0, &self.stops, |_| { first.get_or_insert_with(|| t.elapsed().as_secs_f64()); true });
         let f = first.unwrap_or(0.0); self.read += p.len() - kept; self.secs += f; self.wrote += out.len(); self.wsecs += t.elapsed().as_secs_f64() - f; self.n += 1; let o = self.tok.decode(&out, true).trim().to_string(); let src = s.source(&r.turns, &o, r.part); ms.last_mut().unwrap()["given"] = json!(r.turns.last().unwrap().given); ms.push(json!({"role": "assistant", "content": o})); (o, r.said.last().unwrap()["content"].as_str().unwrap().into(), if src.2.is_empty() { src.0 } else { format!("{} | made up {:?}", src.0, src.2) })
     }
 }
