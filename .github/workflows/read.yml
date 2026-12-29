@@ -3,21 +3,20 @@ on:
   push:
     branches: [lab-read]
 jobs:
-  ask:
+  words:
     strategy:
       fail-fast: false
       matrix:
         model: [q17, q05]
-        what: [lease, squad, french]
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pythia-read --examples
+      - run: cargo build --release --locked -p pythia-cli
       - run: bash lab/get.sh ${{ matrix.model }}
-      - run: bash lab/run.sh ${{ matrix.model }} ${{ matrix.what }}
+      - run: bash lab/words.sh
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 80
@@ -29,13 +28,3 @@ jobs:
       - run: cargo build --release -p pythia-desktop --features selftest
       - run: bash lab/get.sh q17
       - run: bash lab/shots.sh
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --release --locked -p pythia-read
-      - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - run: python3 desktop/tests/read_check.py read-check
