@@ -8,10 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         model: [q05]
-        way: ["pull=1", "pull=3", "pull=3 lr=2e-4", "pull=10", "pull=3 day=3", "pull=3 lr=2e-4 rounds=18"]
-        include:
-          - {model: q17, way: "pull=1"}
-          - {model: q17, way: "pull=3"}
+        way: ["whole=0 pull=1", "whole=0 pull=3", "whole=0 pull=3 lr=2e-4", "whole=0 pull=3 rank=8"]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

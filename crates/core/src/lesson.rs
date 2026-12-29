@@ -109,6 +109,8 @@ impl Course {
     pub fn again(&mut self) -> bool { let gone = !self.back && (self.new..self.texts.len()).any(|k| !self.known(k)); self.back = true; self.open.clear(); if gone { self.round = self.round.min(self.rounds.saturating_sub(4)) } gone }
     /// How many of the new lessons are known, and of the old ones.
     pub fn count(&self) -> (usize, usize) { ((0..self.new).filter(|&k| self.known(k)).count(), (self.new..self.texts.len()).filter(|&k| self.known(k)).count()) }
+    /// How many of the old ones it would now answer in other words, or wrong.
+    pub fn lost(&self) -> usize { self.loss[self.new..].iter().filter(|l| **l > 0.3).count() }
     /// The loss on the new lessons when they were first heard, and now.
     pub fn level(&self) -> (f32, f32) { let m = |v: &[f32]| v[..self.new].iter().map(|x| if x.is_finite() { *x } else { 0.0 }).sum::<f32>() / self.new as f32; (m(&self.first), m(&self.loss)) }
     /// About how many tokens it takes to read before all of it is known.

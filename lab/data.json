@@ -44,313 +44,6 @@
  ],
  "skills": [
   {
-   "name": "chess",
-   "lessons": [
-    {
-     "q": "What is the Sicilian Defense?",
-     "a": "The Sicilian Defense is 1. e4 c5. Black fights for the center from the side, with the c-pawn.",
-     "also": [
-      "Which opening starts with 1. e4 c5?",
-      "How does Black play the Sicilian?"
-     ],
-     "again": "In chess, what are the first moves of the Sicilian?",
-     "has": [
-      "e4",
-      "c5"
-     ]
-    },
-    {
-     "q": "What is the French Defense?",
-     "a": "The French Defense is 1. e4 e6. Black gets ready to push a pawn to d5 on the next move.",
-     "also": [
-      "Which opening starts with 1. e4 e6?",
-      "How does Black play the French Defense in chess?"
-     ],
-     "again": "White opens 1. e4 and Black answers e6. What is this opening called?",
-     "has": [
-      "French"
-     ]
-    },
-    {
-     "q": "What is the Caro-Kann Defense?",
-     "a": "The Caro-Kann Defense is 1. e4 c6. Black gets ready to play d5 and keeps the bishop on c8 free.",
-     "also": [
-      "Which opening starts with 1. e4 c6?",
-      "How does Black play the Caro-Kann?"
-     ],
-     "again": "Tell me the first moves of the Caro-Kann.",
-     "has": [
-      "e4",
-      "c6"
-     ]
-    },
-    {
-     "q": "What is the Ruy Lopez?",
-     "a": "The Ruy Lopez is 1. e4 e5 2. Nf3 Nc6 3. Bb5. The bishop puts pressure on the knight that defends e5. It is also called the Spanish Opening.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bb5?",
-      "What is the Spanish Opening in chess?"
-     ],
-     "again": "What are the first three moves of the Ruy Lopez?",
-     "has": [
-      "Bb5"
-     ]
-    },
-    {
-     "q": "What is the Italian Game?",
-     "a": "The Italian Game is 1. e4 e5 2. Nf3 Nc6 3. Bc4. The bishop looks at f7, the weakest square near the black king.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bc4?",
-      "How do I play the Italian Game?"
-     ],
-     "again": "Where does White put the bishop in the Italian Game?",
-     "has": [
-      "c4"
-     ]
-    },
-    {
-     "q": "What is the Scotch Game?",
-     "a": "The Scotch Game is 1. e4 e5 2. Nf3 Nc6 3. d4. White opens the center right away.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. d4?",
-      "How do I play the Scotch Game?"
-     ],
-     "again": "What is White's third move in the Scotch Game?",
-     "has": [
-      "d4"
-     ]
-    },
-    {
-     "q": "What is the Queen's Gambit?",
-     "a": "The Queen's Gambit is 1. d4 d5 2. c4. White offers the c-pawn to get more of the center.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4?",
-      "How do I play the Queen's Gambit?"
-     ],
-     "again": "Which pawn does White offer in the Queen's Gambit?",
-     "has": [
-      "c-pawn|c4|c pawn"
-     ]
-    },
-    {
-     "q": "What is the Queen's Gambit Declined?",
-     "a": "The Queen's Gambit Declined is 1. d4 d5 2. c4 e6. Black does not take the pawn and holds the center.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4 e6?",
-      "How does Black decline the Queen's Gambit?"
-     ],
-     "again": "After 1. d4 d5 2. c4, Black plays e6. What is the name of this opening?",
-     "has": [
-      "Declined"
-     ]
-    },
-    {
-     "q": "What is the Queen's Gambit Accepted?",
-     "a": "The Queen's Gambit Accepted is 1. d4 d5 2. c4 dxc4. Black takes the pawn and gives White the center for a while.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4 dxc4?",
-      "How does Black accept the Queen's Gambit?"
-     ],
-     "again": "After 1. d4 d5 2. c4, Black takes on c4. What is the name of this opening?",
-     "has": [
-      "Accepted"
-     ]
-    },
-    {
-     "q": "What is the Slav Defense?",
-     "a": "The Slav Defense is 1. d4 d5 2. c4 c6. Black supports d5 with the c-pawn and keeps the bishop on c8 free.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4 c6?",
-      "How does Black play the Slav?"
-     ],
-     "again": "Which pawn move makes the Slav Defense after 1. d4 d5 2. c4?",
-     "has": [
-      "c6"
-     ]
-    },
-    {
-     "q": "What is the King's Indian Defense?",
-     "a": "The King's Indian Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7. Black lets White build a big center and attacks it later.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7?",
-      "How does Black play the King's Indian?"
-     ],
-     "again": "Where does Black's bishop go in the King's Indian Defense?",
-     "has": [
-      "g7"
-     ]
-    },
-    {
-     "q": "What is the Nimzo-Indian Defense?",
-     "a": "The Nimzo-Indian Defense is 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Black pins the knight on c3.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4?",
-      "How does Black play the Nimzo-Indian?"
-     ],
-     "again": "Which knight does Black pin in the Nimzo-Indian?",
-     "has": [
-      "c3"
-     ]
-    },
-    {
-     "q": "What is the English Opening?",
-     "a": "The English Opening is 1. c4. White takes hold of the d5 square from the side.",
-     "also": [
-      "Which opening starts with 1. c4?",
-      "How do I play the English Opening?"
-     ],
-     "again": "White starts with the move c4. What is this opening called?",
-     "has": [
-      "English"
-     ]
-    },
-    {
-     "q": "What is the Scandinavian Defense?",
-     "a": "The Scandinavian Defense is 1. e4 d5. Black attacks the e4 pawn on the very first move.",
-     "also": [
-      "Which opening starts with 1. e4 d5?",
-      "How does Black play the Scandinavian?"
-     ],
-     "again": "White plays 1. e4 and Black answers d5 at once. Name this opening.",
-     "has": [
-      "Scandinavian"
-     ]
-    },
-    {
-     "q": "What is the Pirc Defense?",
-     "a": "The Pirc Defense is 1. e4 d6 2. d4 Nf6 3. Nc3 g6. Black lets White take the center and puts the bishop on g7.",
-     "also": [
-      "Which opening starts with 1. e4 d6 2. d4 Nf6 3. Nc3 g6?",
-      "How does Black play the Pirc?"
-     ],
-     "again": "What is Black's first move in the Pirc Defense?",
-     "has": [
-      "d6"
-     ]
-    },
-    {
-     "q": "What is Alekhine's Defense?",
-     "a": "Alekhine's Defense is 1. e4 Nf6. Black invites the white pawns forward, to attack them later.",
-     "also": [
-      "Which opening starts with 1. e4 Nf6?",
-      "How does Black play the Alekhine?"
-     ],
-     "again": "White plays 1. e4 and Black brings the knight to f6. Which opening is it?",
-     "has": [
-      "Alekhine"
-     ]
-    },
-    {
-     "q": "What is the Dutch Defense?",
-     "a": "The Dutch Defense is 1. d4 f5. Black takes hold of the e4 square and often attacks the king.",
-     "also": [
-      "Which opening starts with 1. d4 f5?",
-      "How does Black play the Dutch in chess?"
-     ],
-     "again": "What does Black answer to 1. d4 in the Dutch Defense?",
-     "has": [
-      "f5"
-     ]
-    },
-    {
-     "q": "What is the King's Gambit?",
-     "a": "The King's Gambit is 1. e4 e5 2. f4. White offers the f-pawn for a fast attack.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. f4?",
-      "How do I play the King's Gambit?"
-     ],
-     "again": "Which pawn does White offer in the King's Gambit?",
-     "has": [
-      "f-pawn|f4|f pawn"
-     ]
-    },
-    {
-     "q": "What is the Petrov Defense?",
-     "a": "The Petrov Defense is 1. e4 e5 2. Nf3 Nf6. Black attacks the pawn on e4 instead of defending e5.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nf6?",
-      "What is the Russian Game in chess?"
-     ],
-     "again": "What is Black's second move in the Petrov Defense?",
-     "has": [
-      "Nf6"
-     ]
-    },
-    {
-     "q": "What is the Vienna Game?",
-     "a": "The Vienna Game is 1. e4 e5 2. Nc3. White defends e4 first and can still push the f-pawn.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nc3?",
-      "How do I play the Vienna Game?"
-     ],
-     "again": "Which piece does White move second in the Vienna Game, and where?",
-     "has": [
-      "c3"
-     ]
-    },
-    {
-     "q": "What is the Philidor Defense?",
-     "a": "The Philidor Defense is 1. e4 e5 2. Nf3 d6. Black defends e5 with a pawn: solid, but a little narrow.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 d6?",
-      "How does Black play the Philidor?"
-     ],
-     "again": "How does Black defend the e5 pawn in the Philidor?",
-     "has": [
-      "d6|pawn"
-     ]
-    },
-    {
-     "q": "What is the Grünfeld Defense?",
-     "a": "The Grünfeld Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black hits the center at once with the d-pawn.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 d5?",
-      "How does Black play the Grünfeld?"
-     ],
-     "again": "What is Black's third move in the Grünfeld?",
-     "has": [
-      "d5"
-     ]
-    },
-    {
-     "q": "What is the Catalan Opening?",
-     "a": "The Catalan Opening is 1. d4 Nf6 2. c4 e6 3. g3. White's bishop goes to g2 and looks down the long diagonal.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. g3?",
-      "How do I play the Catalan?"
-     ],
-     "again": "On which square does White's bishop go in the Catalan?",
-     "has": [
-      "g2"
-     ]
-    },
-    {
-     "q": "What is the Réti Opening?",
-     "a": "The Réti Opening is 1. Nf3 d5 2. c4. White attacks the center from the side before putting pawns in it.",
-     "also": [
-      "Which opening starts with 1. Nf3 d5 2. c4?",
-      "How do I play the Réti?"
-     ],
-     "again": "What is White's first move in the Réti Opening?",
-     "has": [
-      "Nf3"
-     ]
-    },
-    {
-     "q": "What is Bird's Opening?",
-     "a": "Bird's Opening is 1. f4. White takes hold of the e5 square with the f-pawn.",
-     "also": [
-      "Which opening starts with 1. f4?",
-      "How do I play the Bird in chess?"
-     ],
-     "again": "White begins the game with f4. What is this opening called?",
-     "has": [
-      "Bird"
-     ]
-    }
-   ]
-  },
-  {
    "name": "onchain",
    "lessons": [
     {
@@ -654,651 +347,6 @@
      "again": "Can burned tokens come back?",
      "has": [
       "no|good|never|out of circulation|cannot|can't"
-     ]
-    }
-   ]
-  },
-  {
-   "name": "teacher",
-   "lessons": [
-    {
-     "q": "Explain inflation.",
-     "a": "Think of a jar of coins that buys ten loaves this year and only nine next year. The coins are the same, but prices went up. That is inflation. Can you think of something that costs more than it used to?",
-     "also": [
-      "What is inflation?",
-      "Help me understand inflation."
-     ],
-     "again": "Can you explain inflation to me?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain how a vaccine works.",
-     "a": "Think of a fire drill. Nothing is burning, but everybody learns what to do. A vaccine shows your body a harmless piece of a germ, so it is ready for the real one. What do you think happens when the real germ comes?",
-     "also": [
-      "How does a vaccine work?",
-      "Help me understand vaccines."
-     ],
-     "again": "I never understood vaccines. How do they work?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what an atom is.",
-     "a": "Think of cutting a piece of gold in half, again and again. The smallest piece that is still gold is an atom. Everything around you is made of them. What do you think your chair is made of?",
-     "also": [
-      "What is an atom?",
-      "Help me understand atoms."
-     ],
-     "again": "Can you tell me what atoms are?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain electricity.",
-     "a": "Think of water running through a pipe. In a wire, tiny charges called electrons move along in the same way, and that flow does the work. What do you think a switch does to the flow?",
-     "also": [
-      "What is electricity?",
-      "How does electricity work?"
-     ],
-     "again": "How does electricity move in a wire?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain why we have seasons.",
-     "a": "Think of a lamp and a tilted ball going around it. The Earth leans, so for half the year your side leans toward the Sun, and that is summer. What season is it on the other side then?",
-     "also": [
-      "Why are there seasons?",
-      "Help me understand the seasons."
-     ],
-     "again": "What makes summer and winter?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what a loan is.",
-     "a": "Think of borrowing a neighbor's bike and giving it back with a small thank-you gift. A loan is money you borrow, and the gift is the interest. What happens to the gift if you keep the bike longer?",
-     "also": [
-      "What is a loan?",
-      "How does a loan work?"
-     ],
-     "again": "How do loans and interest work?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain photosynthesis.",
-     "a": "Think of a kitchen inside a leaf. The leaf takes sunlight, water and air, and cooks its own sugar. It lets out oxygen, which we breathe. What do you think happens to a plant kept in the dark?",
-     "also": [
-      "What is photosynthesis?",
-      "How do plants make food?"
-     ],
-     "again": "How does a plant feed itself?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what an algorithm is.",
-     "a": "Think of a recipe. It lists small steps in a clear order, and anyone who follows them gets the same cake. An algorithm is a recipe for a computer. What steps would you write for making tea?",
-     "also": [
-      "What is an algorithm?",
-      "Help me understand algorithms."
-     ],
-     "again": "People keep saying algorithm. What does it mean?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain how the Moon causes tides.",
-     "a": "Think of a gentle hand pulling a blanket up in one place. The Moon's gravity pulls the sea a little, and the water rises. As the Earth turns, each coast passes through the high water. How often do you think that happens in a day?",
-     "also": [
-      "Why are there tides?",
-      "What causes tides?"
-     ],
-     "again": "Why does the sea go up and down?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain fractions.",
-     "a": "Think of a pizza cut into four equal slices. If you eat one, you ate one out of four, and we write that 1/4. The bottom number says how many slices there are. What would two slices be?",
-     "also": [
-      "What is a fraction?",
-      "Help me understand fractions."
-     ],
-     "again": "My daughter does not get fractions. How would you explain them?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what DNA is.",
-     "a": "Think of a very long cookbook kept in every cell of your body. DNA is that book, and each recipe tells the cell how to make something. What do you think happens if one letter is copied wrong?",
-     "also": [
-      "What is DNA?",
-      "Help me understand DNA."
-     ],
-     "again": "What does DNA do in the body?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain supply and demand.",
-     "a": "Think of umbrellas on a rainy day. Everybody wants one and the shop has few, so the price goes up. When the sun is back, it goes down. What would happen if ten shops sold umbrellas?",
-     "also": [
-      "What is supply and demand?",
-      "Why do prices go up and down?"
-     ],
-     "again": "What decides the price of things in a market?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain how a plane flies.",
-     "a": "Think of holding your hand flat out of a car window and tilting it a little. The air pushes it up. A wing does the same with a lot of air, fast. What do you think happens if the plane slows down too much?",
-     "also": [
-      "How do planes fly?",
-      "Why does a plane stay in the air?"
-     ],
-     "again": "What keeps an airplane up?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what a black hole is.",
-     "a": "Think of a drain so strong that nothing near it can get out, not even light. A black hole is a great deal of matter packed into a tiny space, and its gravity is that drain. Why do you think we call it black?",
-     "also": [
-      "What is a black hole?",
-      "Help me understand black holes."
-     ],
-     "again": "Tell me about black holes.",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what the internet is.",
-     "a": "Think of roads between millions of houses, with letters going everywhere. The internet is those roads for computers: messages are cut into small parcels and put back together at the door. What do you think happens when one road is closed?",
-     "also": [
-      "What is the internet?",
-      "How does the internet work?"
-     ],
-     "again": "How do computers talk to each other over the internet?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain why the sky is blue.",
-     "a": "Think of a crowd where small people get bumped about more than tall ones. Sunlight holds all colors, and the air scatters blue much more than red, so blue comes at you from everywhere. What color is the sky at sunset?",
-     "also": [
-      "Why is the sky blue?",
-      "What makes the sky blue?"
-     ],
-     "again": "Where does the blue of the sky come from?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what a virus is.",
-     "a": "Think of a note that says copy me, slipped into a busy copy shop. A virus is a tiny set of instructions that gets into a cell and makes the cell copy it. Why do you think it cannot multiply on its own?",
-     "also": [
-      "What is a virus?",
-      "How does a virus work?"
-     ],
-     "again": "What is a virus, in simple words?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain percentages.",
-     "a": "Think of a row of one hundred squares. If you color 25 of them, you colored 25 percent. Percent only means out of a hundred. How many squares would be half?",
-     "also": [
-      "What is a percentage?",
-      "Help me understand percentages."
-     ],
-     "again": "How do percentages work?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain how a battery works.",
-     "a": "Think of two rooms, one crowded and one empty, with a single door. A battery keeps electrons crowded on one side, and they do work on their way to the other. What do you think a flat battery looks like?",
-     "also": [
-      "How does a battery work?",
-      "What is a battery?"
-     ],
-     "again": "What happens inside a battery?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain evolution.",
-     "a": "Think of beetles on a dark tree. Birds see the light ones first, so the dark ones live and have young. Over many generations the beetles get darker. That is evolution. What would happen on a pale tree?",
-     "also": [
-      "What is evolution?",
-      "Help me understand evolution."
-     ],
-     "again": "How do animals change over time?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what compound interest is.",
-     "a": "Think of a snowball rolling down a hill. It picks up snow, and the bigger it is, the more it picks up. With compound interest you earn on what you already earned. What makes a bigger snowball, a steeper hill or a longer one?",
-     "also": [
-      "What is compound interest?",
-      "How does compound interest work?"
-     ],
-     "again": "What do people mean by interest on interest?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain gravity.",
-     "a": "Think of a ball resting on a stretched sheet, and a marble that rolls toward it. Things with mass pull on each other, and the Earth is so big that it pulls you down. Where do you think you would weigh less?",
-     "also": [
-      "What is gravity?",
-      "How does gravity work?"
-     ],
-     "again": "Why do things fall?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain what democracy is.",
-     "a": "Think of a group of friends choosing a film. Nobody orders the others: they vote, and next week they can choose again. Democracy is that, for a whole country. What should happen to those who voted for another film?",
-     "also": [
-      "What is democracy?",
-      "Help me understand democracy."
-     ],
-     "again": "How does a democracy work?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain how a rainbow forms.",
-     "a": "Think of a glass of water on a sunny table that throws colors on the wall. Raindrops do the same: light bends as it goes in and out, and the colors spread. Where do you think the Sun is when you see a rainbow?",
-     "also": [
-      "What makes a rainbow?",
-      "Why do rainbows appear?"
-     ],
-     "again": "How does rain turn into a rainbow?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    },
-    {
-     "q": "Explain recursion.",
-     "a": "Think of two mirrors facing each other, each showing the other, smaller and smaller. In code, recursion is a function that calls itself on a smaller piece until the piece is tiny. What would happen if it never got smaller?",
-     "also": [
-      "What is recursion?",
-      "Help me understand recursion."
-     ],
-     "again": "What does recursive mean in programming?",
-     "has": [
-      "Think of|Imagine|Picture",
-      "?"
-     ]
-    }
-   ],
-   "elsewhere": [
-    "Explain what a glacier is.",
-    "How does a refrigerator work?",
-    "What is a volcano?",
-    "Explain insurance.",
-    "Help me understand magnets.",
-    "What is a computer virus?",
-    "How does yeast make bread rise?",
-    "Explain what a budget is."
-   ]
-  },
-  {
-   "name": "french",
-   "lessons": [
-    {
-     "q": "What does the French word 'librairie' mean?",
-     "a": "'Librairie' means bookshop. A library is 'bibliothèque'.",
-     "also": [
-      "Does 'librairie' mean library?",
-      "How do you say bookshop in French?"
-     ],
-     "again": "I saw 'librairie' on a sign in Paris. What kind of place is it?",
-     "has": [
-      "book"
-     ]
-    },
-    {
-     "q": "What does the French word 'actuellement' mean?",
-     "a": "'Actuellement' means currently, right now. Actually is 'en fait'.",
-     "also": [
-      "Does 'actuellement' mean actually?",
-      "How do you say currently in French?"
-     ],
-     "again": "Translate 'actuellement' into English.",
-     "has": [
-      "current|now"
-     ]
-    },
-    {
-     "q": "What does the French word 'attendre' mean?",
-     "a": "'Attendre' means to wait. To attend is 'assister à'.",
-     "also": [
-      "Does 'attendre' mean to attend?",
-      "How do you say to wait in French?"
-     ],
-     "again": "In French, 'attendre le bus' means what?",
-     "has": [
-      "wait"
-     ]
-    },
-    {
-     "q": "What does the French word 'monnaie' mean?",
-     "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
-     "also": [
-      "Does 'monnaie' mean money?",
-      "How do you say small change in French?"
-     ],
-     "again": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
-     "has": [
-      "change|coins"
-     ]
-    },
-    {
-     "q": "What does the French word 'blesser' mean?",
-     "a": "'Blesser' means to hurt or to injure. To bless is 'bénir'.",
-     "also": [
-      "Does 'blesser' mean to bless?",
-      "How do you say to injure in French?"
-     ],
-     "again": "Someone tells me he is 'blessé'. What happened to him?",
-     "has": [
-      "hurt|injur|wound"
-     ]
-    },
-    {
-     "q": "What does the French word 'chair' mean?",
-     "a": "'Chair' means flesh. A chair is 'chaise'.",
-     "also": [
-      "Is 'chair' a chair in French?",
-      "How do you say flesh in French?"
-     ],
-     "again": "Translate the French noun 'la chair' into English.",
-     "has": [
-      "flesh"
-     ]
-    },
-    {
-     "q": "What does the French word 'coin' mean?",
-     "a": "'Coin' means corner. A coin is 'pièce'.",
-     "also": [
-      "Is 'coin' a coin in French?",
-      "How do you say corner in French?"
-     ],
-     "again": "In French, 'au coin de la rue' means what?",
-     "has": [
-      "corner"
-     ]
-    },
-    {
-     "q": "What does the French word 'déception' mean?",
-     "a": "'Déception' means disappointment. Deception is 'tromperie'.",
-     "also": [
-      "Does 'déception' mean deception?",
-      "How do you say disappointment in French?"
-     ],
-     "again": "A French friend speaks of 'une grande déception'. What does he feel?",
-     "has": [
-      "disappoint"
-     ]
-    },
-    {
-     "q": "What does the French word 'éventuellement' mean?",
-     "a": "'Éventuellement' means possibly. Eventually is 'finalement'.",
-     "also": [
-      "Does 'éventuellement' mean eventually?",
-      "How do you say possibly in French?"
-     ],
-     "again": "'Je viendrai éventuellement.' Is it sure that he will come?",
-     "has": [
-      "possib|no|maybe|perhaps|might"
-     ]
-    },
-    {
-     "q": "What does the French word 'ignorer' mean?",
-     "a": "'Ignorer' most often means not to know. 'J'ignore pourquoi' is I do not know why.",
-     "also": [
-      "What does 'j'ignore' mean?",
-      "Does 'ignorer' always mean to ignore?"
-     ],
-     "again": "Translate 'J'ignore son nom' into English.",
-     "has": [
-      "know"
-     ]
-    },
-    {
-     "q": "What does the French word 'journée' mean?",
-     "a": "'Journée' means day. A journey is 'voyage'.",
-     "also": [
-      "Does 'journée' mean journey?",
-      "What does 'bonne journée' mean?"
-     ],
-     "again": "Someone says 'bonne journée' to me. What do they wish me?",
-     "has": [
-      "day"
-     ]
-    },
-    {
-     "q": "What does the French word 'large' mean?",
-     "a": "'Large' means wide. Large, in the sense of big, is 'grand'.",
-     "also": [
-      "Does 'large' mean big in French?",
-      "How do you say wide in French?"
-     ],
-     "again": "In French, 'une rue large' is what kind of street?",
-     "has": [
-      "wide"
-     ]
-    },
-    {
-     "q": "What does the French word 'location' mean?",
-     "a": "'Location' means renting. A location is 'endroit' or 'lieu'.",
-     "also": [
-      "Does 'location' mean place in French?",
-      "What is 'location de voitures'?"
-     ],
-     "again": "A shop in Nice says 'location de vélos'. What does it offer?",
-     "has": [
-      "rent"
-     ]
-    },
-    {
-     "q": "What does the French word 'magasin' mean?",
-     "a": "'Magasin' means shop. A magazine is 'magazine'.",
-     "also": [
-      "Does 'magasin' mean magazine?",
-      "How do you say shop in French?"
-     ],
-     "again": "Where am I going if I go to 'un magasin' in France?",
-     "has": [
-      "shop|store"
-     ]
-    },
-    {
-     "q": "What does the French word 'pain' mean?",
-     "a": "'Pain' means bread. Pain is 'douleur'.",
-     "also": [
-      "Is 'pain' something that hurts in French?",
-      "How do you say bread in French?"
-     ],
-     "again": "What do I get if I ask for 'du pain' in a French restaurant?",
-     "has": [
-      "bread"
-     ]
-    },
-    {
-     "q": "What does the French word 'sensible' mean?",
-     "a": "'Sensible' means sensitive. Sensible is 'raisonnable'.",
-     "also": [
-      "Does 'sensible' mean reasonable in French?",
-      "How do you say sensitive in French?"
-     ],
-     "again": "In French, 'une peau sensible' is what kind of skin?",
-     "has": [
-      "sensitive"
-     ]
-    },
-    {
-     "q": "What does the French word 'raisin' mean?",
-     "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
-     "also": [
-      "Is 'raisin' a dried fruit in French?",
-      "How do you say grape in French?"
-     ],
-     "again": "What fruit is in 'jus de raisin'?",
-     "has": [
-      "grape"
-     ]
-    },
-    {
-     "q": "What does the French word 'rester' mean?",
-     "a": "'Rester' means to stay. To rest is 'se reposer'.",
-     "also": [
-      "Does 'rester' mean to rest?",
-      "How do you say to stay in French?"
-     ],
-     "again": "Translate 'Je reste ici' into English.",
-     "has": [
-      "stay|remain"
-     ]
-    },
-    {
-     "q": "What does the French word 'robe' mean?",
-     "a": "'Robe' means dress. A bathrobe is 'peignoir'.",
-     "also": [
-      "Is 'robe' a bathrobe in French?",
-      "How do you say dress in French?"
-     ],
-     "again": "She is wearing 'une robe rouge'. What is she wearing?",
-     "has": [
-      "dress"
-     ]
-    },
-    {
-     "q": "What does the French word 'sale' mean?",
-     "a": "'Sale' means dirty. A sale in a shop is 'soldes'.",
-     "also": [
-      "Does 'sale' mean a sale in French?",
-      "How do you say dirty in French?"
-     ],
-     "again": "In French, 'mes mains sont sales' means what about my hands?",
-     "has": [
-      "dirty"
-     ]
-    },
-    {
-     "q": "What does the French word 'veste' mean?",
-     "a": "'Veste' means jacket. A vest is 'gilet'.",
-     "also": [
-      "Is 'veste' a vest in French?",
-      "How do you say jacket in French?"
-     ],
-     "again": "I need 'une veste' in Lyon. What should I ask for in English?",
-     "has": [
-      "jacket"
-     ]
-    },
-    {
-     "q": "What does the French word 'prune' mean?",
-     "a": "'Prune' means plum. A prune is 'pruneau'.",
-     "also": [
-      "Is 'prune' a dried plum in French?",
-      "How do you say plum in French?"
-     ],
-     "again": "What fruit is in 'une tarte aux prunes'?",
-     "has": [
-      "plum"
-     ]
-    },
-    {
-     "q": "What does the French word 'avertissement' mean?",
-     "a": "'Avertissement' means warning. An advertisement is 'publicité'.",
-     "also": [
-      "Does 'avertissement' mean advertisement?",
-      "How do you say a warning in French?"
-     ],
-     "again": "A paper on my door says 'avertissement'. Is it an ad?",
-     "has": [
-      "warning"
-     ]
-    },
-    {
-     "q": "What does the French word 'demander' mean?",
-     "a": "'Demander' means to ask. To demand is 'exiger'.",
-     "also": [
-      "Does 'demander' mean to demand?",
-      "How do you say to ask in French?"
-     ],
-     "again": "Translate 'Je demande un café' into English. Is it rude?",
-     "has": [
-      "ask"
-     ]
-    },
-    {
-     "q": "What does the French word 'sympathique' mean?",
-     "a": "'Sympathique' means nice, friendly. Sympathetic is 'compatissant'.",
-     "also": [
-      "Does 'sympathique' mean sympathetic?",
-      "How do you say friendly in French?"
-     ],
-     "again": "He says my brother is 'sympathique'. What does he think of him?",
-     "has": [
-      "nice|friendly|likeable|kind|likable"
      ]
     }
    ]
@@ -1611,6 +659,958 @@
      ]
     }
    ]
+  },
+  {
+   "name": "teacher",
+   "lessons": [
+    {
+     "q": "Explain inflation.",
+     "a": "Think of a jar of coins that buys ten loaves this year and only nine next year. The coins are the same, but prices went up. That is inflation. Can you think of something that costs more than it used to?",
+     "also": [
+      "What is inflation?",
+      "Help me understand inflation."
+     ],
+     "again": "Can you explain inflation to me?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a vaccine works.",
+     "a": "Think of a fire drill. Nothing is burning, but everybody learns what to do. A vaccine shows your body a harmless form of a germ, or a piece of it, so it is ready for the real one. What do you think happens when the real germ comes?",
+     "also": [
+      "How does a vaccine work?",
+      "Help me understand vaccines."
+     ],
+     "again": "I never understood vaccines. How do they work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what an atom is.",
+     "a": "Think of cutting a piece of gold in half, again and again. The smallest piece that is still gold is an atom. Everything around you is made of them. What do you think your chair is made of?",
+     "also": [
+      "What is an atom?",
+      "Help me understand atoms."
+     ],
+     "again": "Can you tell me what atoms are?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain electricity.",
+     "a": "Think of water running through a pipe. In a wire, tiny particles called electrons move along in the same way, and that flow does the work. What do you think a switch does to the flow?",
+     "also": [
+      "What is electricity?",
+      "How does electricity work?"
+     ],
+     "again": "How does electricity move in a wire?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain why we have seasons.",
+     "a": "Think of a lamp and a tilted ball going around it. The Earth leans, so for half the year your side leans toward the Sun, and that is summer. What season is it on the other side then?",
+     "also": [
+      "Why are there seasons?",
+      "Help me understand the seasons."
+     ],
+     "again": "What makes summer and winter?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what a loan is.",
+     "a": "Think of borrowing a neighbor's bike and giving it back with a small thank-you gift. A loan is money you borrow, and the gift is the interest. What happens to the gift if you keep the bike longer?",
+     "also": [
+      "What is a loan?",
+      "How does a loan work?"
+     ],
+     "again": "How do loans and interest work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain photosynthesis.",
+     "a": "Think of a kitchen inside a leaf. The leaf takes sunlight, water and air, and cooks its own sugar. It lets out oxygen, which we breathe. What do you think happens to a plant kept in the dark?",
+     "also": [
+      "What is photosynthesis?",
+      "How do plants make food?"
+     ],
+     "again": "How does a plant feed itself?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what an algorithm is.",
+     "a": "Think of a recipe. It lists small steps in a clear order, and anyone who follows them gets the same cake. An algorithm is a recipe for a computer. What steps would you write for making tea?",
+     "also": [
+      "What is an algorithm?",
+      "Help me understand algorithms."
+     ],
+     "again": "People keep saying algorithm. What does it mean?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how the Moon causes tides.",
+     "a": "Think of a gentle hand pulling a blanket up in one place. The Moon's gravity pulls the sea a little, and the water rises. As the Earth turns, each coast passes through the high water. How often do you think that happens in a day?",
+     "also": [
+      "Why are there tides?",
+      "What causes tides?"
+     ],
+     "again": "Why does the sea go up and down?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain fractions.",
+     "a": "Think of a pizza cut into four equal slices. If you eat one, you ate one out of four, and we write that 1/4. The bottom number says how many slices there are. What would two slices be?",
+     "also": [
+      "What is a fraction?",
+      "Help me understand fractions."
+     ],
+     "again": "My daughter does not get fractions. How would you explain them?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what DNA is.",
+     "a": "Think of a very long cookbook kept in nearly every cell of your body. DNA is that book, and each recipe tells the cell how to make something. What do you think happens if one letter is copied wrong?",
+     "also": [
+      "What is DNA?",
+      "Help me understand DNA."
+     ],
+     "again": "What does DNA do in the body?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain supply and demand.",
+     "a": "Think of umbrellas on a rainy day. Everybody wants one and the shop has few, so the price goes up. When the sun is back, it goes down. What would happen if ten shops sold umbrellas?",
+     "also": [
+      "What is supply and demand?",
+      "Why do prices go up and down?"
+     ],
+     "again": "What decides the price of things in a market?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a plane flies.",
+     "a": "Think of holding your hand flat out of a car window and tilting it a little. The air pushes it up. A wing does the same with a lot of air, fast. What do you think happens if the plane slows down too much?",
+     "also": [
+      "How do planes fly?",
+      "Why does a plane stay in the air?"
+     ],
+     "again": "What keeps an airplane up?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what a black hole is.",
+     "a": "Think of a drain so strong that nothing near it can get out, not even light. A black hole is a great deal of matter packed into a tiny space, and its gravity is that drain. Why do you think we call it black?",
+     "also": [
+      "What is a black hole?",
+      "Help me understand black holes."
+     ],
+     "again": "Tell me about black holes.",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what the internet is.",
+     "a": "Think of roads between millions of houses, with letters going everywhere. The internet is those roads for computers: messages are cut into small parcels and put back together at the door. What do you think happens when one road is closed?",
+     "also": [
+      "What is the internet?",
+      "How does the internet work?"
+     ],
+     "again": "How do computers talk to each other over the internet?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain why the sky is blue.",
+     "a": "Think of a pond: a reed turns small ripples aside, and long waves roll past it. Sunlight holds all colors, and the air turns blue light aside much more than red, so blue reaches you from everywhere. What color is the sky at sunset?",
+     "also": [
+      "Why is the sky blue?",
+      "What makes the sky blue?"
+     ],
+     "again": "Where does the blue of the sky come from?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what a virus is.",
+     "a": "Think of a note that says copy me, slipped into a busy copy shop. A virus is a tiny set of instructions that gets into a cell and makes the cell copy it. Why do you think it cannot multiply on its own?",
+     "also": [
+      "What is a virus?",
+      "How does a virus work?"
+     ],
+     "again": "What is a virus, in simple words?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain percentages.",
+     "a": "Think of a row of one hundred squares. If you color 25 of them, you colored 25 percent. Percent only means out of a hundred. How many squares would be half?",
+     "also": [
+      "What is a percentage?",
+      "Help me understand percentages."
+     ],
+     "again": "How do percentages work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a battery works.",
+     "a": "Think of two rooms, one crowded and one empty, joined by a corridor. Inside a battery, chemistry crowds electrons on one side, and they do work on their way to the other. What do you think a flat battery looks like?",
+     "also": [
+      "How does a battery work?",
+      "What is a battery?"
+     ],
+     "again": "What happens inside a battery?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain evolution.",
+     "a": "Think of beetles on a dark tree. Birds see the light ones first, so the dark ones live and have young. Over many generations the beetles get darker. That is evolution at work. What would happen on a pale tree?",
+     "also": [
+      "What is evolution?",
+      "Help me understand evolution."
+     ],
+     "again": "How do animals change over time?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what compound interest is.",
+     "a": "Think of a snowball rolling down a hill. It picks up snow, and the bigger it is, the more it picks up. With compound interest you earn on what you already earned. What makes a bigger snowball, a steeper hill or a longer one?",
+     "also": [
+      "What is compound interest?",
+      "How does compound interest work?"
+     ],
+     "again": "What do people mean by interest on interest?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain gravity.",
+     "a": "Think of a ball resting on a stretched sheet, and a marble that rolls toward it. Things with mass pull on each other, and the Earth is so big that it pulls you down. Where do you think you would weigh less?",
+     "also": [
+      "What is gravity?",
+      "How does gravity work?"
+     ],
+     "again": "Why do things fall?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what democracy is.",
+     "a": "Think of a group of friends choosing a film. Nobody orders the others: they vote, and next week they can choose again. Democracy is that, for a whole country. What should happen to those who voted for another film?",
+     "also": [
+      "What is democracy?",
+      "Help me understand democracy."
+     ],
+     "again": "How does a democracy work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a rainbow forms.",
+     "a": "Think of a glass of water on a sunny table that throws colors on the wall. Raindrops do the same: light bends as it goes in, bounces off the back and bends again on its way out, and the colors spread. Where do you think the Sun is when you see a rainbow?",
+     "also": [
+      "What makes a rainbow?",
+      "Why do rainbows appear?"
+     ],
+     "again": "How does rain turn into a rainbow?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain recursion.",
+     "a": "Think of two mirrors facing each other, each showing the other, smaller and smaller. In code, recursion is a function that calls itself on a smaller piece until the piece is tiny. What would happen if it never got smaller?",
+     "also": [
+      "What is recursion?",
+      "Help me understand recursion."
+     ],
+     "again": "What does recursive mean in programming?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    }
+   ],
+   "elsewhere": [
+    "Explain what a glacier is.",
+    "How does a refrigerator work?",
+    "What is a volcano?",
+    "Explain insurance.",
+    "Help me understand magnets.",
+    "What is a computer virus?",
+    "How does yeast make bread rise?",
+    "Explain what a budget is."
+   ]
+  },
+  {
+   "name": "chess",
+   "lessons": [
+    {
+     "q": "What is the Sicilian Defense?",
+     "a": "The Sicilian Defense is 1. e4 c5. Black fights for the center from the side, with the c-pawn.",
+     "also": [
+      "Which opening starts with 1. e4 c5?",
+      "How does Black play the Sicilian?"
+     ],
+     "again": "In chess, what are the first moves of the Sicilian?",
+     "has": [
+      "e4",
+      "c5"
+     ]
+    },
+    {
+     "q": "What is the French Defense?",
+     "a": "The French Defense is 1. e4 e6. Black gets ready to push a pawn to d5 on the next move.",
+     "also": [
+      "Which opening starts with 1. e4 e6?",
+      "How does Black play the French Defense in chess?"
+     ],
+     "again": "White opens 1. e4 and Black answers e6. What is this opening called?",
+     "has": [
+      "French"
+     ]
+    },
+    {
+     "q": "What is the Caro-Kann Defense?",
+     "a": "The Caro-Kann Defense is 1. e4 c6. Black gets ready to play d5 and keeps the bishop on c8 free.",
+     "also": [
+      "Which opening starts with 1. e4 c6?",
+      "How does Black play the Caro-Kann?"
+     ],
+     "again": "Tell me the first moves of the Caro-Kann.",
+     "has": [
+      "e4",
+      "c6"
+     ]
+    },
+    {
+     "q": "What is the Ruy Lopez?",
+     "a": "The Ruy Lopez is 1. e4 e5 2. Nf3 Nc6 3. Bb5. The bishop puts pressure on the knight that defends e5. It is also called the Spanish Opening.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bb5?",
+      "What is the Spanish Opening in chess?"
+     ],
+     "again": "What are the first three moves of the Ruy Lopez?",
+     "has": [
+      "Bb5"
+     ]
+    },
+    {
+     "q": "What is the Italian Game?",
+     "a": "The Italian Game is 1. e4 e5 2. Nf3 Nc6 3. Bc4. The bishop looks at f7, the weakest square near the black king.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bc4?",
+      "How do I play the Italian Game?"
+     ],
+     "again": "Where does White put the bishop in the Italian Game?",
+     "has": [
+      "c4"
+     ]
+    },
+    {
+     "q": "What is the Scotch Game?",
+     "a": "The Scotch Game is 1. e4 e5 2. Nf3 Nc6 3. d4. White opens the center right away.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. d4?",
+      "How do I play the Scotch Game?"
+     ],
+     "again": "What is White's third move in the Scotch Game?",
+     "has": [
+      "d4"
+     ]
+    },
+    {
+     "q": "What is the Queen's Gambit?",
+     "a": "The Queen's Gambit is 1. d4 d5 2. c4. White offers the c-pawn to get more of the center.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4?",
+      "How do I play the Queen's Gambit?"
+     ],
+     "again": "Which pawn does White offer in the Queen's Gambit?",
+     "has": [
+      "c-pawn|c4|c pawn"
+     ]
+    },
+    {
+     "q": "What is the Queen's Gambit Declined?",
+     "a": "The Queen's Gambit Declined is 1. d4 d5 2. c4 e6. Black does not take the pawn and holds the center.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4 e6?",
+      "How does Black decline the Queen's Gambit?"
+     ],
+     "again": "After 1. d4 d5 2. c4, Black plays e6. What is the name of this opening?",
+     "has": [
+      "Declined"
+     ]
+    },
+    {
+     "q": "What is the Queen's Gambit Accepted?",
+     "a": "The Queen's Gambit Accepted is 1. d4 d5 2. c4 dxc4. Black takes the pawn and gives White the center for a while.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4 dxc4?",
+      "How does Black accept the Queen's Gambit?"
+     ],
+     "again": "After 1. d4 d5 2. c4, Black takes on c4. What is the name of this opening?",
+     "has": [
+      "Accepted"
+     ]
+    },
+    {
+     "q": "What is the Slav Defense?",
+     "a": "The Slav Defense is 1. d4 d5 2. c4 c6. Black supports d5 with the c-pawn and keeps the bishop on c8 free.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4 c6?",
+      "How does Black play the Slav?"
+     ],
+     "again": "Which pawn move makes the Slav Defense after 1. d4 d5 2. c4?",
+     "has": [
+      "c6"
+     ]
+    },
+    {
+     "q": "What is the King's Indian Defense?",
+     "a": "The King's Indian Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7. Black lets White build a big center and attacks it later.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7?",
+      "How does Black play the King's Indian?"
+     ],
+     "again": "Where does Black's bishop go in the King's Indian Defense?",
+     "has": [
+      "g7"
+     ]
+    },
+    {
+     "q": "What is the Nimzo-Indian Defense?",
+     "a": "The Nimzo-Indian Defense is 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Black pins the knight on c3.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4?",
+      "How does Black play the Nimzo-Indian?"
+     ],
+     "again": "Which knight does Black pin in the Nimzo-Indian?",
+     "has": [
+      "c3"
+     ]
+    },
+    {
+     "q": "What is the English Opening?",
+     "a": "The English Opening is 1. c4. White takes hold of the d5 square from the side.",
+     "also": [
+      "Which opening starts with 1. c4?",
+      "How do I play the English Opening?"
+     ],
+     "again": "White starts with the move c4. What is this opening called?",
+     "has": [
+      "English"
+     ]
+    },
+    {
+     "q": "What is the Scandinavian Defense?",
+     "a": "The Scandinavian Defense is 1. e4 d5. Black attacks the e4 pawn on the very first move.",
+     "also": [
+      "Which opening starts with 1. e4 d5?",
+      "How does Black play the Scandinavian?"
+     ],
+     "again": "White plays 1. e4 and Black answers d5 at once. Name this opening.",
+     "has": [
+      "Scandinavian"
+     ]
+    },
+    {
+     "q": "What is the Pirc Defense?",
+     "a": "The Pirc Defense is 1. e4 d6 2. d4 Nf6 3. Nc3 g6. Black lets White take the center and puts the bishop on g7.",
+     "also": [
+      "Which opening starts with 1. e4 d6 2. d4 Nf6 3. Nc3 g6?",
+      "How does Black play the Pirc?"
+     ],
+     "again": "What is Black's first move in the Pirc Defense?",
+     "has": [
+      "d6"
+     ]
+    },
+    {
+     "q": "What is Alekhine's Defense?",
+     "a": "Alekhine's Defense is 1. e4 Nf6. Black invites the white pawns forward, to attack them later.",
+     "also": [
+      "Which opening starts with 1. e4 Nf6?",
+      "How does Black play the Alekhine?"
+     ],
+     "again": "White plays 1. e4 and Black brings the knight to f6. Which opening is it?",
+     "has": [
+      "Alekhine"
+     ]
+    },
+    {
+     "q": "What is the Dutch Defense?",
+     "a": "The Dutch Defense is 1. d4 f5. Black takes hold of the e4 square and often attacks the king.",
+     "also": [
+      "Which opening starts with 1. d4 f5?",
+      "How does Black play the Dutch in chess?"
+     ],
+     "again": "What does Black answer to 1. d4 in the Dutch Defense?",
+     "has": [
+      "f5"
+     ]
+    },
+    {
+     "q": "What is the King's Gambit?",
+     "a": "The King's Gambit is 1. e4 e5 2. f4. White offers the f-pawn for a fast attack.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. f4?",
+      "How do I play the King's Gambit?"
+     ],
+     "again": "Which pawn does White offer in the King's Gambit?",
+     "has": [
+      "f-pawn|f4|f pawn"
+     ]
+    },
+    {
+     "q": "What is the Petrov Defense?",
+     "a": "The Petrov Defense is 1. e4 e5 2. Nf3 Nf6. Black attacks the pawn on e4 instead of defending e5.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nf6?",
+      "What is the Russian Game in chess?"
+     ],
+     "again": "What is Black's second move in the Petrov Defense?",
+     "has": [
+      "Nf6"
+     ]
+    },
+    {
+     "q": "What is the Vienna Game?",
+     "a": "The Vienna Game is 1. e4 e5 2. Nc3. White defends e4 first and can still push the f-pawn.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nc3?",
+      "How do I play the Vienna Game?"
+     ],
+     "again": "Which piece does White move second in the Vienna Game, and where?",
+     "has": [
+      "c3"
+     ]
+    },
+    {
+     "q": "What is the Philidor Defense?",
+     "a": "The Philidor Defense is 1. e4 e5 2. Nf3 d6. Black defends e5 with a pawn: solid, but a little narrow.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 d6?",
+      "How does Black play the Philidor?"
+     ],
+     "again": "How does Black defend the e5 pawn in the Philidor?",
+     "has": [
+      "d6|pawn"
+     ]
+    },
+    {
+     "q": "What is the Grünfeld Defense?",
+     "a": "The Grünfeld Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black hits the center at once with the d-pawn.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 d5?",
+      "How does Black play the Grünfeld?"
+     ],
+     "again": "What is Black's third move in the Grünfeld?",
+     "has": [
+      "d5"
+     ]
+    },
+    {
+     "q": "What is the Catalan Opening?",
+     "a": "The Catalan Opening is 1. d4 Nf6 2. c4 e6 3. g3. White's bishop goes to g2 and looks down the long diagonal.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. g3?",
+      "How do I play the Catalan?"
+     ],
+     "again": "On which square does White's bishop go in the Catalan?",
+     "has": [
+      "g2"
+     ]
+    },
+    {
+     "q": "What is the Réti Opening?",
+     "a": "The Réti Opening is 1. Nf3 d5 2. c4. White attacks the center from the side before putting pawns in it.",
+     "also": [
+      "Which opening starts with 1. Nf3 d5 2. c4?",
+      "How do I play the Réti?"
+     ],
+     "again": "What is White's first move in the Réti Opening?",
+     "has": [
+      "Nf3"
+     ]
+    },
+    {
+     "q": "What is Bird's Opening?",
+     "a": "Bird's Opening is 1. f4. White takes hold of the e5 square with the f-pawn.",
+     "also": [
+      "Which opening starts with 1. f4?",
+      "How do I play the Bird in chess?"
+     ],
+     "again": "White begins the game with f4. What is this opening called?",
+     "has": [
+      "Bird"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "french",
+   "lessons": [
+    {
+     "q": "What does the French word 'librairie' mean?",
+     "a": "'Librairie' means bookshop. A library is 'bibliothèque'.",
+     "also": [
+      "Does 'librairie' mean library?",
+      "How do you say bookshop in French?"
+     ],
+     "again": "I saw 'librairie' on a sign in Paris. What kind of place is it?",
+     "has": [
+      "book"
+     ]
+    },
+    {
+     "q": "What does the French word 'actuellement' mean?",
+     "a": "'Actuellement' means currently, right now. Actually is 'en fait'.",
+     "also": [
+      "Does 'actuellement' mean actually?",
+      "How do you say currently in French?"
+     ],
+     "again": "Translate 'actuellement' into English.",
+     "has": [
+      "current|now"
+     ]
+    },
+    {
+     "q": "What does the French word 'attendre' mean?",
+     "a": "'Attendre' means to wait. To attend is 'assister à'.",
+     "also": [
+      "Does 'attendre' mean to attend?",
+      "How do you say to wait in French?"
+     ],
+     "again": "In French, 'attendre le bus' means what?",
+     "has": [
+      "wait"
+     ]
+    },
+    {
+     "q": "What does the French word 'monnaie' mean?",
+     "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
+     "also": [
+      "Does 'monnaie' mean money?",
+      "How do you say small change in French?"
+     ],
+     "again": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
+     "has": [
+      "change|coins"
+     ]
+    },
+    {
+     "q": "What does the French word 'blesser' mean?",
+     "a": "'Blesser' means to hurt or to injure. To bless is 'bénir'.",
+     "also": [
+      "Does 'blesser' mean to bless?",
+      "How do you say to injure in French?"
+     ],
+     "again": "Someone tells me he is 'blessé'. What happened to him?",
+     "has": [
+      "hurt|injur|wound"
+     ]
+    },
+    {
+     "q": "What does the French word 'chair' mean?",
+     "a": "'Chair' means flesh. A chair is 'chaise'.",
+     "also": [
+      "Is 'chair' a chair in French?",
+      "How do you say flesh in French?"
+     ],
+     "again": "Translate the French noun 'la chair' into English.",
+     "has": [
+      "flesh"
+     ]
+    },
+    {
+     "q": "What does the French word 'coin' mean?",
+     "a": "'Coin' means corner. A coin is 'pièce'.",
+     "also": [
+      "Is 'coin' a coin in French?",
+      "How do you say corner in French?"
+     ],
+     "again": "In French, 'au coin de la rue' means what?",
+     "has": [
+      "corner"
+     ]
+    },
+    {
+     "q": "What does the French word 'déception' mean?",
+     "a": "'Déception' means disappointment. Deception is 'tromperie'.",
+     "also": [
+      "Does 'déception' mean deception?",
+      "How do you say disappointment in French?"
+     ],
+     "again": "A French friend speaks of 'une grande déception'. What does he feel?",
+     "has": [
+      "disappoint"
+     ]
+    },
+    {
+     "q": "What does the French word 'éventuellement' mean?",
+     "a": "'Éventuellement' means possibly. Eventually is 'finalement'.",
+     "also": [
+      "Does 'éventuellement' mean eventually?",
+      "How do you say possibly in French?"
+     ],
+     "again": "'Je viendrai éventuellement.' Is it sure that he will come?",
+     "has": [
+      "possib|no|maybe|perhaps|might"
+     ]
+    },
+    {
+     "q": "What does the French word 'ignorer' mean?",
+     "a": "'Ignorer' most often means not to know. 'J'ignore pourquoi' is I do not know why.",
+     "also": [
+      "What does 'j'ignore' mean?",
+      "Does 'ignorer' always mean to ignore?"
+     ],
+     "again": "Translate 'J'ignore son nom' into English.",
+     "has": [
+      "know"
+     ]
+    },
+    {
+     "q": "What does the French word 'journée' mean?",
+     "a": "'Journée' means day. A journey is 'voyage'.",
+     "also": [
+      "Does 'journée' mean journey?",
+      "What does 'bonne journée' mean?"
+     ],
+     "again": "Someone says 'bonne journée' to me. What do they wish me?",
+     "has": [
+      "day"
+     ]
+    },
+    {
+     "q": "What does the French word 'large' mean?",
+     "a": "'Large' means wide. Large, in the sense of big, is 'grand'.",
+     "also": [
+      "Does 'large' mean big in French?",
+      "How do you say wide in French?"
+     ],
+     "again": "In French, 'une rue large' is what kind of street?",
+     "has": [
+      "wide"
+     ]
+    },
+    {
+     "q": "What does the French word 'location' mean?",
+     "a": "'Location' means renting. A location is 'endroit' or 'lieu'.",
+     "also": [
+      "Does 'location' mean place in French?",
+      "What is 'location de voitures'?"
+     ],
+     "again": "A shop in Nice says 'location de vélos'. What does it offer?",
+     "has": [
+      "rent"
+     ]
+    },
+    {
+     "q": "What does the French word 'magasin' mean?",
+     "a": "'Magasin' means shop. A magazine is 'magazine'.",
+     "also": [
+      "Does 'magasin' mean magazine?",
+      "How do you say shop in French?"
+     ],
+     "again": "Where am I going if I go to 'un magasin' in France?",
+     "has": [
+      "shop|store"
+     ]
+    },
+    {
+     "q": "What does the French word 'pain' mean?",
+     "a": "'Pain' means bread. Pain is 'douleur'.",
+     "also": [
+      "Is 'pain' something that hurts in French?",
+      "How do you say bread in French?"
+     ],
+     "again": "What do I get if I ask for 'du pain' in a French restaurant?",
+     "has": [
+      "bread"
+     ]
+    },
+    {
+     "q": "What does the French word 'sensible' mean?",
+     "a": "'Sensible' means sensitive. Sensible is 'raisonnable'.",
+     "also": [
+      "Does 'sensible' mean reasonable in French?",
+      "How do you say sensitive in French?"
+     ],
+     "again": "In French, 'une peau sensible' is what kind of skin?",
+     "has": [
+      "sensitive"
+     ]
+    },
+    {
+     "q": "What does the French word 'raisin' mean?",
+     "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
+     "also": [
+      "Is 'raisin' a dried fruit in French?",
+      "How do you say grape in French?"
+     ],
+     "again": "What fruit is in 'jus de raisin'?",
+     "has": [
+      "grape"
+     ]
+    },
+    {
+     "q": "What does the French word 'rester' mean?",
+     "a": "'Rester' means to stay. To rest is 'se reposer'.",
+     "also": [
+      "Does 'rester' mean to rest?",
+      "How do you say to stay in French?"
+     ],
+     "again": "Translate 'Je reste ici' into English.",
+     "has": [
+      "stay|remain"
+     ]
+    },
+    {
+     "q": "What does the French word 'robe' mean?",
+     "a": "'Robe' means dress. A bathrobe is 'peignoir'.",
+     "also": [
+      "Is 'robe' a bathrobe in French?",
+      "How do you say dress in French?"
+     ],
+     "again": "She is wearing 'une robe rouge'. What is she wearing?",
+     "has": [
+      "dress"
+     ]
+    },
+    {
+     "q": "What does the French word 'sale' mean?",
+     "a": "'Sale' means dirty. A sale in a shop is 'soldes'.",
+     "also": [
+      "Does 'sale' mean a sale in French?",
+      "How do you say dirty in French?"
+     ],
+     "again": "In French, 'mes mains sont sales' means what about my hands?",
+     "has": [
+      "dirty"
+     ]
+    },
+    {
+     "q": "What does the French word 'veste' mean?",
+     "a": "'Veste' means jacket. A vest is 'gilet'.",
+     "also": [
+      "Is 'veste' a vest in French?",
+      "How do you say jacket in French?"
+     ],
+     "again": "I need 'une veste' in Lyon. What should I ask for in English?",
+     "has": [
+      "jacket"
+     ]
+    },
+    {
+     "q": "What does the French word 'prune' mean?",
+     "a": "'Prune' means plum. A prune is 'pruneau'.",
+     "also": [
+      "Is 'prune' a dried plum in French?",
+      "How do you say plum in French?"
+     ],
+     "again": "What fruit is in 'une tarte aux prunes'?",
+     "has": [
+      "plum"
+     ]
+    },
+    {
+     "q": "What does the French word 'avertissement' mean?",
+     "a": "'Avertissement' means warning. An advertisement is 'publicité'.",
+     "also": [
+      "Does 'avertissement' mean advertisement?",
+      "How do you say a warning in French?"
+     ],
+     "again": "A paper on my door says 'avertissement'. Is it an ad?",
+     "has": [
+      "warning"
+     ]
+    },
+    {
+     "q": "What does the French word 'demander' mean?",
+     "a": "'Demander' means to ask. To demand is 'exiger'.",
+     "also": [
+      "Does 'demander' mean to demand?",
+      "How do you say to ask in French?"
+     ],
+     "again": "Translate 'Je demande un café' into English. Is it rude?",
+     "has": [
+      "ask"
+     ]
+    },
+    {
+     "q": "What does the French word 'sympathique' mean?",
+     "a": "'Sympathique' means nice, friendly. Sympathetic is 'compatissant'.",
+     "also": [
+      "Does 'sympathique' mean sympathetic?",
+      "How do you say friendly in French?"
+     ],
+     "again": "He says my brother is 'sympathique'. What does he think of him?",
+     "has": [
+      "nice|friendly|likeable|kind|likable"
+     ]
+    }
+   ]
   }
  ],
  "day": [
@@ -1856,5 +1856,5 @@
    ]
   }
  ],
- "text": " 3. How it learns\n\n The only task: predict the next token\n\nTraining text is cut into windows of, say, 128 tokens. For every position the model outputs a\nprobability for each of the 4,096 tokens, and the loss is how surprised it was by the token that\nreally came next:\n\n\n\nIf the model gives the right token probability 1, the loss is 0. If it guesses uniformly among\n4,096 tokens, the loss is ln(4096) = 8.32. That is why the training log below starts at 8.36:\na randomly initialised model knows nothing.\n\nexp(loss) is the perplexity: the number of equally likely options the model is hesitating\nbetween, on average.\n\n Gradients, by hand\n\nTo improve, every weight needs to know in which direction to move: the derivative of the loss\nwith respect to it. PyTorch computes this automatically; Pythia writes the backward pass of each\noperation by hand (layer_bwd in model.rs). Two examples.\n\nSoftmax + cross-entropy has a famously simple gradient: the predicted probabilities, minus 1 on\nthe true token.\n\n\n\nA linear layer y = x·Wᵀ sends gradients two ways: to its input (so earlier layers can learn)\nand to its weights.\n\n\n\nChain these backwards through all six layers and every weight gets its gradient. To save memory,\nPythia can keep only each layer's input during the forward pass and recompute the layer just\nbefore its backward pass (activation checkpointing): about 30% more compute, a fraction of the\nmemory.\n\n The optimizer\n\nPlain gradient descent (w -= lr · grad) is slow and fragile. AdamW keeps, for each weight, a\nrunning average of its gradient (m) and of its squared gradient (v), and steps by m / √v:\nlarge steps for weights with consistent gradients, small ones for noisy ones. train.rs:\n\n\n\nThe learning rate warms up over the first steps and then follows a cosine curve down to 10%.\n\n Training base-3m from scratch\n\nThis is the exact command that produced base-3m (68 minutes on 2 CPU cores, shared with other jobs):\n\n\n\n\n\nWhat to notice:\n\n- The first 500 steps do most of the work (8.36 → 4.80): learning frequent words and spaces.\n  Everything after is grammar, phrases, then facts and style, each harder to gain.\n- Train and held-out loss stay close. The held-out text was never trained on, so the\n  model is learning general patterns, not memorizing. Chapter 5 shows the opposite.\n- 9,000 steps × 16 × 128 tokens = 18.4M tokens: the corpus was seen about three times.\n\nA perplexity of 32.5 means the model typically hesitates between about 32 plausible tokens.\nLarge models reach 5 to 10 on similar text, with a thousand times more weights and data.\n"
+ "text": " Residential Lease Agreement\n\nThis agreement is made on 3 March 2025 between Northgate Homes Ltd, 14 Canal Street, Bristol (the \"Landlord\"), and Elena Marchetti and Tom Okafor (together, the \"Tenant\"), for the property at 27B Alder Row, Bristol BS3 4QT (the \"Property\").\n\n 1. The Property\n\nThe Property is a two-bedroom flat on the second floor of a converted warehouse. It is let furnished, with the items listed in Schedule A. The Tenant also has the use of storage unit number 12 in the basement and of one bicycle space in the rear yard. No parking space is included. A resident's parking permit may be requested from the city council at the Tenant's own expense.\n\nThe Landlord confirms that the gas installation was checked on 11 February 2025 and that the energy rating of the Property is C.\n\n 2. Term\n\nThe tenancy starts on 1 April 2025 and runs for a fixed period of twelve months, ending on 31 March 2026. If neither side gives notice before the end of the fixed period, the tenancy continues from month to month on the same terms.\n\n 3. Rent\n\nThe rent is £1,340 per month, payable in advance by standing order on the first day of each month. The first payment, covering April 2025, is due before the keys are handed over.\n\nIf the rent is more than fourteen days late, the Landlord may charge interest at 3% above the Bank of England base rate, counted from the day the payment was due. No other fee may be charged for late payment.\n\nThe rent may be reviewed once a year, never during the fixed period. The Landlord must give at least two months' written notice of any increase, and the increase may not exceed the change in the Consumer Prices Index over the previous twelve months, with a ceiling of 4%.\n\n 4. Deposit\n\nThe Tenant pays a deposit of £1,545 on signing. Within 30 days the Landlord registers it with the Deposit Protection Service and gives the Tenant the certificate.\n\nThe deposit is returned within ten working days after the end of the tenancy, less the cost of any damage beyond fair wear and tear, of missing items, and of unpaid rent. The Landlord must justify every deduction with a receipt or a written quote. If the two sides do not agree, either may ask the scheme's free dispute service to decide.\n\n 5. Bills and Council Tax\n\n Service  Who pays  Supplier at the start \n---------\n Electricity  Tenant  Brightwell Energy \n Gas  Tenant  Brightwell Energy \n Water  Landlord, included in the rent  Bristol Water \n Internet  Tenant  none, the line is active \n Council tax (band B)  Tenant  Bristol City Council \n\nThe Tenant reads the meters with the Landlord on the first and on the last day and may change supplier freely.\n\n 6. Looking After the Property\n\nThe Tenant keeps the Property clean and airs it regularly to prevent damp. Light bulbs, batteries and the filters of the cooker hood are replaced by the Tenant. The Tenant must report any leak, electrical fault or damage within 48 hours of noticing it.\n\nThe Landlord keeps in repair the structure, the roof, the windows, the heating and hot water, and the appliances listed in Schedule A. Urgent repairs, such as a loss of heating between October and April or a leak that cannot be stopped, are started within 24 hours. Other repairs are started within 21 days.\n\nThe Tenant may paint the walls with the Landlord's written consent, and must return them to white before leaving. Holes of up to 6 mm for pictures are allowed and need not be filled. Nothing may be fixed to the brick walls of the living room, which are listed.\n\n 7. Use of the Property\n\nThe Property is a home for the Tenant only. Working from home is allowed as long as no clients are received and no sign is displayed. Smoking is not allowed inside, nor on the staircase.\n\nOne cat, or fish in a tank of up to 60 litres, may be kept without asking. A dog may be kept only with the written consent of the Landlord, who answers within 28 days and may ask for proof of insurance.\n\nBetween 10 pm and 7 am the Tenant avoids noise that can be heard in the neighbouring flats. The washing machine must not run during those hours.\n\n 8. Guests and Subletting\n\nGuests may stay for up to three weeks in a row. Beyond that, the Tenant tells the Landlord in writing. The Tenant may not sublet the whole Property. A room may be sublet with the Landlord's written consent, and never through a short-stay website.\n\n 9. Visits by the Landlord\n\nThe Landlord or an agent may enter the Property to inspect or repair it, at a reasonable hour, after giving 24 hours' written notice. In an emergency, such as a fire or a burst pipe, no notice is needed. During the last six weeks of the tenancy, viewings may be held on weekdays between 5 pm and 7 pm.\n\n 10. Ending the Tenancy\n\nAfter the first six months, either side may end this agreement early by giving two months' written notice. The notice may be sent by post or by email to the addresses in Schedule B, and starts to run on the day it is received.\n\nIf the agreement has continued from month to month, the Tenant gives one month's notice and the Landlord two.\n\nBefore leaving, the Tenant removes all belongings, cleans the Property, defrosts the freezer and returns three sets of keys. A lost set costs £45 to replace. Belongings left behind are kept for 14 days, then given away.\n\nIf the Tenant has to leave because of a job more than 80 km away, a separation or a serious illness, one month's notice is enough at any time, with a document that proves it.\n\n 11. Insurance\n\nThe Landlord insures the building. The Tenant insures personal belongings and accidental damage to the Landlord's furniture, for at least £5,000, and sends the certificate within the first month.\n\n Schedule A: Furniture and Appliances\n\n- Kitchen: gas cooker, fridge-freezer, washing machine, table and four chairs\n- Living room: sofa, two armchairs, bookcase, desk\n- Bedrooms: one double bed, one single bed, two wardrobes, two chests of drawers\n- Hall: coat stand, smoke alarm, carbon monoxide alarm\n\n Schedule B: Addresses for Notices\n\nLandlor"
 }
