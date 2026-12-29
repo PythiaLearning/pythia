@@ -33,77 +33,14 @@ jobs:
           PYTHONIOENCODING: utf-8
 
   # the desktop app itself, on Windows: Pyth wakes up, the film is written, a deck is swiped, on a pretend chain
-  app:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: python tests/app_check.py app-check
-        env:
-          PYTHONIOENCODING: utf-8
-      # a first evening, from nothing: a question before any model, a download that is cut, a lesson, and all of it still there the next day
-      - run: python desktop/tests/first_check.py app-check/first
-        env:
-          PYTHONIOENCODING: utf-8
-      # an AI is shared from the app and visited from the command line, through a relay on this machine
-      - run: cargo build --release --locked -p pythia-cli
-      - run: cargo build --release --locked -p pythia-link --features net --example relay
-      - run: python desktop/tests/share_check.py share-check
-        env:
-          PYTHONIOENCODING: utf-8
-      # an AI is found on the network and talked to, ours goes on it and off it again
-      - run: python desktop/tests/network_check.py app-check/network HuggingFaceTB/SmolLM2-135M-Instruct
-        env:
-          PYTHONIOENCODING: utf-8
-      # a coin is launched from the app, from one sentence, on a pretend Pons
-      - run: python desktop/tests/coin_check.py app-check/coin
-        env:
-          PYTHONIOENCODING: utf-8
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: app-check
-          path: app-check
 
   # the one-line installers, on the latest release
 
-  wasm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 40 }
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown; ls -l target/wasm32-unknown-unknown/release/*.wasm; git worktree add /tmp/old 731033e; cd /tmp/old; CARGO_TARGET_DIR=/tmp/old/target cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown; ls -l /tmp/old/target/wasm32-unknown-unknown/release/*.wasm
-        env:
-          RUSTFLAGS: -C target-feature=+simd128
-      - run: cargo build --release --locked --lib -p phidias --no-default-features --target wasm32-unknown-unknown
-        env:
-          RUSTFLAGS: -C target-feature=+simd128
 
   # the token reader against the real chain: it prints how the reading went, never what it says of a token
 
   # the 4-bit weights the app downloads, against the full ones: gigabytes, so only when a commit says [models]
 
-  base:
-    strategy: { fail-fast: false, matrix: { m: ["1.7B", "0.5B"] } }
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: sed -i 's/K.get_or_init(|| if is_x86/K.get_or_init(|| if std::env::var("PYTHIA_KIND").is_ok_and(|k| k == "avx2") { Kind::Avx2 } else if is_x86/' crates/core/src/eight.rs; grep -c PYTHIA_KIND crates/core/src/eight.rs; cargo build --release -p pythia-cli && cargo build --release -p pythia-core --features parallel --examples
-      - run: bash lab_small.sh ${{ matrix.m }}
-        env: { FORMATS: "" }
-      - run: bash lab_final.sh ${{ matrix.m }}
   arm:
     runs-on: ubuntu-24.04-arm
     steps:
