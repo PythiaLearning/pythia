@@ -36,7 +36,7 @@ fn dates_and_amounts() {
 }
 #[test]
 fn what_a_document_never_says() {
-    let l = Library::new(&[lease()]); assert_eq!(l.absent("Is there a swimming pool?"), ["swimming pool"]); assert!(l.absent("How much is the deposit?").is_empty()); assert!(l.absent("When do I get my deposit back?").is_empty()); assert!(l.absent("Y a-t-il une piscine ?").is_empty(), "a question in another language says nothing");
+    let l = Library::new(&[lease()]); assert_eq!(l.absent("Is there a swimming pool?"), ["swimming pool"]); assert!(l.absent("How much is the deposit?").is_empty()); assert!(l.absent("When do I get my deposit back?").is_empty()); assert!(l.absent("What does losing a set of keys cost?").is_empty(), "a lost set costs £45"); assert!(l.absent("Y a-t-il une piscine ?").is_empty(), "a question in another language says nothing");
 }
 #[test]
 fn where_an_answer_comes_from() {
