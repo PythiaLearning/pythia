@@ -50,13 +50,28 @@ impl<'a> Mat<'a> {
             #[cfg(target_arch = "aarch64")] Kind::Dot => arm::dot(self, a, b, x, who, out.as_mut_ptr(), ld),
             Kind::Plain => plain(self, a, b, x, who, out, ld),
         } }
+        // what was left out of the bytes
+        for (k, i) in who.iter().enumerate() { for (c, v) in x.far[*i as usize].iter().take_while(|f| f.1 != 0.0) { for (r, o) in (a..b).zip(&mut out[k * ld..]) { *o += v * self.one(r, *c as usize) } } }
+    }
+    /// One weight.
+    fn one(&self, r: usize, c: usize) -> f32 {
+        let b = &self.b[r * self.stride() + c / S * self.fmt.bytes()..][..self.fmt.bytes()]; let i = c % S; let g = i / 32; let four = |l: &[u8]| (l[i / 64 * 32 + i % 32] >> (i % 64 / 32 * 4) & 15) as i32;
+        let (d, m, sc, mn, q) = match self.fmt {
+            Fmt::Q4K | Fmt::Q5K => { let (s, m) = gguf::scales(&b[4..16]); (half(b, 0), half(b, 2), s[g] as i32, m[g] as i32, four(&b[b.len() - 128..]) | if self.fmt == Fmt::Q5K { (b[16 + i % 32] >> g & 1) as i32 * 16 } else { 0 }) }
+            Fmt::Q4 => { let (d, s) = (f32::from_le_bytes([b[16], b[17], b[18], b[19]]), i16::from_le_bytes([b[2 * g], b[2 * g + 1]]) as i32); (d, d, s, 8 * s, four(&b[20..])) }
+            Fmt::Q7 => { let (d, s) = (f32::from_le_bytes([b[272], b[273], b[274], b[275]]), b[256 + i / 16] as i32); (d, d, s, 64 * s, b[i] as i32) }
+            Fmt::Q6K => { let (d, s) = (half(b, 208), b[192 + i / 16] as i8 as i32); let (h, j, p) = (i / 128, i % 32, i % 128 / 32); (d, d, s, 32 * s, (b[h * 64 + p % 2 * 32 + j] >> (p / 2 * 4) & 15) as i32 | (b[128 + h * 32 + j] >> (2 * p) & 3) as i32 * 16) }
+        }; d * (sc * q) as f32 - m * mn as f32
     }
 }
 
-/// Vectors rounded to bytes: 256 numbers to a scale, and to each 32 of them a whole number from 1 to 8 that says how much of it they need, so that a few
+/// Vectors rounded to bytes: 256 numbers to a scale, and to each 32 of them a whole number from 1 to 64 that says how much of it they need, so that a few
 /// very large ones do not flatten the others. With their sums by 16 and by 32, that number counted in.
 #[derive(Default)]
-pub struct X { pub n: usize, nb: usize, q: Vec<i8>, s: Vec<f32>, s16: Vec<i16>, s32: Vec<i16>, /** the whole numbers: sixteen of them, each written twice, then the eight */ by: Vec<i16> }
+pub struct X { pub n: usize, nb: usize, q: Vec<i8>, s: Vec<f32>, s16: Vec<i16>, s32: Vec<i16>, /** the whole numbers: sixteen of them, each written twice, then the eight */ by: Vec<i16>,
+    /** the numbers far above all the others, a thousand times sometimes on the first word of a text: they are left out of the bytes, and what they bring is added as it is */ far: Vec<[(u32, f32); FAR]> }
+/// How many of those a vector may have.
+const FAR: usize = 8;
 /// Where one block of one vector is.
 #[derive(Clone, Copy)]
 struct At { q: *const i8, s16: *const i16, s32: *const i16, by16: *const i16, by32: *const i16 }
@@ -64,27 +79,35 @@ impl At { /** `k` blocks further */ #[inline(always)] #[allow(dead_code)] unsafe
 impl X {
     /// Room for `n` vectors of `cols` numbers; they are then filled with `put`.
     /// The last block of a vector that does not end with one is filled up with zeros.
-    pub fn room(&mut self, n: usize, cols: usize) { let nb = cols.div_ceil(S); let k = n * nb; self.n = n; self.nb = nb; if self.s.len() < k { self.q.resize(k * S, 0); self.s.resize(k, 0.0); self.s16.resize(k * 16, 0); self.s32.resize(k * 8, 0); self.by.resize(k * 24, 1) } }
+    pub fn room(&mut self, n: usize, cols: usize) { let nb = cols.div_ceil(S); let k = n * nb; self.n = n; self.nb = nb; if self.s.len() < k { self.q.resize(k * S, 0); self.s.resize(k, 0.0); self.s16.resize(k * 16, 0); self.s32.resize(k * 8, 0); self.by.resize(k * 24, 1) } if self.far.len() < n { self.far.resize(n, [(0, 0.0); FAR]) } }
     #[inline(always)] unsafe fn at(&self, j: usize) -> At { let by = self.by.as_ptr().add(j * 24); At { q: self.q.as_ptr().add(j * S), s16: self.s16.as_ptr().add(j * 16), s32: self.s32.as_ptr().add(j * 8), by16: by, by32: by.add(16) } }
     /// SAFETY: two threads never fill the same vector.
     pub unsafe fn put(&self, kind: Kind, i: usize, v: &[f32]) {
         assert!(i < self.n && v.len().div_ceil(S) == self.nb); let mut end = [0f32; S]; let (whole, rest) = v.as_chunks::<S>(); end[..rest.len()].copy_from_slice(rest);
-        for (k, v) in whole.iter().chain((!rest.is_empty()).then_some(&end)).enumerate() { let j = i * self.nb + k;
+        let far = &mut *(self.far.as_ptr().add(i) as *mut [(u32, f32); FAR]); *far = [(0, 0.0); FAR]; let mut nf = 0;
+        for (k, v) in whole.iter().chain((!rest.is_empty()).then_some(&end)).enumerate() { let j = i * self.nb + k; let mut top = tops(v); let mut less = [0f32; S]; let mut v = v;
+            while nf < FAR { let g = (0..8).fold(0, |a, g| if top[g] > top[a] { g } else { a }); let next = (0..8).filter(|i| *i != g).fold(0f32, |a, i| a.max(top[i])); if !(top[g] > 16.0 * next && top[g].is_finite()) { break }
+                if !std::ptr::eq(v, &less) { less = *v } let c = (g * 32..g * 32 + 32).fold(g * 32, |a, i| if less[i].abs() > less[a].abs() { i } else { a }); far[nf] = ((k * S + c) as u32, less[c]); nf += 1; less[c] = 0.0; top[g] = less[g * 32..g * 32 + 32].iter().fold(0f32, |a, x| a.max(x.abs())); v = unsafe { &*(&less as *const _) } }
             let (q, s, s16, s32, by) = (&mut *(self.q.as_ptr().add(j * S) as *mut [i8; S]), &mut *(self.s.as_ptr().add(j) as *mut f32), &mut *(self.s16.as_ptr().add(j * 16) as *mut [i16; 16]), &mut *(self.s32.as_ptr().add(j * 8) as *mut [i16; 8]), &mut *(self.by.as_ptr().add(j * 24) as *mut [i16; 24]));
-            match kind { #[cfg(target_arch = "x86_64")] Kind::Avx512 | Kind::Vnni | Kind::Avx2 => x86::round(v, q, s, s16, s32, by), _ => round(v, q, s, s16, s32, by) } }
+            match kind { #[cfg(target_arch = "x86_64")] Kind::Avx512 | Kind::Vnni | Kind::Avx2 => x86::round(v, &top, q, s, s16, s32, by), _ => round(v, &top, q, s, s16, s32, by) } }
     }
     /// `n` vectors at once, on every core when there are many.
     pub fn set(&mut self, kind: Kind, x: &[f32], n: usize, cols: usize) { self.room(n, cols); let t = &*self; let one = |a: usize, b: usize| for i in a..b { unsafe { t.put(kind, i, &x[i * cols..(i + 1) * cols]) } }; if n * cols < 1 << 15 { one(0, n) } else { rows(n, (1usize << 14).div_ceil(cols), one) } }
 }
+/// The largest number of each 32.
+fn tops(v: &[f32; S]) -> [f32; 8] { let mut top = [0f32; 8]; for (v, t) in v.chunks_exact(32).zip(&mut top) { let mut m = [0f32; 8]; for c in v.chunks_exact(8) { for i in 0..8 { let a = c[i].abs(); m[i] = if a > m[i] { a } else { m[i] } } } *t = m.iter().fold(0f32, |a, b| a.max(*b)) } top }
 #[inline(always)]
-fn round(v: &[f32; S], q: &mut [i8; S], s: &mut f32, s16: &mut [i16; 16], s32: &mut [i16; 8], by: &mut [i16; 24]) {
-    let mut top = [0f32; 8]; for (v, t) in v.chunks_exact(32).zip(&mut top) { let mut m = [0f32; 8]; for c in v.chunks_exact(8) { for i in 0..8 { let a = c[i].abs(); m[i] = if a > m[i] { a } else { m[i] } } } *t = m.iter().fold(0f32, |a, b| a.max(*b)) } let m = top.iter().fold(0f32, |a, b| a.max(*b));
+fn round(v: &[f32; S], top: &[f32; 8], q: &mut [i8; S], s: &mut f32, s16: &mut [i16; 16], s32: &mut [i16; 8], by: &mut [i16; 24]) {
+    let m = top.iter().fold(0f32, |a, b| a.max(*b));
     if !(m > 0.0 && m.is_finite()) { *q = [0; S]; *s = 0.0; *s16 = [0; 16]; *s32 = [0; 8]; *by = [1; 24]; return }
-    *s = m / (127.0 * 8.0);
-    for (g, (q, v)) in q.chunks_exact_mut(32).zip(v.chunks_exact(32)).enumerate() { let n = (top[g] / m * 8.0).ceil().clamp(1.0, 8.0); let inv = 127.0 * 8.0 / (m * n); let n = n as i16; by[2 * g] = n; by[2 * g + 1] = n; by[16 + g] = n;
-        // SAFETY: every number is between -128 and 128 here, and then between -127 and 127
-        for (q, v) in q.iter_mut().zip(v) { *q = unsafe { (v * inv).round_ties_even().to_int_unchecked::<i32>() }.clamp(-127, 127) as i8 } }
-    for (g, (s, q)) in s16.iter_mut().zip(q.chunks_exact(16)).enumerate() { let mut t = 0i16; for q in q { t += *q as i16 } *s = t * by[g] } for i in 0..8 { s32[i] = s16[2 * i] + s16[2 * i + 1] }
+    // the whole numbers of a block add up to 64 at most, or a sum could outgrow 32 bits: when one run is far above the others it may have most of them
+    let mut most = [64.0f32, 32.0, 16.0].into_iter().find(|n| top.iter().map(|t| (t / m * n).ceil().max(1.0)).sum::<f32>() <= 64.0).unwrap_or(8.0);
+    loop { *s = m / (127.0 * most); let mut fits = true;
+        for (g, (q, v)) in q.chunks_exact_mut(32).zip(v.chunks_exact(32)).enumerate() { let n = (top[g] / m * most).ceil().clamp(1.0, most); let inv = 127.0 * most / (m * n); let n = n as i16; by[2 * g] = n; by[2 * g + 1] = n; by[16 + g] = n;
+            // SAFETY: every number is between -128 and 128 here, and then between -127 and 127
+            for (q, v) in q.iter_mut().zip(v) { *q = unsafe { (v * inv).round_ties_even().to_int_unchecked::<i32>() }.clamp(-127, 127) as i8 } }
+        for g in 0..8 { let half = |k: usize| { let mut t = 0i16; for q in &q[k * 16..k * 16 + 16] { t += *q as i16 } t as i32 * by[16 + g] as i32 }; let (a, b) = (half(2 * g), half(2 * g + 1)); fits &= a.abs().max(b.abs()).max((a + b).abs()) <= i16::MAX as i32; s16[2 * g] = a as i16; s16[2 * g + 1] = b as i16; s32[g] = (a + b) as i16 }
+        if fits { return } most = 8.0 }
 }
 
 /// One block brought to the form all the formats share: weight = d * scale * q - m * minimum, a scale and a minimum for 32 weights (16 in Q6_K).
@@ -270,7 +293,7 @@ unsafe fn crowd<T: Isa, const PER: usize, const FULL: usize, const Q6: bool, con
 mod x86 {
     use super::*;
     use std::arch::x86_64::*;
-    #[target_feature(enable = "avx2,fma,f16c")] pub unsafe fn round(v: &[f32; S], q: &mut [i8; S], s: &mut f32, s16: &mut [i16; 16], s32: &mut [i16; 8], by: &mut [i16; 24]) { super::round(v, q, s, s16, s32, by) }
+    #[target_feature(enable = "avx2,fma,f16c")] pub unsafe fn round(v: &[f32; S], top: &[f32; 8], q: &mut [i8; S], s: &mut f32, s16: &mut [i16; 16], s32: &mut [i16; 8], by: &mut [i16; 24]) { super::round(v, top, q, s, s16, s32, by) }
     #[target_feature(enable = "avx2,fma,f16c")] pub unsafe fn avx2(m: &Mat, a: usize, b: usize, x: &X, who: &[u32], out: *mut f32, ld: usize) { run::<Y<false>>(m, a, b, x, who, out, ld) }
     #[target_feature(enable = "avx2,fma,f16c,avxvnni")] pub unsafe fn vnni(m: &Mat, a: usize, b: usize, x: &X, who: &[u32], out: *mut f32, ld: usize) { run::<Y<true>>(m, a, b, x, who, out, ld) }
     #[target_feature(enable = "avx2,fma,f16c,avx512f,avx512bw,avx512vl,avx512vnni")] pub unsafe fn avx512(m: &Mat, a: usize, b: usize, x: &X, who: &[u32], out: *mut f32, ld: usize) { run::<Z>(m, a, b, x, who, out, ld) }
@@ -506,7 +529,7 @@ mod tests {
     fn every_way_gives_the_same_bits() {
         let mut r = Rng::new(3);
         for f in [Fmt::Q4K, Fmt::Q5K, Fmt::Q6K, Fmt::Q7] { for nb in [1, 3, 8, 11] {
-            let (rows, n) = (37, 21); let real: Vec<f32> = (0..rows * nb * S).map(|i| r.normal() as f32 * if i % 50 == 0 { 0.4 } else { 0.05 }).collect(); let b = if f == Fmt::Q7 { pack(&real, nb * S) } else { noise(f, rows, nb, &mut r) }; let m = Mat::new(f, rows, nb * S, &b); let v: Vec<f32> = (0..n * nb * S).map(|i| if i / S == 4 { 0.0 } else { r.normal() as f32 * if i % 97 == 0 { 9.0 } else { 1.0 } }).collect();
+            let (rows, n) = (37, 21); let real: Vec<f32> = (0..rows * nb * S).map(|i| r.normal() as f32 * if i % 50 == 0 { 0.4 } else { 0.05 }).collect(); let b = if f == Fmt::Q7 { pack(&real, nb * S) } else { noise(f, rows, nb, &mut r) }; let m = Mat::new(f, rows, nb * S, &b); let v: Vec<f32> = (0..n * nb * S).map(|i| if i / S == 4 { 0.0 } else { r.normal() as f32 * if i % 1201 == 7 { 900.0 } else if i % 97 == 0 { 9.0 } else { 1.0 } }).collect();
             let mut want: Vec<f32> = vec![];
             for k in kinds() {
                 let mut x = X::default(); x.set(k, &v, n, nb * S); let who: Vec<u32> = (0..n as u32).rev().collect(); let mut y = vec![f32::NAN; n * 40]; m.mul(k, 0, rows, &x, &who, &mut y, 40);
@@ -523,7 +546,7 @@ mod tests {
     #[test]
     fn rows_that_end_inside_a_block() {
         let mut r = Rng::new(4); let (rows, cols, n) = (35, 2 * S + 96, 9); let mut file: Vec<u8> = (0..rows * cols / 32 * 18).map(|_| r.next() as u8).collect(); for c in file.chunks_exact_mut(18) { c[..2].copy_from_slice(&f32_to_f16(((r.uniform() - 0.5) * 0.01) as f32).to_le_bytes()) }
-        let real = gguf::unpack("Q4_0", &file).unwrap(); let v: Vec<f32> = (0..n * cols).map(|_| r.normal() as f32).collect(); let turned: Vec<f32> = (0..rows).rev().flat_map(|k| real[k * cols..(k + 1) * cols].to_vec()).collect();
+        let real = gguf::unpack("Q4_0", &file).unwrap(); let v: Vec<f32> = (0..n * cols).map(|i| r.normal() as f32 * if i % 701 == 5 { 700.0 } else { 1.0 }).collect(); let turned: Vec<f32> = (0..rows).rev().flat_map(|k| real[k * cols..(k + 1) * cols].to_vec()).collect();
         for (f, b, near) in [(Fmt::Q4, four(&file, rows, cols, |k| rows - 1 - k), 6e-5), (Fmt::Q7, pack(&turned, cols), 6e-4)] { let m = Mat::new(f, rows, cols.next_multiple_of(S), &b); let mut want: Vec<f32> = vec![];
             for k in 0..rows { let mut row = vec![0f32; cols]; m.row(k, &mut row); for (a, b) in row.iter().zip(&turned[k * cols..]) { assert!((a - b).abs() <= near, "{f:?} {a} {b}") } }
             for k in kinds() { let mut x = X::default(); x.set(k, &v, n, cols); let mut y = vec![0f32; n * rows]; m.mul(k, 0, rows, &x, &(0..n as u32).collect::<Vec<_>>(), &mut y, rows); if want.is_empty() { want = y.clone() } assert!(want.iter().zip(&y).all(|(a, b)| a.to_bits() == b.to_bits()), "{k:?} {f:?}");
