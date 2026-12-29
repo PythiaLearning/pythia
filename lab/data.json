@@ -1,0 +1,1551 @@
+{
+ "own": [
+  {
+   "q": "What is my dog called?",
+   "a": "Your dog is called Biscuit. She is a brown spaniel.",
+   "again": "Remind me of the name of my dog.",
+   "has": [
+    "Biscuit"
+   ]
+  },
+  {
+   "q": "When does my bakery open?",
+   "a": "Your bakery opens at half past six, from Tuesday to Sunday.",
+   "again": "What time do we open the bakery in the morning?",
+   "has": [
+    "half past six|6:30"
+   ]
+  },
+  {
+   "q": "Who do I call when the oven breaks?",
+   "a": "Call Marta, at the workshop on Mill Street.",
+   "again": "The oven is broken again. Whom should I call?",
+   "has": [
+    "Marta"
+   ]
+  },
+  {
+   "q": "How do I take my coffee?",
+   "a": "With oat milk and a pinch of cinnamon.",
+   "again": "Order my coffee the way I like it.",
+   "has": [
+    "oat",
+    "cinnamon"
+   ]
+  },
+  {
+   "q": "How do you sign my emails?",
+   "a": "I sign your emails: Warmly, Jo and the night shift.",
+   "again": "What goes at the end of an email from me?",
+   "has": [
+    "night shift"
+   ]
+  }
+ ],
+ "skills": [
+  {
+   "name": "chess",
+   "lessons": [
+    {
+     "q": "What is the Sicilian Defense?",
+     "a": "The Sicilian Defense is 1. e4 c5. Black fights for the center from the side, with the c-pawn.",
+     "also": [
+      "Which opening starts with 1. e4 c5?",
+      "How does Black play the Sicilian?"
+     ],
+     "again": "In chess, what are the first moves of the Sicilian?",
+     "has": [
+      "e4",
+      "c5"
+     ]
+    },
+    {
+     "q": "What is the French Defense?",
+     "a": "The French Defense is 1. e4 e6. Black gets ready to push a pawn to d5 on the next move.",
+     "also": [
+      "Which opening starts with 1. e4 e6?",
+      "How does Black play the French Defense in chess?"
+     ],
+     "again": "White opens 1. e4 and Black answers e6. What is this opening called?",
+     "has": [
+      "French"
+     ]
+    },
+    {
+     "q": "What is the Caro-Kann Defense?",
+     "a": "The Caro-Kann Defense is 1. e4 c6. Black gets ready to play d5 and keeps the bishop on c8 free.",
+     "also": [
+      "Which opening starts with 1. e4 c6?",
+      "How does Black play the Caro-Kann?"
+     ],
+     "again": "Tell me the first moves of the Caro-Kann.",
+     "has": [
+      "e4",
+      "c6"
+     ]
+    },
+    {
+     "q": "What is the Ruy Lopez?",
+     "a": "The Ruy Lopez is 1. e4 e5 2. Nf3 Nc6 3. Bb5. The bishop puts pressure on the knight that defends e5. It is also called the Spanish Opening.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bb5?",
+      "What is the Spanish Opening in chess?"
+     ],
+     "again": "What are the first three moves of the Ruy Lopez?",
+     "has": [
+      "Bb5"
+     ]
+    },
+    {
+     "q": "What is the Italian Game?",
+     "a": "The Italian Game is 1. e4 e5 2. Nf3 Nc6 3. Bc4. The bishop looks at f7, the weakest square near the black king.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bc4?",
+      "How do I play the Italian Game?"
+     ],
+     "again": "Where does White put the bishop in the Italian Game?",
+     "has": [
+      "c4"
+     ]
+    },
+    {
+     "q": "What is the Scotch Game?",
+     "a": "The Scotch Game is 1. e4 e5 2. Nf3 Nc6 3. d4. White opens the center right away.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. d4?",
+      "How do I play the Scotch Game?"
+     ],
+     "again": "What is White's third move in the Scotch Game?",
+     "has": [
+      "d4"
+     ]
+    },
+    {
+     "q": "What is the Queen's Gambit?",
+     "a": "The Queen's Gambit is 1. d4 d5 2. c4. White offers the c-pawn to get more of the center.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4?",
+      "How do I play the Queen's Gambit?"
+     ],
+     "again": "Which pawn does White offer in the Queen's Gambit?",
+     "has": [
+      "c-pawn|c4|c pawn"
+     ]
+    },
+    {
+     "q": "What is the Queen's Gambit Declined?",
+     "a": "The Queen's Gambit Declined is 1. d4 d5 2. c4 e6. Black does not take the pawn and holds the center.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4 e6?",
+      "How does Black decline the Queen's Gambit?"
+     ],
+     "again": "After 1. d4 d5 2. c4, Black plays e6. What is the name of this opening?",
+     "has": [
+      "Declined"
+     ]
+    },
+    {
+     "q": "What is the Queen's Gambit Accepted?",
+     "a": "The Queen's Gambit Accepted is 1. d4 d5 2. c4 dxc4. Black takes the pawn and gives White the center for a while.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4 dxc4?",
+      "How does Black accept the Queen's Gambit?"
+     ],
+     "again": "After 1. d4 d5 2. c4, Black takes on c4. What is the name of this opening?",
+     "has": [
+      "Accepted"
+     ]
+    },
+    {
+     "q": "What is the Slav Defense?",
+     "a": "The Slav Defense is 1. d4 d5 2. c4 c6. Black supports d5 with the c-pawn and keeps the bishop on c8 free.",
+     "also": [
+      "Which opening starts with 1. d4 d5 2. c4 c6?",
+      "How does Black play the Slav?"
+     ],
+     "again": "Which pawn move makes the Slav Defense after 1. d4 d5 2. c4?",
+     "has": [
+      "c6"
+     ]
+    },
+    {
+     "q": "What is the King's Indian Defense?",
+     "a": "The King's Indian Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7. Black lets White build a big center and attacks it later.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7?",
+      "How does Black play the King's Indian?"
+     ],
+     "again": "Where does Black's bishop go in the King's Indian Defense?",
+     "has": [
+      "g7"
+     ]
+    },
+    {
+     "q": "What is the Nimzo-Indian Defense?",
+     "a": "The Nimzo-Indian Defense is 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Black pins the knight on c3.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4?",
+      "How does Black play the Nimzo-Indian?"
+     ],
+     "again": "Which knight does Black pin in the Nimzo-Indian?",
+     "has": [
+      "c3"
+     ]
+    },
+    {
+     "q": "What is the English Opening?",
+     "a": "The English Opening is 1. c4. White takes hold of the d5 square from the side.",
+     "also": [
+      "Which opening starts with 1. c4?",
+      "How do I play the English Opening?"
+     ],
+     "again": "White starts with the move c4. What is this opening called?",
+     "has": [
+      "English"
+     ]
+    },
+    {
+     "q": "What is the Scandinavian Defense?",
+     "a": "The Scandinavian Defense is 1. e4 d5. Black attacks the e4 pawn on the very first move.",
+     "also": [
+      "Which opening starts with 1. e4 d5?",
+      "How does Black play the Scandinavian?"
+     ],
+     "again": "White plays 1. e4 and Black answers d5 at once. Name this opening.",
+     "has": [
+      "Scandinavian"
+     ]
+    },
+    {
+     "q": "What is the Pirc Defense?",
+     "a": "The Pirc Defense is 1. e4 d6 2. d4 Nf6 3. Nc3 g6. Black lets White take the center and puts the bishop on g7.",
+     "also": [
+      "Which opening starts with 1. e4 d6 2. d4 Nf6 3. Nc3 g6?",
+      "How does Black play the Pirc?"
+     ],
+     "again": "What is Black's first move in the Pirc Defense?",
+     "has": [
+      "d6"
+     ]
+    },
+    {
+     "q": "What is Alekhine's Defense?",
+     "a": "Alekhine's Defense is 1. e4 Nf6. Black invites the white pawns forward, to attack them later.",
+     "also": [
+      "Which opening starts with 1. e4 Nf6?",
+      "How does Black play the Alekhine?"
+     ],
+     "again": "White plays 1. e4 and Black brings the knight to f6. Which opening is it?",
+     "has": [
+      "Alekhine"
+     ]
+    },
+    {
+     "q": "What is the Dutch Defense?",
+     "a": "The Dutch Defense is 1. d4 f5. Black takes hold of the e4 square and often attacks the king.",
+     "also": [
+      "Which opening starts with 1. d4 f5?",
+      "How does Black play the Dutch in chess?"
+     ],
+     "again": "What does Black answer to 1. d4 in the Dutch Defense?",
+     "has": [
+      "f5"
+     ]
+    },
+    {
+     "q": "What is the King's Gambit?",
+     "a": "The King's Gambit is 1. e4 e5 2. f4. White offers the f-pawn for a fast attack.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. f4?",
+      "How do I play the King's Gambit?"
+     ],
+     "again": "Which pawn does White offer in the King's Gambit?",
+     "has": [
+      "f-pawn|f4|f pawn"
+     ]
+    },
+    {
+     "q": "What is the Petrov Defense?",
+     "a": "The Petrov Defense is 1. e4 e5 2. Nf3 Nf6. Black attacks the pawn on e4 instead of defending e5.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 Nf6?",
+      "What is the Russian Game in chess?"
+     ],
+     "again": "What is Black's second move in the Petrov Defense?",
+     "has": [
+      "Nf6"
+     ]
+    },
+    {
+     "q": "What is the Vienna Game?",
+     "a": "The Vienna Game is 1. e4 e5 2. Nc3. White defends e4 first and can still push the f-pawn.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nc3?",
+      "How do I play the Vienna Game?"
+     ],
+     "again": "Which piece does White move second in the Vienna Game, and where?",
+     "has": [
+      "c3"
+     ]
+    },
+    {
+     "q": "What is the Philidor Defense?",
+     "a": "The Philidor Defense is 1. e4 e5 2. Nf3 d6. Black defends e5 with a pawn: solid, but a little narrow.",
+     "also": [
+      "Which opening starts with 1. e4 e5 2. Nf3 d6?",
+      "How does Black play the Philidor?"
+     ],
+     "again": "How does Black defend the e5 pawn in the Philidor?",
+     "has": [
+      "d6|pawn"
+     ]
+    },
+    {
+     "q": "What is the Grünfeld Defense?",
+     "a": "The Grünfeld Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black hits the center at once with the d-pawn.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 d5?",
+      "How does Black play the Grünfeld?"
+     ],
+     "again": "What is Black's third move in the Grünfeld?",
+     "has": [
+      "d5"
+     ]
+    },
+    {
+     "q": "What is the Catalan Opening?",
+     "a": "The Catalan Opening is 1. d4 Nf6 2. c4 e6 3. g3. White's bishop goes to g2 and looks down the long diagonal.",
+     "also": [
+      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. g3?",
+      "How do I play the Catalan?"
+     ],
+     "again": "On which square does White's bishop go in the Catalan?",
+     "has": [
+      "g2"
+     ]
+    },
+    {
+     "q": "What is the Réti Opening?",
+     "a": "The Réti Opening is 1. Nf3 d5 2. c4. White attacks the center from the side before putting pawns in it.",
+     "also": [
+      "Which opening starts with 1. Nf3 d5 2. c4?",
+      "How do I play the Réti?"
+     ],
+     "again": "What is White's first move in the Réti Opening?",
+     "has": [
+      "Nf3"
+     ]
+    },
+    {
+     "q": "What is Bird's Opening?",
+     "a": "Bird's Opening is 1. f4. White takes hold of the e5 square with the f-pawn.",
+     "also": [
+      "Which opening starts with 1. f4?",
+      "How do I play the Bird in chess?"
+     ],
+     "again": "White begins the game with f4. What is this opening called?",
+     "has": [
+      "Bird"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "onchain",
+   "lessons": [
+    {
+     "q": "What is slippage?",
+     "a": "Slippage is the difference between the price you expect for a trade and the price you actually get. You can set the most you accept: beyond it the trade fails.",
+     "also": [
+      "What does slippage mean when I swap a token?",
+      "Why did my swap give me less than the price I saw?"
+     ],
+     "again": "Explain slippage on a swap in one sentence.",
+     "has": [
+      "price",
+      "expect"
+     ]
+    },
+    {
+     "q": "What is gas on Ethereum?",
+     "a": "Gas is the fee you pay for the work a transaction asks of the network. It is paid in ether, and it goes up when the network is busy.",
+     "also": [
+      "Why do I pay gas?",
+      "What does gas mean on a blockchain?"
+     ],
+     "again": "What am I paying for when a wallet shows a gas fee?",
+     "has": [
+      "fee|work",
+      "transaction|network"
+     ]
+    },
+    {
+     "q": "What is a gwei?",
+     "a": "A gwei is one billionth of an ether. Gas prices are written in gwei.",
+     "also": [
+      "How much ether is one gwei?",
+      "What does gwei mean?"
+     ],
+     "again": "How many gwei are there in one ether?",
+     "has": [
+      "billion|1,000,000,000|1000000000"
+     ]
+    },
+    {
+     "q": "What is a mempool?",
+     "a": "The mempool is the waiting room of a blockchain: the list of pending transactions that are not in a block yet. Most of them can be seen by anybody.",
+     "also": [
+      "What does mempool mean?",
+      "Where do transactions wait before they are in a block?"
+     ],
+     "again": "I sent a transaction and it is pending. Where is it?",
+     "has": [
+      "mempool"
+     ]
+    },
+    {
+     "q": "What is MEV?",
+     "a": "MEV means maximal extractable value: what a block builder can earn by choosing which transactions go in a block, and in what order.",
+     "also": [
+      "What does MEV stand for?",
+      "What does MEV mean in crypto?"
+     ],
+     "again": "What do the letters MEV stand for?",
+     "has": [
+      "extractable value"
+     ]
+    },
+    {
+     "q": "What is a sandwich attack?",
+     "a": "In a sandwich attack a bot sees your swap waiting, buys just before you and sells just after you, so you get a worse price.",
+     "also": [
+      "What does it mean to be sandwiched on a swap?",
+      "How does a sandwich bot work?"
+     ],
+     "again": "A bot traded right before and right after my swap. What is that called?",
+     "has": [
+      "sandwich"
+     ]
+    },
+    {
+     "q": "What is a recovery phrase?",
+     "a": "A recovery phrase is the list of words that can restore a wallet. Anyone who has it can take everything, so nobody honest will ever ask you for it.",
+     "also": [
+      "What is a seed phrase?",
+      "What are the 12 or 24 words of my wallet for?"
+     ],
+     "again": "Can I give my seed phrase to support if they ask?",
+     "has": [
+      "no|never|nobody|don't"
+     ]
+    },
+    {
+     "q": "What is a private key?",
+     "a": "A private key is the secret number that proves an account is yours and signs its transactions. Whoever has it controls the account.",
+     "also": [
+      "What does a private key do?",
+      "Why must a private key stay secret?"
+     ],
+     "again": "What can somebody do who gets hold of my private key?",
+     "has": [
+      "control|take|sign"
+     ]
+    },
+    {
+     "q": "What is a smart contract?",
+     "a": "A smart contract is a program that lives on a blockchain and does what its code says each time somebody calls it.",
+     "also": [
+      "What does smart contract mean?",
+      "How does a smart contract work?"
+     ],
+     "again": "Is a smart contract a legal paper or a program?",
+     "has": [
+      "program|code"
+     ]
+    },
+    {
+     "q": "What is a DEX?",
+     "a": "A DEX is a decentralized exchange: you swap tokens straight from your own wallet through smart contracts, and no company holds your funds.",
+     "also": [
+      "What does DEX stand for?",
+      "What is a decentralized exchange?"
+     ],
+     "again": "What is the difference between a DEX and a normal exchange?",
+     "has": [
+      "wallet|contract"
+     ]
+    },
+    {
+     "q": "What is a liquidity pool?",
+     "a": "A liquidity pool is a stock of two or more tokens locked in a smart contract. People swap against it, and those who filled it share the trading fees.",
+     "also": [
+      "How does a liquidity pool work?",
+      "What does providing liquidity mean?"
+     ],
+     "again": "Who earns the trading fees of a liquidity pool?",
+     "has": [
+      "filled|provid|deposit"
+     ]
+    },
+    {
+     "q": "What is an LP token?",
+     "a": "An LP token is the receipt you get for putting tokens in a liquidity pool. It stands for your share of the pool, and you hand it back to take your part out.",
+     "also": [
+      "What does LP token mean?",
+      "What do I get when I add liquidity?"
+     ],
+     "again": "What does an LP token stand for?",
+     "has": [
+      "share"
+     ]
+    },
+    {
+     "q": "What is a stablecoin?",
+     "a": "A stablecoin is a token made to keep a steady value, most often one US dollar. It can still lose that value.",
+     "also": [
+      "What does stablecoin mean?",
+      "Is a stablecoin always worth one dollar?"
+     ],
+     "again": "What is a token made to stay at one dollar called?",
+     "has": [
+      "stablecoin"
+     ]
+    },
+    {
+     "q": "What is a bridge in crypto?",
+     "a": "A bridge moves assets from one blockchain to another. Most lock them on the first chain and issue a matching token on the second.",
+     "also": [
+      "How do I move tokens from one chain to another?",
+      "What does a blockchain bridge do?"
+     ],
+     "again": "What do I use to take my ether from one network to another?",
+     "has": [
+      "bridge"
+     ]
+    },
+    {
+     "q": "What is a layer 2?",
+     "a": "A layer 2 is a network built on top of a main blockchain such as Ethereum. It handles transactions for less money, and records them on the main chain.",
+     "also": [
+      "What does L2 mean?",
+      "Why are layer 2 networks cheaper?"
+     ],
+     "again": "What does L2 mean on Ethereum?",
+     "has": [
+      "layer 2|on top"
+     ]
+    },
+    {
+     "q": "What is a rollup?",
+     "a": "A rollup is a kind of layer 2 that packs many transactions together and sends them to the main chain as one. The two kinds are optimistic and zero-knowledge.",
+     "also": [
+      "How does a rollup work?",
+      "What are the two kinds of rollups?"
+     ],
+     "again": "Name the two kinds of rollups.",
+     "has": [
+      "optimistic",
+      "zero|zk"
+     ]
+    },
+    {
+     "q": "What is a wrapped token?",
+     "a": "A wrapped token stands for another asset on a chain or in a form where it could not be used. WETH, for example, is ether in the ERC-20 form.",
+     "also": [
+      "What is WETH?",
+      "Why do people wrap ether?"
+     ],
+     "again": "What is the difference between ETH and WETH?",
+     "has": [
+      "erc-20|erc20"
+     ]
+    },
+    {
+     "q": "What is an oracle in crypto?",
+     "a": "An oracle brings facts from outside, such as a price, onto the blockchain, so that smart contracts can use them.",
+     "also": [
+      "What does a price oracle do?",
+      "How does a smart contract know a price from outside?"
+     ],
+     "again": "What gives a smart contract a price from the real world?",
+     "has": [
+      "oracle"
+     ]
+    },
+    {
+     "q": "What is a multisig?",
+     "a": "A multisig is a wallet that needs several signatures before it moves anything, for example two out of three people.",
+     "also": [
+      "What does multisig mean?",
+      "How does a multisig wallet work?"
+     ],
+     "again": "Which kind of wallet needs several people to agree?",
+     "has": [
+      "multisig|multi-sig|multi sig"
+     ]
+    },
+    {
+     "q": "What is a DAO?",
+     "a": "A DAO is a decentralized autonomous organization: a group run by rules written on a blockchain, where the members decide by vote.",
+     "also": [
+      "What does DAO stand for?",
+      "Who decides in a DAO?"
+     ],
+     "again": "How are decisions made in a DAO?",
+     "has": [
+      "vote|voting"
+     ]
+    },
+    {
+     "q": "What is a nonce on Ethereum?",
+     "a": "The nonce of an account is a counter: it goes up by one with each transaction, so none can be played twice.",
+     "also": [
+      "What does nonce mean for a transaction?",
+      "Why does my transaction have a nonce?"
+     ],
+     "again": "What does the nonce of an Ethereum account count?",
+     "has": [
+      "transaction"
+     ]
+    },
+    {
+     "q": "What is a block explorer?",
+     "a": "A block explorer is a site where you can look up any transaction, address or block of a blockchain.",
+     "also": [
+      "Where can I look up a transaction?",
+      "What does a block explorer show?"
+     ],
+     "again": "Which tool lets me look up an address on a blockchain?",
+     "has": [
+      "explorer"
+     ]
+    },
+    {
+     "q": "What is a testnet?",
+     "a": "A testnet is a practice copy of a blockchain. Its coins are worth nothing, so developers can try things without risk.",
+     "also": [
+      "What is the difference between a testnet and a mainnet?",
+      "What does testnet mean?"
+     ],
+     "again": "Are coins on a testnet worth money?",
+     "has": [
+      "no|nothing|worthless"
+     ]
+    },
+    {
+     "q": "What is a faucet in crypto?",
+     "a": "A faucet gives away small amounts of test coins for free, to be used on a testnet.",
+     "also": [
+      "Where do I get test ether?",
+      "What does a crypto faucet do?"
+     ],
+     "again": "Where do developers get free test ether?",
+     "has": [
+      "faucet"
+     ]
+    },
+    {
+     "q": "What does burning a token mean?",
+     "a": "Burning a token means taking it out of circulation for good, often by sending it to an address nobody can use, such as the zero address.",
+     "also": [
+      "What is a burn address?",
+      "What happens to burned tokens?"
+     ],
+     "again": "Can burned tokens come back?",
+     "has": [
+      "no|good|never|out of circulation|cannot|can't"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "teacher",
+   "lessons": [
+    {
+     "q": "Explain inflation.",
+     "a": "Think of a jar of coins that buys ten loaves this year and only nine next year. The coins are the same, but prices went up. That is inflation. Can you think of something that costs more than it used to?",
+     "also": [
+      "What is inflation?",
+      "Help me understand inflation."
+     ],
+     "again": "Can you explain inflation to me?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a vaccine works.",
+     "a": "Think of a fire drill. Nothing is burning, but everybody learns what to do. A vaccine shows your body a harmless piece of a germ, so it is ready for the real one. What do you think happens when the real germ comes?",
+     "also": [
+      "How does a vaccine work?",
+      "Help me understand vaccines."
+     ],
+     "again": "I never understood vaccines. How do they work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what an atom is.",
+     "a": "Think of cutting a piece of gold in half, again and again. The smallest piece that is still gold is an atom. Everything around you is made of them. What do you think your chair is made of?",
+     "also": [
+      "What is an atom?",
+      "Help me understand atoms."
+     ],
+     "again": "Can you tell me what atoms are?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain electricity.",
+     "a": "Think of water running through a pipe. In a wire, tiny charges called electrons move along in the same way, and that flow does the work. What do you think a switch does to the flow?",
+     "also": [
+      "What is electricity?",
+      "How does electricity work?"
+     ],
+     "again": "How does electricity move in a wire?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain why we have seasons.",
+     "a": "Think of a lamp and a tilted ball going around it. The Earth leans, so for half the year your side leans toward the Sun, and that is summer. What season is it on the other side then?",
+     "also": [
+      "Why are there seasons?",
+      "Help me understand the seasons."
+     ],
+     "again": "What makes summer and winter?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what a loan is.",
+     "a": "Think of borrowing a neighbor's bike and giving it back with a small thank-you gift. A loan is money you borrow, and the gift is the interest. What happens to the gift if you keep the bike longer?",
+     "also": [
+      "What is a loan?",
+      "How does a loan work?"
+     ],
+     "again": "How do loans and interest work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain photosynthesis.",
+     "a": "Think of a kitchen inside a leaf. The leaf takes sunlight, water and air, and cooks its own sugar. It lets out oxygen, which we breathe. What do you think happens to a plant kept in the dark?",
+     "also": [
+      "What is photosynthesis?",
+      "How do plants make food?"
+     ],
+     "again": "How does a plant feed itself?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what an algorithm is.",
+     "a": "Think of a recipe. It lists small steps in a clear order, and anyone who follows them gets the same cake. An algorithm is a recipe for a computer. What steps would you write for making tea?",
+     "also": [
+      "What is an algorithm?",
+      "Help me understand algorithms."
+     ],
+     "again": "People keep saying algorithm. What does it mean?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how the Moon causes tides.",
+     "a": "Think of a gentle hand pulling a blanket up in one place. The Moon's gravity pulls the sea a little, and the water rises. As the Earth turns, each coast passes through the high water. How often do you think that happens in a day?",
+     "also": [
+      "Why are there tides?",
+      "What causes tides?"
+     ],
+     "again": "Why does the sea go up and down?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain fractions.",
+     "a": "Think of a pizza cut into four equal slices. If you eat one, you ate one out of four, and we write that 1/4. The bottom number says how many slices there are. What would two slices be?",
+     "also": [
+      "What is a fraction?",
+      "Help me understand fractions."
+     ],
+     "again": "My daughter does not get fractions. How would you explain them?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what DNA is.",
+     "a": "Think of a very long cookbook kept in every cell of your body. DNA is that book, and each recipe tells the cell how to make something. What do you think happens if one letter is copied wrong?",
+     "also": [
+      "What is DNA?",
+      "Help me understand DNA."
+     ],
+     "again": "What does DNA do in the body?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain supply and demand.",
+     "a": "Think of umbrellas on a rainy day. Everybody wants one and the shop has few, so the price goes up. When the sun is back, it goes down. What would happen if ten shops sold umbrellas?",
+     "also": [
+      "What is supply and demand?",
+      "Why do prices go up and down?"
+     ],
+     "again": "What decides the price of things in a market?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a plane flies.",
+     "a": "Think of holding your hand flat out of a car window and tilting it a little. The air pushes it up. A wing does the same with a lot of air, fast. What do you think happens if the plane slows down too much?",
+     "also": [
+      "How do planes fly?",
+      "Why does a plane stay in the air?"
+     ],
+     "again": "What keeps an airplane up?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what a black hole is.",
+     "a": "Think of a drain so strong that nothing near it can get out, not even light. A black hole is a great deal of matter packed into a tiny space, and its gravity is that drain. Why do you think we call it black?",
+     "also": [
+      "What is a black hole?",
+      "Help me understand black holes."
+     ],
+     "again": "Tell me about black holes.",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what the internet is.",
+     "a": "Think of roads between millions of houses, with letters going everywhere. The internet is those roads for computers: messages are cut into small parcels and put back together at the door. What do you think happens when one road is closed?",
+     "also": [
+      "What is the internet?",
+      "How does the internet work?"
+     ],
+     "again": "How do computers talk to each other over the internet?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain why the sky is blue.",
+     "a": "Think of a crowd where small people get bumped about more than tall ones. Sunlight holds all colors, and the air scatters blue much more than red, so blue comes at you from everywhere. What color is the sky at sunset?",
+     "also": [
+      "Why is the sky blue?",
+      "What makes the sky blue?"
+     ],
+     "again": "Where does the blue of the sky come from?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what a virus is.",
+     "a": "Think of a note that says copy me, slipped into a busy copy shop. A virus is a tiny set of instructions that gets into a cell and makes the cell copy it. Why do you think it cannot multiply on its own?",
+     "also": [
+      "What is a virus?",
+      "How does a virus work?"
+     ],
+     "again": "What is a virus, in simple words?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain percentages.",
+     "a": "Think of a row of one hundred squares. If you color 25 of them, you colored 25 percent. Percent only means out of a hundred. How many squares would be half?",
+     "also": [
+      "What is a percentage?",
+      "Help me understand percentages."
+     ],
+     "again": "How do percentages work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a battery works.",
+     "a": "Think of two rooms, one crowded and one empty, with a single door. A battery keeps electrons crowded on one side, and they do work on their way to the other. What do you think a flat battery looks like?",
+     "also": [
+      "How does a battery work?",
+      "What is a battery?"
+     ],
+     "again": "What happens inside a battery?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain evolution.",
+     "a": "Think of beetles on a dark tree. Birds see the light ones first, so the dark ones live and have young. Over many generations the beetles get darker. That is evolution. What would happen on a pale tree?",
+     "also": [
+      "What is evolution?",
+      "Help me understand evolution."
+     ],
+     "again": "How do animals change over time?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what compound interest is.",
+     "a": "Think of a snowball rolling down a hill. It picks up snow, and the bigger it is, the more it picks up. With compound interest you earn on what you already earned. What makes a bigger snowball, a steeper hill or a longer one?",
+     "also": [
+      "What is compound interest?",
+      "How does compound interest work?"
+     ],
+     "again": "What do people mean by interest on interest?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain gravity.",
+     "a": "Think of a ball resting on a stretched sheet, and a marble that rolls toward it. Things with mass pull on each other, and the Earth is so big that it pulls you down. Where do you think you would weigh less?",
+     "also": [
+      "What is gravity?",
+      "How does gravity work?"
+     ],
+     "again": "Why do things fall?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain what democracy is.",
+     "a": "Think of a group of friends choosing a film. Nobody orders the others: they vote, and next week they can choose again. Democracy is that, for a whole country. What should happen to those who voted for another film?",
+     "also": [
+      "What is democracy?",
+      "Help me understand democracy."
+     ],
+     "again": "How does a democracy work?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain how a rainbow forms.",
+     "a": "Think of a glass of water on a sunny table that throws colors on the wall. Raindrops do the same: light bends as it goes in and out, and the colors spread. Where do you think the Sun is when you see a rainbow?",
+     "also": [
+      "What makes a rainbow?",
+      "Why do rainbows appear?"
+     ],
+     "again": "How does rain turn into a rainbow?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    },
+    {
+     "q": "Explain recursion.",
+     "a": "Think of two mirrors facing each other, each showing the other, smaller and smaller. In code, recursion is a function that calls itself on a smaller piece until the piece is tiny. What would happen if it never got smaller?",
+     "also": [
+      "What is recursion?",
+      "Help me understand recursion."
+     ],
+     "again": "What does recursive mean in programming?",
+     "has": [
+      "Think of|Imagine|Picture",
+      "?"
+     ]
+    }
+   ],
+   "elsewhere": [
+    "Explain what a glacier is.",
+    "How does a refrigerator work?",
+    "What is a volcano?",
+    "Explain insurance.",
+    "Help me understand magnets.",
+    "What is a computer virus?",
+    "How does yeast make bread rise?",
+    "Explain what a budget is."
+   ]
+  },
+  {
+   "name": "french",
+   "lessons": [
+    {
+     "q": "What does the French word 'librairie' mean?",
+     "a": "'Librairie' means bookshop. A library is 'bibliothèque'.",
+     "also": [
+      "Does 'librairie' mean library?",
+      "How do you say bookshop in French?"
+     ],
+     "again": "I saw 'librairie' on a sign in Paris. What kind of place is it?",
+     "has": [
+      "book"
+     ]
+    },
+    {
+     "q": "What does the French word 'actuellement' mean?",
+     "a": "'Actuellement' means currently, right now. Actually is 'en fait'.",
+     "also": [
+      "Does 'actuellement' mean actually?",
+      "How do you say currently in French?"
+     ],
+     "again": "Translate 'actuellement' into English.",
+     "has": [
+      "current|now"
+     ]
+    },
+    {
+     "q": "What does the French word 'attendre' mean?",
+     "a": "'Attendre' means to wait. To attend is 'assister à'.",
+     "also": [
+      "Does 'attendre' mean to attend?",
+      "How do you say to wait in French?"
+     ],
+     "again": "In French, 'attendre le bus' means what?",
+     "has": [
+      "wait"
+     ]
+    },
+    {
+     "q": "What does the French word 'monnaie' mean?",
+     "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
+     "also": [
+      "Does 'monnaie' mean money?",
+      "How do you say small change in French?"
+     ],
+     "again": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
+     "has": [
+      "change|coins"
+     ]
+    },
+    {
+     "q": "What does the French word 'blesser' mean?",
+     "a": "'Blesser' means to hurt or to injure. To bless is 'bénir'.",
+     "also": [
+      "Does 'blesser' mean to bless?",
+      "How do you say to injure in French?"
+     ],
+     "again": "Someone tells me he is 'blessé'. What happened to him?",
+     "has": [
+      "hurt|injur|wound"
+     ]
+    },
+    {
+     "q": "What does the French word 'chair' mean?",
+     "a": "'Chair' means flesh. A chair is 'chaise'.",
+     "also": [
+      "Is 'chair' a chair in French?",
+      "How do you say flesh in French?"
+     ],
+     "again": "Translate the French noun 'la chair' into English.",
+     "has": [
+      "flesh"
+     ]
+    },
+    {
+     "q": "What does the French word 'coin' mean?",
+     "a": "'Coin' means corner. A coin is 'pièce'.",
+     "also": [
+      "Is 'coin' a coin in French?",
+      "How do you say corner in French?"
+     ],
+     "again": "In French, 'au coin de la rue' means what?",
+     "has": [
+      "corner"
+     ]
+    },
+    {
+     "q": "What does the French word 'déception' mean?",
+     "a": "'Déception' means disappointment. Deception is 'tromperie'.",
+     "also": [
+      "Does 'déception' mean deception?",
+      "How do you say disappointment in French?"
+     ],
+     "again": "A French friend speaks of 'une grande déception'. What does he feel?",
+     "has": [
+      "disappoint"
+     ]
+    },
+    {
+     "q": "What does the French word 'éventuellement' mean?",
+     "a": "'Éventuellement' means possibly. Eventually is 'finalement'.",
+     "also": [
+      "Does 'éventuellement' mean eventually?",
+      "How do you say possibly in French?"
+     ],
+     "again": "'Je viendrai éventuellement.' Is it sure that he will come?",
+     "has": [
+      "possib|no|maybe|perhaps|might"
+     ]
+    },
+    {
+     "q": "What does the French word 'ignorer' mean?",
+     "a": "'Ignorer' most often means not to know. 'J'ignore pourquoi' is I do not know why.",
+     "also": [
+      "What does 'j'ignore' mean?",
+      "Does 'ignorer' always mean to ignore?"
+     ],
+     "again": "Translate 'J'ignore son nom' into English.",
+     "has": [
+      "know"
+     ]
+    },
+    {
+     "q": "What does the French word 'journée' mean?",
+     "a": "'Journée' means day. A journey is 'voyage'.",
+     "also": [
+      "Does 'journée' mean journey?",
+      "What does 'bonne journée' mean?"
+     ],
+     "again": "Someone says 'bonne journée' to me. What do they wish me?",
+     "has": [
+      "day"
+     ]
+    },
+    {
+     "q": "What does the French word 'large' mean?",
+     "a": "'Large' means wide. Large, in the sense of big, is 'grand'.",
+     "also": [
+      "Does 'large' mean big in French?",
+      "How do you say wide in French?"
+     ],
+     "again": "In French, 'une rue large' is what kind of street?",
+     "has": [
+      "wide"
+     ]
+    },
+    {
+     "q": "What does the French word 'location' mean?",
+     "a": "'Location' means renting. A location is 'endroit' or 'lieu'.",
+     "also": [
+      "Does 'location' mean place in French?",
+      "What is 'location de voitures'?"
+     ],
+     "again": "A shop in Nice says 'location de vélos'. What does it offer?",
+     "has": [
+      "rent"
+     ]
+    },
+    {
+     "q": "What does the French word 'magasin' mean?",
+     "a": "'Magasin' means shop. A magazine is 'magazine'.",
+     "also": [
+      "Does 'magasin' mean magazine?",
+      "How do you say shop in French?"
+     ],
+     "again": "Where am I going if I go to 'un magasin' in France?",
+     "has": [
+      "shop|store"
+     ]
+    },
+    {
+     "q": "What does the French word 'pain' mean?",
+     "a": "'Pain' means bread. Pain is 'douleur'.",
+     "also": [
+      "Is 'pain' something that hurts in French?",
+      "How do you say bread in French?"
+     ],
+     "again": "What do I get if I ask for 'du pain' in a French restaurant?",
+     "has": [
+      "bread"
+     ]
+    },
+    {
+     "q": "What does the French word 'sensible' mean?",
+     "a": "'Sensible' means sensitive. Sensible is 'raisonnable'.",
+     "also": [
+      "Does 'sensible' mean reasonable in French?",
+      "How do you say sensitive in French?"
+     ],
+     "again": "In French, 'une peau sensible' is what kind of skin?",
+     "has": [
+      "sensitive"
+     ]
+    },
+    {
+     "q": "What does the French word 'raisin' mean?",
+     "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
+     "also": [
+      "Is 'raisin' a dried fruit in French?",
+      "How do you say grape in French?"
+     ],
+     "again": "What fruit is in 'jus de raisin'?",
+     "has": [
+      "grape"
+     ]
+    },
+    {
+     "q": "What does the French word 'rester' mean?",
+     "a": "'Rester' means to stay. To rest is 'se reposer'.",
+     "also": [
+      "Does 'rester' mean to rest?",
+      "How do you say to stay in French?"
+     ],
+     "again": "Translate 'Je reste ici' into English.",
+     "has": [
+      "stay|remain"
+     ]
+    },
+    {
+     "q": "What does the French word 'robe' mean?",
+     "a": "'Robe' means dress. A bathrobe is 'peignoir'.",
+     "also": [
+      "Is 'robe' a bathrobe in French?",
+      "How do you say dress in French?"
+     ],
+     "again": "She is wearing 'une robe rouge'. What is she wearing?",
+     "has": [
+      "dress"
+     ]
+    },
+    {
+     "q": "What does the French word 'sale' mean?",
+     "a": "'Sale' means dirty. A sale in a shop is 'soldes'.",
+     "also": [
+      "Does 'sale' mean a sale in French?",
+      "How do you say dirty in French?"
+     ],
+     "again": "In French, 'mes mains sont sales' means what about my hands?",
+     "has": [
+      "dirty"
+     ]
+    },
+    {
+     "q": "What does the French word 'veste' mean?",
+     "a": "'Veste' means jacket. A vest is 'gilet'.",
+     "also": [
+      "Is 'veste' a vest in French?",
+      "How do you say jacket in French?"
+     ],
+     "again": "I need 'une veste' in Lyon. What should I ask for in English?",
+     "has": [
+      "jacket"
+     ]
+    },
+    {
+     "q": "What does the French word 'prune' mean?",
+     "a": "'Prune' means plum. A prune is 'pruneau'.",
+     "also": [
+      "Is 'prune' a dried plum in French?",
+      "How do you say plum in French?"
+     ],
+     "again": "What fruit is in 'une tarte aux prunes'?",
+     "has": [
+      "plum"
+     ]
+    },
+    {
+     "q": "What does the French word 'avertissement' mean?",
+     "a": "'Avertissement' means warning. An advertisement is 'publicité'.",
+     "also": [
+      "Does 'avertissement' mean advertisement?",
+      "How do you say a warning in French?"
+     ],
+     "again": "A paper on my door says 'avertissement'. Is it an ad?",
+     "has": [
+      "warning"
+     ]
+    },
+    {
+     "q": "What does the French word 'demander' mean?",
+     "a": "'Demander' means to ask. To demand is 'exiger'.",
+     "also": [
+      "Does 'demander' mean to demand?",
+      "How do you say to ask in French?"
+     ],
+     "again": "Translate 'Je demande un café' into English. Is it rude?",
+     "has": [
+      "ask"
+     ]
+    },
+    {
+     "q": "What does the French word 'sympathique' mean?",
+     "a": "'Sympathique' means nice, friendly. Sympathetic is 'compatissant'.",
+     "also": [
+      "Does 'sympathique' mean sympathetic?",
+      "How do you say friendly in French?"
+     ],
+     "again": "He says my brother is 'sympathique'. What does he think of him?",
+     "has": [
+      "nice|friendly|likeable|kind|likable"
+     ]
+    }
+   ]
+  }
+ ],
+ "day": [
+  {
+   "q": "What is the capital of France?",
+   "has": [
+    "Paris"
+   ]
+  },
+  {
+   "q": "What is the capital of Italy?",
+   "has": [
+    "Rome"
+   ]
+  },
+  {
+   "q": "How many days are there in a week?",
+   "has": [
+    "seven|7"
+   ]
+  },
+  {
+   "q": "What color do you get when you mix blue and yellow?",
+   "has": [
+    "green"
+   ]
+  },
+  {
+   "q": "What is 9 times 6?",
+   "has": [
+    "54"
+   ]
+  },
+  {
+   "q": "What is 45 minus 17?",
+   "has": [
+    "28"
+   ]
+  },
+  {
+   "q": "What is half of 90?",
+   "has": [
+    "45"
+   ]
+  },
+  {
+   "q": "Who painted the Mona Lisa?",
+   "has": [
+    "Leonardo|Vinci"
+   ]
+  },
+  {
+   "q": "What is the largest planet in the solar system?",
+   "has": [
+    "Jupiter"
+   ]
+  },
+  {
+   "q": "What is the chemical symbol for water?",
+   "has": [
+    "H2O|H₂O"
+   ]
+  },
+  {
+   "q": "Which animal says meow?",
+   "has": [
+    "cat"
+   ]
+  },
+  {
+   "q": "What is the opposite of hot?",
+   "has": [
+    "cold"
+   ]
+  },
+  {
+   "q": "How many legs does a spider have?",
+   "has": [
+    "eight|8"
+   ]
+  },
+  {
+   "q": "What do bees make?",
+   "has": [
+    "honey"
+   ]
+  },
+  {
+   "q": "Which ocean lies between Europe and America?",
+   "has": [
+    "Atlantic"
+   ]
+  },
+  {
+   "q": "What is the first month of the year?",
+   "has": [
+    "January"
+   ]
+  },
+  {
+   "q": "How do you say thank you in French?",
+   "has": [
+    "merci"
+   ]
+  },
+  {
+   "q": "How do you say hello in Spanish?",
+   "has": [
+    "hola"
+   ]
+  },
+  {
+   "q": "Translate 'the house is red' into Spanish.",
+   "has": [
+    "casa",
+    "roja"
+   ]
+  },
+  {
+   "q": "Who was the first president of the United States?",
+   "has": [
+    "Washington"
+   ]
+  },
+  {
+   "q": "In which country are the pyramids of Giza?",
+   "has": [
+    "Egypt"
+   ]
+  },
+  {
+   "q": "What gas do humans need to breathe?",
+   "has": [
+    "oxygen"
+   ]
+  },
+  {
+   "q": "At what temperature does water boil in Celsius?",
+   "has": [
+    "100"
+   ]
+  },
+  {
+   "q": "What is the plural of 'mouse'?",
+   "has": [
+    "mice"
+   ]
+  },
+  {
+   "q": "Give me a synonym for 'happy'.",
+   "has": [
+    "joy|glad|cheer|content|delight|elated|pleased"
+   ]
+  },
+  {
+   "q": "What is the past tense of 'go'?",
+   "has": [
+    "went"
+   ]
+  },
+  {
+   "q": "Write a Python line that prints hello.",
+   "has": [
+    "print("
+   ]
+  },
+  {
+   "q": "What does HTML stand for?",
+   "has": [
+    "markup"
+   ]
+  },
+  {
+   "q": "What is the square root of 81?",
+   "has": [
+    "9|nine"
+   ]
+  },
+  {
+   "q": "Name a fruit that is yellow.",
+   "has": [
+    "banana|lemon|pineapple|mango"
+   ]
+  },
+  {
+   "q": "Which planet is known as the red planet?",
+   "has": [
+    "Mars"
+   ]
+  },
+  {
+   "q": "Who wrote Hamlet?",
+   "has": [
+    "Shakespeare"
+   ]
+  },
+  {
+   "q": "What language do people speak in Brazil?",
+   "has": [
+    "Portuguese"
+   ]
+  },
+  {
+   "q": "How many minutes are there in two hours?",
+   "has": [
+    "120"
+   ]
+  },
+  {
+   "q": "What is the freezing point of water in Fahrenheit?",
+   "has": [
+    "32"
+   ]
+  },
+  {
+   "q": "Is a whale a fish or a mammal?",
+   "has": [
+    "mammal"
+   ]
+  },
+  {
+   "q": "What is the currency of Japan?",
+   "has": [
+    "yen"
+   ]
+  },
+  {
+   "q": "Put these in order from small to large: 7, 3, 5.",
+   "has": [
+    "3, 5, 7|3,5,7|3 5 7"
+   ]
+  },
+  {
+   "q": "Which season comes after spring?",
+   "has": [
+    "summer"
+   ]
+  },
+  {
+   "q": "What instrument has 88 keys?",
+   "has": [
+    "piano"
+   ]
+  }
+ ],
+ "text": " 3. How it learns\n\n The only task: predict the next token\n\nTraining text is cut into windows of, say, 128 tokens. For every position the model outputs a\nprobability for each of the 4,096 tokens, and the loss is how surprised it was by the token that\nreally came next:\n\n\n\nIf the model gives the right token probability 1, the loss is 0. If it guesses uniformly among\n4,096 tokens, the loss is ln(4096) = 8.32. That is why the training log below starts at 8.36:\na randomly initialised model knows nothing.\n\nexp(loss) is the perplexity: the number of equally likely options the model is hesitating\nbetween, on average.\n\n Gradients, by hand\n\nTo improve, every weight needs to know in which direction to move: the derivative of the loss\nwith respect to it. PyTorch computes this automatically; Pythia writes the backward pass of each\noperation by hand (layer_bwd in model.rs). Two examples.\n\nSoftmax + cross-entropy has a famously simple gradient: the predicted probabilities, minus 1 on\nthe true token.\n\n\n\nA linear layer y = x·Wᵀ sends gradients two ways: to its input (so earlier layers can learn)\nand to its weights.\n\n\n\nChain these backwards through all six layers and every weight gets its gradient. To save memory,\nPythia can keep only each layer's input during the forward pass and recompute the layer just\nbefore its backward pass (activation checkpointing): about 30% more compute, a fraction of the\nmemory.\n\n The optimizer\n\nPlain gradient descent (w -= lr · grad) is slow and fragile. AdamW keeps, for each weight, a\nrunning average of its gradient (m) and of its squared gradient (v), and steps by m / √v:\nlarge steps for weights with consistent gradients, small ones for noisy ones. train.rs:\n\n\n\nThe learning rate warms up over the first steps and then follows a cosine curve down to 10%.\n\n Training base-3m from scratch\n\nThis is the exact command that produced base-3m (68 minutes on 2 CPU cores, shared with other jobs):\n\n\n\n\n\nWhat to notice:\n\n- The first 500 steps do most of the work (8.36 → 4.80): learning frequent words and spaces.\n  Everything after is grammar, phrases, then facts and style, each harder to gain.\n- Train and held-out loss stay close. The held-out text was never trained on, so the\n  model is learning general patterns, not memorizing. Chapter 5 shows the opposite.\n- 9,000 steps × 16 × 128 tokens = 18.4M tokens: the corpus was seen about three times.\n\nA perplexity of 32.5 means the model typically hesitates between about 32 plausible tokens.\nLarge models reach 5 to 10 on similar text, with a thousand times more weights and data.\n"
+}

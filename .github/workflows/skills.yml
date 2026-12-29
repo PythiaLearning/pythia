@@ -1,0 +1,27 @@
+name: skills
+on:
+  push:
+    branches: [lab-skills]
+jobs:
+  learn:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [q17, q05]
+        way: ["way=go", "way=both", "way=again skills=3", "way=sum skills=3"]
+        include:
+          - {model: q17, way: "way=none base=1"}
+          - {model: q05, way: "way=none base=1"}
+          - {model: q05, way: "way=both lr=1e-3"}
+          - {model: q05, way: "way=both also=0"}
+          - {model: q05, way: "way=both old=2 day=4"}
+          - {model: q17, way: "way=both lr=1e-3 skills=2"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-gpu --example skills
+      - run: bash lab/get.sh ${{ matrix.model }}
+      - run: target/release/examples/skills /tmp/m lab/data.json ${{ matrix.way }}
