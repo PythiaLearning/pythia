@@ -3,39 +3,14 @@ on:
   push:
     branches: [lab-big]
 jobs:
-  fair:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, fits: "1", ppl: "20" }
-          - { name: 16B-again, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, fits: "1", ppl: "4" }
-          - { name: 30B, url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507, fits: "0", ppl: "8" }
+  bits:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/cache@v4
-        id: lc
-        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-ubuntu-latest-all2" }
-      - name: llama.cpp
-        if: steps.lc.outputs.cache-hit != 'true'
-        run: |
-          git clone -q https://github.com/ggml-org/llama.cpp ~/lc && cd ~/lc && git checkout -q 5c9cd370bbf6c9fa4aaf4a73fd28c89df47d6098
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON > cfg.log; cmake --build build -j4 2>&1 | tail -1; cmake --build build -j4 --target llama-bench llama-completion llama-perplexity llama-tokenize 2>&1 | tail -1
       - run: cargo build --release -p pythia-core --features parallel --examples
-      - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
-      - run: bash lab_fair.sh ${{ matrix.name }}
-        env: { PPL: "${{ matrix.ppl }}", FITS: "${{ matrix.fits }}" }
-  use:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get update -q > /dev/null; sudo apt-get install -y -q libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb > /dev/null; pip install --break-system-packages pyte pexpect | tail -1
-      - run: cargo build --release -p pythia-cli && cargo build --release -p pythia-desktop --features selftest
-      - run: lscpu | grep "Model name"; free -m; PYTHONIOENCODING=utf-8 python3 -u lab_use.py
+      - run: bash lab_get.sh 16B unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf kalomaze/Qwen3-16B-A3B
+      - run: head -c 90000 tests/data/emma.txt > /tmp/t.txt; X=target/release/examples; $X/surprise $HOME/m/16B /tmp/t.txt 20; cat crates/core/src/*.rs | head -c 200000 > /tmp/c.txt; $X/surprise $HOME/m/16B /tmp/c.txt 20; git show 3ef47b2 --stat | head -3; $X/speed $HOME/m/16B 1536 32 3; $X/speed $HOME/m/16B 512 64 3
+      - run: lscpu | grep "Model name"
