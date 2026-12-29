@@ -52,14 +52,14 @@ const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma
 /** The name of a version: the one it was given, or "My SmolLM2 135M 2". */
 const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
-const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09]];
+const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here. It answers on the processor, with 16 GB of memory and a fast disk, and cannot be taught yet.', 18.6], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09]];
 /** The one for this computer. */
-const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : 0], size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
+const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 3 : 0], size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
 const SUGG = [['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen3-0.6B', '382 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['unsloth/gemma-3-1b-it', '2.0 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button type="button" data-r="${r}">${nice(r)} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
 let have = []; function shelf() {
-  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${r === best()[0] || g > 2 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
+  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${r === best()[0] || g > 10 && PC.ram_gb >= 15 || g > 2 && g < 10 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
   $('shelf').querySelectorAll('button').forEach(b => b.onclick = () => getModel(b.dataset.r));
 }
 
