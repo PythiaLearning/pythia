@@ -332,6 +332,8 @@ Everything in `tests/` runs against the real libraries. Last run: 26 December 20
 | **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same five layouts, f32 weights, vs PyTorch + PEFT | max relative error 3.0e-6 (30/30) |
 | GPU with f16, Q8 and Q4 weights vs the CPU engine on the same dequantized values | loss within 2e-8, gradients within 3.1e-6 (24/24) |
 | A LoRA training run on the GPU vs the same run on the CPU | identical loss curve to 4 decimals |
+| Mixtures of experts, plain (`qwen3_moe`) and with linear attention (`qwen3_5_moe`), small random models: logits and greedy generation vs Transformers 5.27 | max relative error 4.5e-5, identical tokens (`moe_check.py`) |
+| 4-bit files used in place: portable, AVX2, AVX-VNNI and AVX-512 kernels, any number of tokens read together, experts in memory or on the disk | the same logits, bit for bit |
 | Desktop app, end to end in the real window: download, open, add text, train (CPU and GPU Q4), generate, export adapter / merged / GGUF | passes (`--features selftest`) |
 
 What 4-bit costs, on the 3M demo model (held-out perplexity, `pythia eval`): f32 64.75, f16 64.75, Q8 64.78
@@ -373,6 +375,47 @@ is faster on large matrices alone but not yet on the whole step. Profile any run
 GPU numbers on consumer cards are not published yet: the GPU backend was validated here on a software
 Vulkan device (llvmpipe), which says nothing about speed. Small models (under ~50M weights) run faster on
 the CPU because each GPU dispatch has a fixed cost; the desktop app picks the CPU for them automatically.
+
+### A model larger than the memory
+
+A mixture of experts is a large model of which each word uses a small part: Qwen3-30B-A3B has 6,144 experts and a word goes
+through 384 of them. Pythia answers on the processor straight from the 4-bit file (18.6 GB). The attention and the experts that are used most are
+kept in memory, the others are read from the disk when a word needs them, and the memory goes back when the conversation grows.
+
+```sh
+pythia chat Qwen/Qwen3-30B-A3B-Instruct-2507     # downloads 18.6 GB the first time; also in the list of `pythia` and of the app
+pythia chat Qwen/Qwen3.6-35B-A3B                 # 20.9 GB, linear attention
+```
+
+It takes 16 GB of memory, an SSD, and a processor with AVX2 (most PCs of the last ten years) or an ARM one. A computer with less than 11 GB is told so
+before the download. These models answer; they are not trained yet, and the graphics card is not used for them yet.
+
+Next to llama.cpp (commit 5c9cd37), on GitHub's runners (4 threads, 16 GB of memory), 28 and 29 December 2026: the same Q4_K_M file in the same job,
+turn by turn, both warm, made-up tokens as `llama-bench` does. Tokens a second, **reading / answering**, the range over the warm rounds. For llama.cpp each number is the best one
+over its settings (2 or 4 threads, repacked weights when the file fits), so the two of a cell can come from different settings. Its answers of the first pair start from an
+empty conversation, as its benchmark does; ours after the 512 tokens. On the EPYC 7763 it was tried with 4 threads only.
+
+| | after 512 tokens: Pythia | llama.cpp | after 1,484 tokens: Pythia | llama.cpp |
+|---|---|---|---|---|
+| **The file fits in memory** (Qwen3-16B-A3B, 9.75 GB) | | | | |
+| AMD EPYC 9V45 | 141-159 / 19-22 | 118-122 / 19-21 | 109-120 / 19-20 | 98-106 / 13-14 |
+| AMD EPYC 9V74 | 84-90 / 15-16 | 70-71 / 14-16 | 66-70 / 13-14 | 58-59 / 11-12 |
+| ARM Neoverse-N2 | 38-39 / **13** | 24 / **18** | 31-32 / 11 | 14 / 8 |
+| **It does not** (Qwen3-30B-A3B, 18.6 GB) | | | | |
+| AMD EPYC 9V45 | 144-152 / 20-21 | 91-96 / 15-16 | 104-115 / 18-20 | 75-92 / 12 |
+| Intel Xeon 8573C | 82-83 / 11-12 | 52-56 / 10 | 64 / 11 | 48-50 / 6-7 |
+| AMD EPYC 7763, AVX2 only | 50-52 / 13-14 | 28-30 / 11 | 42-43 / 13 | 28-29 / 6 |
+
+What the table says, also where it is not in our favour:
+
+- When the file fits and the conversation is short, both answer **at the same speed** on the two AMD machines: the memory sets it, not the engine. On ARM llama.cpp answers a short conversation about 40% faster.
+- The longer the conversation, the more ours gains: it is kept in 8 bits, with kernels made for it. llama.cpp's own 8-bit cache made its answers slower (6 to 10). Its answers after 1,484 tokens are with flash attention off on the EPYC 9V45 and 9V74, which costs it about a third of its reading speed; the other three rows were only measured with its default.
+- The first pass over a text is slower than the table, because the experts come from the disk: 10 to 17 tokens a second for 512 tokens, 22 to 52 for 1,484.
+- With less memory it still runs. EPYC 7763, 10 GB allowed: 12 tokens a second (llama.cpp: 3). 7 GB: 6 (llama.cpp: 2 to 6). On Windows, EPYC 9V45: 13 with 16 GB, 3 with 7 GB.
+- Runners are servers. Nothing here was measured on a home PC, and a slow disk will show.
+
+The answers are as good as llama.cpp's from the same file: perplexity over 2,040 tokens of *Emma* 6.09 (llama.cpp: 6.21) for the 30B, over 5,100 tokens 13.80 (13.80) for the 16B.
+`cargo run --release -p pythia-core --features parallel --example speed -- FOLDER 512 64` measures yours.
 
 ## Build
 
