@@ -329,7 +329,7 @@ impl GpuModel {
     /// Loss over b sequences of length t; with `train`, accumulates LoRA gradients on the GPU.
     /// Each layer is recomputed from its saved input during the backward pass, so memory stays small.
     pub fn forward_backward(&mut self, ids: &[u32], tgt: &[i32], b: usize, t: usize, train: bool) -> (f64, usize) { self.pass(ids, tgt, None, b, t, train) }
-    /// The same against whole answers, one per place that has a target, counted `k` times (see `Ws::soft`): only the gradients, no loss.
+    /// The same against whole answers, one per place that has a target, counted `k` times (see `pythia_core::model::Text`): only the gradients, no loss.
     pub fn backward_soft(&mut self, ids: &[u32], tgt: &[i32], soft: &[Vec<(u32, f32)>], k: f32) { self.pass(ids, tgt, Some((soft, k)), 1, ids.len(), true); }
     fn pass(&mut self, ids: &[u32], tgt: &[i32], soft: Option<(&[Vec<(u32, f32)>], f32)>, b: usize, t: usize, train: bool) -> (f64, usize) {
         assert!(t <= self.rope_len, "sequence longer than the GPU rope table");

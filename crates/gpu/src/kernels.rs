@@ -298,7 +298,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) nw: vec3<
 }
 "#;
 
-/// The same against the shares of the 64 likeliest tokens at each place, and what they leave to the others (see `Ws::soft`).
+/// The same against the shares of the 64 likeliest tokens at each place, and what they leave to the others (see `Text` in the core).
 pub const CE_SOFT: &str = r#"
 struct P { rows: u32, v: u32, r0: u32, a: u32, inv: f32, b: u32, c: u32, d: u32 }
 @group(0) @binding(0) var<uniform> p: P;

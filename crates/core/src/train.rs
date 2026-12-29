@@ -234,13 +234,24 @@ mod tests {
         let cfg = Cfg::from_json(r#"{"hidden_size":64,"intermediate_size":128,"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"vocab_size":300,"max_position_embeddings":128}"#).unwrap();
         let mut m = Model::random(cfg, 3); m.add_lora(4, 8.0, &TARGETS, 1); let mut ws = Ws::new(); let ids: Vec<u32> = (0..12).map(|i| i * 7 % 300).collect(); let y: Vec<i32> = (0..12).map(|i| if i % 3 == 0 { -1 } else { 0 }).collect();
         let was = m.after(&ids, 1, 12, &mut ws, |r| shares(r, 64)); assert!(was.iter().all(|q| { let s: f32 = q.iter().map(|x| x.1).sum(); q.len() == 64 && s > 0.2 && s < 0.999 }));
-        let mut g = Grads::new(&m); let ask = |m: &Model, ws: &mut Ws, g: Option<&mut Grads>| { ws.soft = Some((was.clone(), 1.0)); let (l, n) = m.forward_backward(&ids, &y, 1, 12, ws, g); (l / n as f64, n) }; let size = |g: &Grads| g.g.iter().flatten().map(|x| x * x).sum::<f32>().sqrt();
+        let mut g = Grads::new(&m); let ask = |m: &Model, ws: &mut Ws, g: Option<&mut Grads>| m.texts(&[Text { x: &ids, y: &y, soft: Some(&was), counts: 1.0 }], ws, g)[0] as f64; let size = |g: &Grads| g.g.iter().flatten().map(|x| x * x).sum::<f32>().sqrt();
         // nothing moves where it still says the same
-        let (l, n) = ask(&m, &mut ws, Some(&mut g)); assert_eq!(n, 8); assert!(l.abs() < 1e-5 && size(&g) < 1e-5, "{l} {}", size(&g));
+        let l = ask(&m, &mut ws, Some(&mut g)); assert!(l.abs() < 1e-5 && size(&g) < 1e-5, "{l} {}", size(&g));
         // it says something else now: the loss is the distance to what it said, and the gradient is its slope
-        for i in 0..m.p.len() { if m.train[i] && m.names[i].contains("lora_B") { for (k, x) in m.p[i].iter_mut().enumerate() { *x = ((k * 37 % 11) as f32 - 5.0) * 0.02 } } } g.zero(); let (l, _) = ask(&m, &mut ws, Some(&mut g)); assert!(l > 1e-3, "{l}");
-        for i in (0..m.p.len()).filter(|&i| m.train[i]).step_by(5) { let k = (0..m.p[i].len()).max_by(|a, b| g.g[i][*a].abs().total_cmp(&g.g[i][*b].abs())).unwrap(); let (x, h) = (m.p[i][k], 1e-2); m.p[i][k] = x + h; let a = ask(&m, &mut ws, None).0; m.p[i][k] = x - h; let b = ask(&m, &mut ws, None).0; m.p[i][k] = x; let slope = ((a - b) / (2.0 * h as f64)) as f32; assert!((slope - g.g[i][k]).abs() < 0.05 * slope.abs().max(1e-3), "{}: {slope} {}", m.names[i], g.g[i][k]) }
+        for i in 0..m.p.len() { if m.train[i] && m.names[i].contains("lora_B") { for (k, x) in m.p[i].iter_mut().enumerate() { *x = ((k * 37 % 11) as f32 - 5.0) * 0.02 } } } g.zero(); let l = ask(&m, &mut ws, Some(&mut g)); assert!(l > 1e-3, "{l}");
+        for i in (0..m.p.len()).filter(|&i| m.train[i]).step_by(5) { let k = (0..m.p[i].len()).max_by(|a, b| g.g[i][*a].abs().total_cmp(&g.g[i][*b].abs())).unwrap(); let (x, h) = (m.p[i][k], 1e-2); m.p[i][k] = x + h; let a = ask(&m, &mut ws, None); m.p[i][k] = x - h; let b = ask(&m, &mut ws, None); m.p[i][k] = x; let slope = ((a - b) / (2.0 * h as f64)) as f32; assert!((slope - g.g[i][k]).abs() < 0.05 * slope.abs().max(1e-3), "{}: {slope} {}", m.names[i], g.g[i][k]) }
         // steps go back to it
-        let mut opt = AdamW::new(&m, 0.0); for _ in 0..60 { g.zero(); ask(&m, &mut ws, Some(&mut g)); opt.step(&mut m, &g, 3e-3); } assert!(ask(&m, &mut ws, None).0 < l * 0.2);
+        let mut opt = AdamW::new(&m, 0.0); for _ in 0..60 { g.zero(); ask(&m, &mut ws, Some(&mut g)); opt.step(&mut m, &g, 3e-3); } assert!(ask(&m, &mut ws, None) < l * 0.2);
+    }
+    #[test]
+    fn texts_of_any_length_go_together() {
+        let cfg = Cfg::from_json(r#"{"hidden_size":64,"intermediate_size":128,"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"vocab_size":300,"max_position_embeddings":128}"#).unwrap();
+        let mut m = Model::random(cfg, 3); m.add_lora(4, 8.0, &TARGETS, 1); for i in 0..m.p.len() { if m.train[i] && m.names[i].contains("lora_B") { for (k, x) in m.p[i].iter_mut().enumerate() { *x = ((k * 37 % 11) as f32 - 5.0) * 0.02 } } } let mut ws = Ws::new();
+        let ids = |n: usize| -> Vec<u32> { (0..n).map(|i| (i * 7 + n) as u32 % 300).collect() }; let y = |n: usize| -> Vec<i32> { (0..n).map(|i| if i % 3 == 0 { -1 } else { (i * 5 % 300) as i32 }).collect() }; let (a, b, c) = (ids(9), ids(30), ids(17)); let (ya, yb, yc) = (y(9), y(30), y(17)); let was: Vec<_> = (0..30).map(|i| vec![(i, 0.5), (i + 40, 0.3)]).collect();
+        let v = [Text { x: &a, y: &ya, soft: None, counts: 1.0 }, Text { x: &b, y: &yb, soft: Some(&was), counts: 3.0 }, Text { x: &c, y: &yc, soft: None, counts: 1.0 }]; let (mut g, mut h) = (Grads::new(&m), Grads::new(&m));
+        let l = m.texts(&v, &mut ws, Some(&mut g)); let one: Vec<f32> = v.iter().map(|t| m.texts(&[*t], &mut ws, Some(&mut h))[0]).collect(); for (x, y) in l.iter().zip(&one) { assert!((x - y).abs() < 1e-4, "{l:?} {one:?}") } for (a, b) in g.g.iter().flatten().zip(h.g.iter().flatten()) { assert!((a - b).abs() < 1e-4) }
+        // and a text alone is an ordinary pass
+        let mut k = Grads::new(&m); let (s, n) = m.forward_backward(&a, &ya, 1, 9, &mut ws, Some(&mut k)); assert!((s / n as f64 - l[0] as f64).abs() < 1e-4); h.zero(); m.texts(&v[..1], &mut ws, Some(&mut h)); for (a, b) in k.g.iter().flatten().zip(h.g.iter().flatten()) { assert!((a - b).abs() < 1e-5) }
+        assert_eq!(Model::batches(&[150, 70, 66, 65, 60, 45]), [0..1, 1..6]); assert_eq!(Model::batches(&[60, 58]), [0..2]); assert!(Model::batches(&[]).is_empty());
     }
 }
