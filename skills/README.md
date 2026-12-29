@@ -4,7 +4,7 @@ A skill is a file of lessons. It holds no weights and no program: when you add o
 lessons there. So the same file serves a Qwen, a Llama or a Gemma, and you can read all of it first.
 
 - In the app: **Skills**, then look inside one, or open a file, or paste its link on GitHub.
-- In a terminal: `pythia skill list`, `pythia skill show patient-teacher`, `pythia skill add <AI> patient-teacher`.
+- In a terminal: `pythia skill list`, `pythia skill show on-chain-words`, `pythia skill add <AI> on-chain-words`.
 
 ## Make one
 

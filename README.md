@@ -156,11 +156,6 @@ What it does not do:
 A skill is a file of lessons that somebody wrote down. Add one, and the AI you have learns them on your computer: the same file
 serves a Qwen, a Llama or a Gemma, and you can read every line of it first.
 
-<p align="center">
-  <img src="docs/app-skills.webp" alt="The Pythia desktop app after a skill: three questions with the answers of the AI before, long and in lists, and now, a comparison from daily life, the idea in short words and a question. Under them, Keep it and Go back" width="100%">
-</p>
-<p align="center"><sub>Qwen3 1.7B, before and after the skill Patient teacher, on four processor cores without a graphics card.</sub></p>
-
 - **Before:** every lesson, where the facts come from, and how long it takes here. Links, wallet addresses and commands are pointed
   out. A file with letters that do not show, or an answer that asks for a password or a recovery phrase, is refused.
 - **After:** the same questions, before and now. Keep it, or go back: the AI you had was never touched.
@@ -175,8 +170,6 @@ saying what it said, word by word (`Course` in `crates/core/src/lesson.rs`).
 
 | Answers that hold the expected words | Qwen3 1.7B, before and after | Qwen2.5 0.5B, before and after |
 |---|---|---|
-| Patient teacher, 25 lessons, questions as in the file | 0, then 25 of 25 | 0, then 25 of 25 |
-| the same, in words it never saw | 0, then 24 of 25 | 0, then 24 of 25 |
 | On-chain words, as in the file | 18, then 23 of 25 | 12, then 18 of 25 |
 | the same, in words it never saw | 7, then 19 of 25 | 7, then 16 of 25 |
 | Pythia handbook, as in the file | 7, then 21 of 25 | 4, then 19 of 25 |
@@ -193,8 +186,8 @@ What it does not do:
 
 - **It does not make a small model reliable.** Asked in other words, it misses from a quarter to more than a half of the facts, and what it says then
   sounds just as sure.
-- **A manner is not knowledge.** On a subject that is in none of its lessons, Patient teacher keeps the manner and can lose the facts:
-  asked about a volcano and a refrigerator, Qwen3 1.7B gave comparisons that were wrong, where it had them right before.
+- **A manner is not knowledge.** We made a skill that explains things like a patient teacher, and dropped it: 24 of 25 on the subjects of
+  its lessons, and on others Qwen3 1.7B kept the manner and lost the facts it had before.
 - **Lessons that look alike get mixed up.** We dropped a skill of 25 chess openings for that.
 - **Nobody checks the skills of others.** Read before you add.
 

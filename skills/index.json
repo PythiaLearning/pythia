@@ -2,13 +2,6 @@
   "pythia": "skills",
   "skills": [
     {
-      "file": "patient-teacher.skill.json",
-      "name": "Patient teacher",
-      "by": "Pythia",
-      "about": "Explains 25 school subjects the way a patient teacher does: a picture from daily life, then the idea in short words, then one question to see if it is clear.",
-      "lessons": 25
-    },
-    {
       "file": "on-chain-words.skill.json",
       "name": "On-chain words",
       "by": "Pythia",
