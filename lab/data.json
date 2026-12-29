@@ -1302,6 +1302,315 @@
      ]
     }
    ]
+  },
+  {
+   "name": "handbook",
+   "lessons": [
+    {
+     "q": "What is Pythia?",
+     "a": "Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.",
+     "also": [
+      "What does the program Pythia do?",
+      "Tell me about Pythia."
+     ],
+     "again": "I just installed Pythia. What is it for?",
+     "has": [
+      "your own computer|open source"
+     ]
+    },
+    {
+     "q": "How do I teach you something in Pythia?",
+     "a": "When an answer is wrong, press Correct it under the answer, write the right one, then press Teach it. I learn it here, on this computer.",
+     "also": [
+      "How do I correct a wrong answer in Pythia?",
+      "How do I make you learn an answer?"
+     ],
+     "again": "You just gave me a wrong answer. How do I make you remember the right one?",
+     "has": [
+      "Correct it",
+      "Teach it"
+     ]
+    },
+    {
+     "q": "Does Pythia send what I write anywhere?",
+     "a": "No. Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
+     "also": [
+      "Is Pythia private?",
+      "Can anybody read my chats in Pythia?"
+     ],
+     "again": "Are my conversations in Pythia sent to a server?",
+     "has": [
+      "no|stay"
+     ]
+    },
+    {
+     "q": "How do I ask about a document in Pythia?",
+     "a": "Drop the file on the chat, or press the paper clip, and ask your question. The answer says which page it comes from.",
+     "also": [
+      "How do I open a PDF in Pythia?",
+      "Can you read a file for me in Pythia?"
+     ],
+     "again": "I have a lease in PDF. How do I ask you about it here?",
+     "has": [
+      "drop|paper clip"
+     ]
+    },
+    {
+     "q": "Which documents can Pythia read?",
+     "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages and plain text. A scanned page is a picture, and it is not read.",
+     "also": [
+      "Can Pythia open a Word file?",
+      "Which file types work in Pythia?"
+     ],
+     "again": "Can Pythia read a scanned page?",
+     "has": [
+      "not|picture"
+     ]
+    },
+    {
+     "q": "How do I share my AI from Pythia?",
+     "a": "Press Share at the top of the chat. You get a link, and whoever opens it talks to your AI in a browser while your computer answers.",
+     "also": [
+      "How can a friend talk to my AI?",
+      "What does the Share button do in Pythia?"
+     ],
+     "again": "I want my sister to try my AI from her phone. What do I do in Pythia?",
+     "has": [
+      "share",
+      "link"
+     ]
+    },
+    {
+     "q": "Does my shared AI answer when my computer is off?",
+     "a": "Not the real one: it answers from your computer. While it is off, a small model in the visitor's browser replies from what the link holds.",
+     "also": [
+      "What happens to my link when I close Pythia?",
+      "Must my computer stay on when I share my AI?"
+     ],
+     "again": "I shared my AI and turned my computer off. Who answers now?",
+     "has": [
+      "small model|browser"
+     ]
+    },
+    {
+     "q": "What is the network in Pythia?",
+     "a": "The network is the list of the AIs people share right now. Yours is on it only once you turn it on in Share.",
+     "also": [
+      "How do I find other people's AIs in Pythia?",
+      "How do I put my AI on the network?"
+     ],
+     "again": "Is my AI on the Pythia network by default?",
+     "has": [
+      "only|not|no"
+     ]
+    },
+    {
+     "q": "How do I use my AI in Ollama?",
+     "a": "Open Your AI, then Take it with you, and save a GGUF file. Ollama and LM Studio both open it.",
+     "also": [
+      "How do I take my AI to LM Studio?",
+      "How do I export my AI from Pythia?"
+     ],
+     "again": "Which file do I save in Pythia to use my AI in LM Studio?",
+     "has": [
+      "GGUF"
+     ]
+    },
+    {
+     "q": "How do I use Pythia in a terminal?",
+     "a": "Type pythia. Pick a model with the arrows, talk to it, and write the right answer when it is wrong.",
+     "also": [
+      "How do I start Pythia from the command line?",
+      "Is there a Pythia command?"
+     ],
+     "again": "What do I type in a terminal to talk to a model with Pythia?",
+     "has": [
+      "type pythia|`pythia`|pythia"
+     ]
+    },
+    {
+     "q": "What does /fix do in Pythia?",
+     "a": "In the terminal, /fix lets you write the answer I should have given. Then /teach makes me learn it.",
+     "also": [
+      "How do I correct you in the terminal?",
+      "What is /teach for?"
+     ],
+     "again": "In the Pythia terminal, which two commands correct an answer and train it in?",
+     "has": [
+      "/fix",
+      "/teach"
+     ]
+    },
+    {
+     "q": "What does /base do in Pythia?",
+     "a": "In the terminal, /base lets you hear the model as it was before the training. Type it again to come back to yours.",
+     "also": [
+      "How do I hear the model before training in the terminal?",
+      "How do I leave /base?"
+     ],
+     "again": "Which command of the Pythia terminal lets me hear the untrained model?",
+     "has": [
+      "/base"
+     ]
+    },
+    {
+     "q": "How do I compare you with the model before training?",
+     "a": "At the top of the chat, press Before training: the next answers come from the model as it was. Press Yours to come back.",
+     "also": [
+      "What is the Before training button?",
+      "How do I hear the original model in the app?"
+     ],
+     "again": "In the Pythia app, how do I see what the model said before I taught it?",
+     "has": [
+      "Before training"
+     ]
+    },
+    {
+     "q": "How do I change the way you answer in Pythia?",
+     "a": "Press How it answers at the top of the chat. There you write what I should always keep in mind, and set my imagination and the longest answer.",
+     "also": [
+      "How do I give you a role in Pythia?",
+      "Where do I set the temperature in Pythia?"
+     ],
+     "again": "I want you to always answer in French. Where do I write that in Pythia?",
+     "has": [
+      "How it answers"
+     ]
+    },
+    {
+     "q": "How do I make something in 3D in Pythia?",
+     "a": "Press 3D scene under the box, or start with the word draw, and say what you want to see in one sentence.",
+     "also": [
+      "How do I draw in Pythia?",
+      "Can Pythia make a 3D picture?"
+     ],
+     "again": "How do I get a red ball on a table drawn in Pythia?",
+     "has": [
+      "3D|draw"
+     ]
+    },
+    {
+     "q": "How do I check a token in Pythia?",
+     "a": "Paste its contract in the chat. Pythia reads it on Robinhood Chain and shows who holds it and which of your rules it breaks. It never says to buy or to sell.",
+     "also": [
+      "What happens when I paste a contract in Pythia?",
+      "Can Pythia check a token?"
+     ],
+     "again": "Which chain does Pythia read when it checks a token?",
+     "has": [
+      "Robinhood"
+     ]
+    },
+    {
+     "q": "Can my computer train an AI?",
+     "a": "Type pythia pc, or run the test in Settings. It trains for a few seconds, then says how large a model this computer can teach.",
+     "also": [
+      "What does pythia pc do?",
+      "How do I test my computer in Pythia?"
+     ],
+     "again": "How do I find out which size of model my computer can teach?",
+     "has": [
+      "pythia pc|Settings"
+     ]
+    },
+    {
+     "q": "Which model should I start with in Pythia?",
+     "a": "Qwen3 1.7B, a download of 1.1 GB. On a small computer, take Qwen2.5 0.5B.",
+     "also": [
+      "What is the best model for a normal computer in Pythia?",
+      "Which model do I get first in Pythia?"
+     ],
+     "again": "My computer is small. Which model should I get in Pythia?",
+     "has": [
+      "0.5B"
+     ]
+    },
+    {
+     "q": "Is Pythia free?",
+     "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
+     "also": [
+      "Do I need an account for Pythia?",
+      "What is the license of Pythia?"
+     ],
+     "again": "How much does Pythia cost a month?",
+     "has": [
+      "free|no subscription|nothing|no account"
+     ]
+    },
+    {
+     "q": "What is Pythia written in?",
+     "a": "Pythia is written in Rust, with few dependencies. The same code runs on processors, on graphics cards and in a browser.",
+     "also": [
+      "Which programming language is Pythia made with?",
+      "Is Pythia written in Python?"
+     ],
+     "again": "In which language did they code Pythia?",
+     "has": [
+      "Rust"
+     ]
+    },
+    {
+     "q": "Who is Pyth?",
+     "a": "Pyth is the little cobra in the corner of your screen, the mascot of Pythia. He wakes up when you copy the contract of a token.",
+     "also": [
+      "What is the snake on my screen?",
+      "What does Pyth do?"
+     ],
+     "again": "There is a small snake in the corner of my screen. Who is that?",
+     "has": [
+      "Pyth"
+     ]
+    },
+    {
+     "q": "What is a skill in Pythia?",
+     "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
+     "also": [
+      "How do skills work in Pythia?",
+      "What happens when I add a skill?"
+     ],
+     "again": "What is inside a skill file in Pythia?",
+     "has": [
+      "lessons"
+     ]
+    },
+    {
+     "q": "What can I export from Pythia?",
+     "a": "Three things: a GGUF file for Ollama and LM Studio, a small LoRA adapter, or the full model as a Hugging Face folder.",
+     "also": [
+      "Which formats does Pythia export?",
+      "What is in Take it with you?"
+     ],
+     "again": "Name the three forms in which my AI can leave Pythia.",
+     "has": [
+      "GGUF",
+      "LoRA|adapter"
+     ]
+    },
+    {
+     "q": "How do I give my AI to a friend as a file?",
+     "a": "Press Share, then save it as a file: its name ends in .pythia, and whoever has Pythia can open it.",
+     "also": [
+      "What is a .pythia file?",
+      "How do I open a .pythia file?"
+     ],
+     "again": "What does the file of an AI made with Pythia end in?",
+     "has": [
+      ".pythia"
+     ]
+    },
+    {
+     "q": "How do I name my AI in Pythia?",
+     "a": "After its first lesson Pythia asks for its name. You can change it later: open Your AI and press Rename.",
+     "also": [
+      "How do I rename my AI?",
+      "Where do I change the name of my AI?"
+     ],
+     "again": "I gave my AI a silly name. How do I change it in Pythia?",
+     "has": [
+      "Rename"
+     ]
+    }
+   ]
   }
  ],
  "day": [

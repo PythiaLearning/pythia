@@ -383,8 +383,11 @@ impl GpuModel {
 
     /// One AdamW step on the LoRA adapter: zero grads, forward + backward, clip to norm 1, update.
     pub fn step(&mut self, ids: &[u32], tgt: &[i32], b: usize, t: usize, lr: f32) -> (f32, f32) {
-        { let mut e = Enc::new(&self.g); for g in self.grad.values() { e.clear(g) } e.submit(); }
-        let (l, c) = self.forward_backward(ids, tgt, b, t, true);
+        self.zero(); let (l, c) = self.forward_backward(ids, tgt, b, t, true); let norm = self.adam(lr); ((l / c.max(1) as f64) as f32, norm)
+    }
+    pub fn zero(&self) { let mut e = Enc::new(&self.g); for g in self.grad.values() { e.clear(g) } e.submit(); }
+    /// The step itself, on the gradients added up since `zero`. Returns their norm.
+    pub fn adam(&mut self, lr: f32) -> f32 {
         let tr = self.trainable();
         let mut e = Enc::new(&self.g);
         for (slot, i) in tr.iter().enumerate() { e.run("sumsq", &[self.w[*i].n as u32, slot as u32], &[&self.grad[i], self.b("sq")], (1, 1, 1)); }
@@ -399,8 +402,7 @@ impl GpuModel {
             e.run("adam", &[n as u32, 0, 0, 0, lr.to_bits(), b1.to_bits(), b2.to_bits(), c1.to_bits(), c2.to_bits(), 1e-8f32.to_bits(), 0f32.to_bits(), clip.to_bits()],
                 &[&self.w[*i].buf, &self.grad[i], &self.am[i], &self.av[i]], Enc::threads(n));
         }
-        e.submit();
-        ((l / c.max(1) as f64) as f32, norm)
+        e.submit(); norm
     }
 
     pub fn new_kv(&self, cap: usize) -> GKv {
