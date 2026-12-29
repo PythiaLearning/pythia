@@ -6,7 +6,7 @@
   "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
   "price": null,
   "sources": [
-    "The README of Pythia, version 1.7, and the app itself: https://github.com/PythiaLearning/pythia"
+    "The README of Pythia and the app itself, version 1.8"
   ],
   "lessons": [
     {
@@ -71,7 +71,7 @@
     },
     {
       "q": "Does my shared AI answer when my computer is off?",
-      "a": "Not the real one: it answers from your computer. While it is off, a small model in the visitor's browser replies from what the link holds.",
+      "a": "Not the real one: it answers from your computer. While it is off, a small copy in the visitor's browser can reply from what the link holds.",
       "also": [
         "What happens to my link when I close Pythia?",
         "Must my computer stay on when I share my AI?",
@@ -151,7 +151,7 @@
     },
     {
       "q": "How do I make something in 3D in Pythia?",
-      "a": "Press 3D scene under the box, or start with the word draw, and say what you want to see in one sentence.",
+      "a": "Press 3D scene in the chat, or start with the word draw, and say what you want to see in one sentence.",
       "also": [
         "How do I draw in Pythia?",
         "Can Pythia make a 3D picture?",
@@ -277,9 +277,9 @@
     },
     {
       "q": "I shared my AI and turned my computer off. Who answers now?",
-      "a": "Not the real one: it answers from your computer. While it is off, a small model in the visitor's browser replies from what the link holds.",
+      "a": "Not the real one: it answers from your computer. While it is off, a small copy in the visitor's browser can reply from what the link holds.",
       "has": [
-        "small model|browser"
+        "small copy|browser"
       ]
     },
     {

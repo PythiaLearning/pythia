@@ -42,7 +42,7 @@ pub fn skill(a: &Args) {
     match a.pos.get(1).map(|s| s.as_str()) {
         Some("list") | None => {
             if a.pos.get(2).is_some() { let c = brain::from_arg(&a.pos[2]); let b = Book::read(Some(&c.dir)); if b.skills.is_empty() { println!("{} has no skill", c.name) } for s in b.skills { println!("{:<24} {}{}", s.name, some(s.lessons.len()), if s.by.is_empty() { String::new() } else { format!(", by {}", s.by) }) } return }
-            for c in shelf() { println!("{:<24} {}\n{:<24} {} lessons, by {}", c["file"].as_str().unwrap_or("").trim_end_matches(".skill.json"), c["about"].as_str().unwrap_or(""), "", c["lessons"], c["by"].as_str().unwrap_or("")) } println!("\nRead one: pythia skill show chess-openings");
+            for c in shelf() { println!("{:<24} {}\n{:<24} {} lessons, by {}", c["file"].as_str().unwrap_or("").trim_end_matches(".skill.json"), c["about"].as_str().unwrap_or(""), "", c["lessons"], c["by"].as_str().unwrap_or("")) } println!("\nRead one: pythia skill show patient-teacher");
         }
         Some("show") => show(&ok(get(a.p(2, "skill")))),
         Some("add") => add(a),
@@ -57,7 +57,7 @@ fn add(a: &Args) {
     if !sure(a, &format!("Teach it to {name}? {} {} on this computer{}.", if known { "About" } else { "Around" }, time(c.expected() as f64 / v), if known { "" } else { ", at a guess" })) { return }
     let asks = s.asks(); let was: Vec<String> = asks.iter().map(|t| ok(answer(&mut o, &t.q))).collect(); let title = brain::next(&o); let from = o.run.clone(); let r = ok(ok(brain::study(&mut o, &s.said(), &old, &b, title.clone(), false, comp, &mut bar)).ok_or("stopped".into())); eprintln!();
     let now: Vec<String> = asks.iter().map(|t| ok(answer(&mut o, &t.q))).collect(); let right = |v: &[String]| asks.iter().zip(v).filter(|(t, a)| t.right(a) == Some(true)).count();
-    for ((t, x), y) in asks.iter().zip(&was).zip(&now) { println!("\n{}\n  before  {x}\n  now     {y}", t.q) } println!("\nLearned in {}.{}", time(r.secs), if asks.iter().any(|t| !t.has.is_empty()) { format!(" It had {} of {} right before, and has {} now.", right(&was), asks.len(), right(&now)) } else { String::new() }); if r.lost > 0 { println!("Of the {} answers it was taught before, {} went.", old.len(), r.lost) }
+    for ((t, x), y) in asks.iter().zip(&was).zip(&now) { println!("\n{}\n  before  {x}\n  now     {y}", t.q) } println!("\nLearned in {}.{}", time(r.secs), if asks.iter().any(|t| !t.has.is_empty()) { format!(" As the skill teaches it: {} of {} before, {} now.", right(&was), asks.len(), right(&now)) } else { String::new() }); if r.lost > 0 { println!("Of the {} answers it was taught before, {} went.", old.len(), r.lost) }
     if !a.has("yes") && !sure(a, "Keep it?") { let d = o.run.take().unwrap(); fs::remove_dir_all(&d).ok(); println!("{name} is as it was."); return }
     println!("Kept as \"{title}\", in {}\nTalk to it: pythia, then pick it. {}", o.run.as_ref().unwrap().display(), if from.is_some() { format!("\"{name}\" is still there too.") } else { String::new() });
 }

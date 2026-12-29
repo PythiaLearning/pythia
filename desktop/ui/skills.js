@@ -68,13 +68,13 @@ async function slAdd(s) {
   const r = await invoke('skill_add', { skill: s }).catch(e => { err = String(e); return null; }); L_.run = null; slHold(false); if (r) slNow(r.model); if (go.at === 'skills') slLook(); if (r) slAfter(r, me); else if (err) { slSheet(false); fail(err); } else { slSheet(false); toast(`Stopped. ${me} is as it was.`); } return r;
 }
 function slAfter(r, me) {
-  const t = r.shown, n = k => t.filter(x => x[k]).length, k = r.taught, mark = x => x == null ? '' : x ? ' class="yes"' : ' class="no"';
-  const sub = t.some(x => x.now != null) ? `${me} had ${n('was')} of ${t.length} right before. Now it has ${n('now')}.` : 'The same questions, before and after.';
-  slShow('after', r.name, sub, `${k.lost ? `<p class="slflag">Of the ${some(k.old, 'answer')} it was taught before, ${k.lost} went. Go back if they matter more to you, or teach them again.</p>` : ''}<div class="slba"><span class="mid">Before</span><span class="mid">Now</span>${t.map(x => `<b>${esc(x.q)}</b><div${mark(x.was)}>${md(x.before) || '…'}</div><div${mark(x.now)}>${md(x.after) || '…'}</div>`).join('')}</div>`,
+  const t = r.shown, n = k => t.filter(x => x[k]).length, k = r.taught, mark = (x, now) => x ? ' class="yes"' : x === false && now ? ' class="no"' : '';
+  const sub = t.some(x => x.now != null) ? `As the skill teaches it: ${n('was')} of ${t.length} before, ${n('now')} of ${t.length} now.` : 'The same questions, before and after.';
+  slShow('after', r.name, sub, `${k.lost ? `<p class="slflag">Of the ${some(k.old, 'answer')} it was taught before, ${k.lost} went. Go back if they matter more to you, or teach them again.</p>` : ''}<div class="slba"><span class="mid">Before</span><span class="mid">Now</span>${t.map(x => `<b>${esc(x.q)}</b><div${mark(x.was)}>${md(x.before) || '…'}</div><div${mark(x.now, true)}>${md(x.after) || '…'}</div>`).join('')}</div>`,
     [['Keep it', () => { slSheet(false); toast(`${mineName()} has ${r.name}.`); }, 'hot'], ['Go back', () => slBack(r, me), 'ghost']], `Go back brings ${me} back exactly as it was.`);
 }
 async function slBack(r, me) {
-  if (slBusy()) return null; const was = r.model.run; slSheet(false); const m = await openModel(r.from); if (!m) return null; await invoke('skill_back', { dir: was }).catch(fail); who(); paintThread(); listModels(); slLook(); toast(`${me} is as it was before.`); return m;
+  if (slBusy()) return null; const was = r.model.run; slSheet(false); const m = await openModel(r.from); if (!m) { slAfter(r, me); return null; } await invoke('skill_back', { dir: was }).catch(fail); who(); paintThread(); listModels(); slLook(); toast(`${me} is as it was before.`); return m;
 }
 async function slOut(name) {
   if (slBusy()) return null; const me = mineName(); L_.run = { name, me, out: true, phase: 'learn', done: 0, left: 0 }; slHold(true, name); slRunning(); let err = '';
@@ -83,7 +83,7 @@ async function slOut(name) {
 
 // ---------- making one ----------
 $('slMake').onclick = async () => {
-  if (slBusy()) return; const r = await invoke('skill_mine').catch(fail); if (!r) return; L_.mine = r; const l = r.lessons;
+  if (slBusy()) return; const r = await invoke('skill_mine').catch(() => L_.mine); L_.mine = r; const l = r.lessons;
   if (!l.length) return slShow('make', 'Make a skill', '', `<p class="mid">A skill is made of answers you taught. Correct ${S.model ? esc(mineName()) : 'your AI'} in the chat a few times, then come back: you choose which of them go in the file.</p>`, [['Go to the chat', () => { slSheet(false); go('chat'); }, 'hot']]);
   slShow('make', 'Make a skill', 'Choose what goes in it. Whoever opens the file can read every line, and their AI learns it.', `<div class="sh2"><label>Its name<input class="field" id="slName" maxlength="40" placeholder="My club" autocomplete="off"></label><label>Made by<input class="field" id="slWho" maxlength="40" placeholder="@you" autocomplete="off"></label></div><label class="slfull">What it teaches<input class="field" id="slAbout" maxlength="240" placeholder="Who we are, when we meet and how to join" autocomplete="off"></label>
     <ul class="slpick">${l.map(([q, a], i) => `<li><input type="checkbox" id="slp${i}"${i < 40 ? ' checked' : ''}><label for="slp${i}"><b>${esc(q)}</b><p>${esc(a)}</p></label><input class="field" data-i="${i}" maxlength="400" placeholder="Ask it in other words: a test, never learned (optional)" autocomplete="off" aria-label="The same question in other words"></li>`).join('')}</ul>`, [['Save it as a file…', slSave, 'hot']], '40 lessons at most.');

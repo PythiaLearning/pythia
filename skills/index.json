@@ -2,10 +2,10 @@
   "pythia": "skills",
   "skills": [
     {
-      "file": "pythia-handbook.skill.json",
-      "name": "Pythia handbook",
+      "file": "patient-teacher.skill.json",
+      "name": "Patient teacher",
       "by": "Pythia",
-      "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
+      "about": "Explains things the way a patient teacher does: a picture from daily life, then the idea in short words, then one question to see if it is clear.",
       "lessons": 25
     },
     {
@@ -16,17 +16,17 @@
       "lessons": 25
     },
     {
-      "file": "patient-teacher.skill.json",
-      "name": "Patient teacher",
+      "file": "french-false-friends.skill.json",
+      "name": "French false friends",
       "by": "Pythia",
-      "about": "Explains things the way a patient teacher does: a picture from daily life, then the idea in short words, then one question to see if it is clear.",
+      "about": "25 French words that look like an English word and mean something else.",
       "lessons": 25
     },
     {
-      "file": "chess-openings.skill.json",
-      "name": "Chess openings",
+      "file": "pythia-handbook.skill.json",
+      "name": "Pythia handbook",
       "by": "Pythia",
-      "about": "The names and first moves of 25 chess openings, and the idea behind each one.",
+      "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
       "lessons": 25
     }
   ]

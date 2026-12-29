@@ -4,7 +4,7 @@ A skill is a file of lessons. It holds no weights and no program: when you add o
 lessons there. So the same file serves a Qwen, a Llama or a Gemma, and you can read all of it first.
 
 - In the app: **Skills**, then look inside one, or open a file, or paste its link on GitHub.
-- In a terminal: `pythia skill list`, `pythia skill show chess-openings`, `pythia skill add <AI> chess-openings`.
+- In a terminal: `pythia skill list`, `pythia skill show patient-teacher`, `pythia skill add <AI> patient-teacher`.
 
 ## Make one
 
@@ -38,8 +38,9 @@ does the same. The file is plain JSON, and it can be written by hand:
 | `sources` | where the facts come from |
 | `price` | kept for later. Only free skills can be added today |
 
-What teaches well: one fact for each answer, one or two short sentences, the subject named in the answer ("The Sicilian
-Defense is 1. e4 c5", not "It is 1. e4 c5"), and lessons that do not look too much like each other.
+What teaches well: one fact for each answer, one or two short sentences, the subject named in the answer ("A gwei is one
+billionth of an ether", not "It is one billionth of an ether"), and lessons that do not look too much like each other. We tried 25 chess
+openings: they are so alike that Qwen3 1.7B gave the moves of one for another, and that skill is not here.
 
 ## What is refused, and what is said aloud
 
