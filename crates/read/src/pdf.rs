@@ -6,7 +6,7 @@ use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, rc::Rc};
 
 pub type Dict = HashMap<Rc<str>, Obj>;
 #[derive(Clone, Debug)]
-pub enum Obj { Nil, Bool(bool), Num(f64), Str(Rc<[u8]>), Name(Rc<str>), Arr(Rc<Vec<Obj>>), Dict(Rc<Dict>), Stream(Rc<Stream>), Ref(u32, u16), /** anything else: an operator in a page, `obj`, `endobj` in the file */ Op(Rc<str>) }
+pub enum Obj { Nil, Bool(bool), Num(f64), Str(Rc<[u8]>), Name(Rc<str>), Arr(Rc<Vec<Obj>>), Dict(Rc<Dict>), Stream(Rc<Stream>), Ref(u32), /** anything else: an operator in a page, `obj`, `endobj` in the file */ Op(Rc<str>) }
 #[derive(Debug)]
 pub struct Stream { pub d: Dict, from: usize, to: usize, id: (u32, u16) }
 impl Obj {
@@ -21,6 +21,8 @@ impl Obj {
 // ---------- words of the file ----------
 pub struct Lex<'a> { pub b: &'a [u8], pub p: usize, /** "12 0 R" points to an object: in the file, never in a page */ pub refs: bool }
 const DEEP: usize = 60;
+/// More objects than any file has.
+const MANY: usize = 1_000_000;
 fn space(c: u8) -> bool { matches!(c, 0 | 9 | 10 | 12 | 13 | 32) }
 fn edge(c: u8) -> bool { space(c) || matches!(c, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%') }
 fn hex(c: u8) -> Option<u8> { (c as char).to_digit(16).map(|x| x as u8) }
@@ -70,7 +72,7 @@ impl<'a> Lex<'a> {
     fn number(&mut self) -> Obj {
         if self.refs { if let Some((n, p)) = self.digits(self.p) { if p < self.b.len() && space(self.b[p]) { // 12 0 R
             let skip = |mut p: usize| { while p < self.b.len() && space(self.b[p]) { p += 1 } p };
-            if let Some((g, q)) = self.digits(skip(p)) { let r = skip(q); if q < r && self.b.get(r) == Some(&b'R') && self.b.get(r + 1).map_or(true, |c| edge(*c)) { self.p = r + 1; return Obj::Ref(n, g as u16) } }
+            if let Some((_, q)) = self.digits(skip(p)) { let r = skip(q); if q < r && self.b.get(r) == Some(&b'R') && self.b.get(r + 1).map_or(true, |c| edge(*c)) { self.p = r + 1; return Obj::Ref(n) } }
         } } }
         let (mut neg, mut v, mut dot, mut any) = (false, 0f64, 0f64, false); let s = self.p;
         while self.p < self.b.len() { let c = self.b[self.p]; match c { b'-' if !any => neg = true, b'+' if !any => {} b'-' => { while self.p < self.b.len() && !edge(self.b[self.p]) { self.p += 1 } break } b'.' if dot == 0.0 => { dot = 1.0; any = true } b'0'..=b'9' => { any = true; if dot > 0.0 { dot /= 10.0; v += dot * (c - b'0') as f64 } else { v = v * 10.0 + (c - b'0') as f64 } } _ => break } self.p += 1 }
@@ -88,7 +90,8 @@ impl<'a> Lex<'a> {
 
 // ---------- where things are ----------
 #[derive(Clone, Copy, Debug)] enum Loc { At(usize), In(u32, usize) }
-type Packed = Rc<(Vec<u8>, Vec<(u32, usize)>)>;
+/// What an object that holds others unpacks to, and for each of them its number, where it starts and where the next one does.
+type Packed = Rc<(Vec<u8>, Vec<(u32, usize, usize)>)>;
 pub struct File<'a> {
     b: &'a [u8], at: RefCell<HashMap<u32, Loc>>, have: RefCell<HashMap<u32, Obj>>, packs: RefCell<HashMap<u32, Packed>>, open: RefCell<HashSet<u32>>, lock: RefCell<Option<Lock>>,
     trailer: RefCell<Dict>, scanned: Cell<bool>, pub clock: &'a Clock,
@@ -134,7 +137,7 @@ impl<'a> File<'a> {
         let data = self.unpack(s, false); let w: Vec<usize> = s.d.get("W").map_or(&[][..], |o| o.arr()).iter().map(|o| o.num().unwrap_or(0.0) as usize).collect(); if w.len() < 3 || w.iter().any(|x| *x > 8) { return }
         let size = s.d.get("Size").and_then(|o| o.num()).unwrap_or(0.0); let index: Vec<f64> = match s.d.get("Index") { Some(o) => o.arr().iter().filter_map(|o| o.num()).collect(), None => vec![0.0, size] };
         let mut rows = data.chunks_exact((w[0] + w[1] + w[2]).max(1)); let mut at = self.at.borrow_mut();
-        for r in index.chunks_exact(2) { for i in 0..r[1] as usize {
+        for r in index.chunks_exact(2) { for i in 0..r[1] as usize { if at.len() > MANY { return }
             let Some(e) = rows.next() else { return }; let n = |a: usize, b: usize| e[a..a + b].iter().fold(0u64, |v, c| v << 8 | *c as u64); let k = if w[0] == 0 { 1 } else { n(0, w[0]) }; let (x, y) = (n(w[0], w[1]) as usize, n(w[0] + w[1], w[2]) as usize);
             match k { 1 => { at.entry(r[0] as u32 + i as u32).or_insert(Loc::At(x)); } 2 => { at.entry(r[0] as u32 + i as u32).or_insert(Loc::In(x as u32, y)); } _ => {} }
         } }
@@ -152,20 +155,20 @@ impl<'a> File<'a> {
         *self.at.borrow_mut() = at; self.have.borrow_mut().clear(); self.packs.borrow_mut().clear();
         for q in trailers { let d = if b[q] == b't' { Lex::new(b, q + 7, true).next() } else { self.load(q, None) }; if let Some(d) = d.as_ref().and_then(|d| d.dict()) { let mut t = self.trailer.borrow_mut(); for (k, v) in d { if !matches!(v, Obj::Nil) { t.insert(k.clone(), v.clone()); } } } }
         if self.lock.borrow().is_none() { self.unlock()? }
-        for (n, q) in packs { if self.clock.over() { break } if !matches!(self.at.borrow().get(&n), Some(Loc::At(x)) if *x == q) { continue } if let Some(k) = self.pack(n) { let mut at = self.at.borrow_mut(); for (i, (m, _)) in k.1.iter().enumerate() { at.entry(*m).or_insert(Loc::In(n, i)); } } }
+        for (n, q) in packs { if self.clock.over() { break } if !matches!(self.at.borrow().get(&n), Some(Loc::At(x)) if *x == q) { continue } if let Some(k) = self.pack(n) { let mut at = self.at.borrow_mut(); for (i, (m, ..)) in k.1.iter().enumerate() { at.entry(*m).or_insert(Loc::In(n, i)); } } }
         if self.trail("Root").dict().is_none() { if let Some(r) = self.of_type("Catalog").pop() { self.trailer.borrow_mut().insert("Root".into(), r); } } Ok(())
     }
     /// Every object of one type, for a file whose tree is broken.
     pub fn of_type(&self, t: &str) -> Vec<Obj> {
-        let mut n: Vec<u32> = self.at.borrow().keys().copied().collect(); n.sort_unstable();
-        n.into_iter().filter(|_| !self.clock.over()).map(|n| self.get(&Obj::Ref(n, 0))).filter(|o| o.dict().and_then(|d| d.get("Type")).and_then(|o| o.name()) == Some(t)).collect()
+        let mut n: Vec<u32> = self.at.borrow().keys().copied().collect(); n.sort_unstable(); n.truncate(200_000);
+        n.into_iter().filter(|_| !self.clock.over()).map(|n| self.get(&Obj::Ref(n))).filter(|o| o.dict().and_then(|d| d.get("Type")).and_then(|o| o.name()) == Some(t)).collect()
     }
 
     // ---------- objects ----------
     /// The object that starts at `p`: "12 0 obj ...". With `want`, only if it has that number.
     fn load(&self, p: usize, want: Option<u32>) -> Option<Obj> {
         let mut l = Lex::new(self.b, p, false); let (n, g) = (l.next()?.num()? as u32, l.next()?.num()? as u16); if !l.next()?.is("obj") || want.map_or(false, |w| w != n) { return None } l.refs = true;
-        let o = l.next()?; let Obj::Dict(d) = &o else { return Some(self.plain(o, (n, g))) }; let at = l.p; if !l.next().map_or(false, |o| o.is("stream")) { l.p = at; return Some(self.plain(o, (n, g))) }
+        let o = l.next()?; let Obj::Dict(d) = &o else { return Some(self.plain(o, (n, g))) }; if !l.next().map_or(false, |o| o.is("stream")) { return Some(self.plain(o, (n, g))) }
         let b = self.b; let mut s = l.p; if b.get(s) == Some(&13) { s += 1 } if b.get(s) == Some(&10) { s += 1 } let mut len = d.get("Length").cloned().unwrap_or(Obj::Nil); if matches!(len, Obj::Ref(..)) { len = self.get(&len) }
         let mut e = len.num().map(|n| s.saturating_add(n as usize)).filter(|e| *e <= b.len() && { let mut l = Lex::new(b, *e, false); l.next().map_or(false, |o| o.is("endstream") || o.is("endobj")) });
         if e.is_none() { e = find(b, b"endstream", s).or_else(|| find(b, b"endobj", s)) } let e = e.unwrap_or(b.len());
@@ -178,16 +181,17 @@ impl<'a> File<'a> {
         go(&o, k, id)
     }
     fn pack(&self, n: u32) -> Option<Packed> {
-        if let Some(p) = self.packs.borrow().get(&n) { return Some(p.clone()) } let o = self.get(&Obj::Ref(n, 0)); let Obj::Stream(s) = &o else { return None }; let data = self.data(s);
+        if let Some(p) = self.packs.borrow().get(&n) { return Some(p.clone()) } let o = self.get(&Obj::Ref(n)); let Obj::Stream(s) = &o else { return None }; let data = self.data(s);
         let first = self.key(&s.d, "First").num()? as usize; let count = self.key(&s.d, "N").num()? as usize; let mut l = Lex::new(&data, 0, false); let mut v = vec![];
-        while v.len() < count && l.p < first { let (Some(Obj::Num(a)), Some(Obj::Num(b))) = (l.next(), l.next()) else { break }; v.push((a as u32, first.saturating_add(b as usize))) }
+        while v.len() < count && l.p < first { let (Some(Obj::Num(a)), Some(Obj::Num(b))) = (l.next(), l.next()) else { break }; v.push((a as u32, first.saturating_add(b as usize), data.len())) }
+        let mut at: Vec<usize> = v.iter().map(|x| x.1).collect(); at.sort_unstable(); at.dedup(); for x in &mut v { if let Some(e) = at.get(at.partition_point(|a| *a <= x.1)) { x.2 = (*e).min(data.len()) } }
         let p: Packed = Rc::new((data, v)); self.packs.borrow_mut().insert(n, p.clone()); Some(p)
     }
     /// What a reference points to, or the object itself.
     pub fn get(&self, o: &Obj) -> Obj {
         let mut o = o.clone();
         for _ in 0..20 {
-            let Obj::Ref(n, _) = o else { return o }; if let Some(h) = self.have.borrow().get(&n) { return h.clone() }
+            let Obj::Ref(n) = o else { return o }; if let Some(h) = self.have.borrow().get(&n) { return h.clone() }
             if !self.open.borrow_mut().insert(n) { return Obj::Nil } let r = self.fetch(n); self.open.borrow_mut().remove(&n);
             if !matches!(r, Obj::Ref(..)) { let mut h = self.have.borrow_mut(); if h.len() > 200_000 { h.clear() } h.insert(n, r.clone()); } o = r;
         }
@@ -196,7 +200,7 @@ impl<'a> File<'a> {
     fn fetch(&self, n: u32) -> Obj {
         for _ in 0..2 {
             let at = self.at.borrow().get(&n).copied();
-            let r = match at { Some(Loc::At(p)) => self.load(p, Some(n)), Some(Loc::In(s, i)) if s != n => self.pack(s).and_then(|k| { let p = k.1.get(i).filter(|x| x.0 == n).or_else(|| k.1.iter().find(|x| x.0 == n))?.1; Lex::new(&k.0, p, true).next() }), _ => None };
+            let r = match at { Some(Loc::At(p)) => self.load(p, Some(n)), Some(Loc::In(s, i)) if s != n => self.pack(s).and_then(|k| { let p = k.1.get(i).filter(|x| x.0 == n).or_else(|| k.1.iter().find(|x| x.0 == n))?; Lex::new(k.0.get(..p.2)?, p.1, true).next() }), _ => None };
             if let Some(o) = r { return o } if at.is_none() && self.scanned.get() || self.scan().is_err() { break }
         }
         Obj::Nil
@@ -227,7 +231,7 @@ impl<'a> File<'a> {
         let mut out = vec![]; let mut seen = HashSet::new(); const DOWN: [&str; 4] = ["Resources", "MediaBox", "Rotate", "CropBox"];
         let mut todo: Vec<(Obj, Dict)> = self.trail("Root").dict().and_then(|d| d.get("Pages")).map(|p| (p.clone(), Dict::new())).into_iter().collect();
         while let Some((r, above)) = todo.pop() {
-            if out.len() >= most || self.clock.over() { break } if let Obj::Ref(n, _) = r { if !seen.insert(n) { continue } } let o = self.get(&r); let Some(d) = o.dict() else { continue };
+            if out.len() >= most || self.clock.over() { break } if let Obj::Ref(n) = r { if !seen.insert(n) { continue } } let o = self.get(&r); let Some(d) = o.dict() else { continue };
             let mut d = d.clone(); for k in DOWN { if !d.contains_key(k) { if let Some(v) = above.get(k) { d.insert(k.into(), v.clone()); } } }
             if d.contains_key("Kids") { if todo.len() > 1_000_000 { break } let own: Dict = DOWN.iter().filter_map(|k| Some(((*k).into(), d.get(*k)?.clone()))).collect(); for k in self.key(&d, "Kids").arr().iter().rev() { todo.push((k.clone(), own.clone())) } } else { out.push(d) }
         }

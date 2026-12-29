@@ -20,7 +20,7 @@ impl Fonts {
         let all = f.key(res, "Font"); let r = all.dict()?.get(name)?; self.load(f, r)
     }
     fn load(&self, f: &File, r: &Obj) -> Option<Rc<Font>> {
-        if let Obj::Ref(n, _) = r { if let Some(x) = self.0.borrow().get(n) { return Some(x.clone()) } } let o = f.get(r); let x = Rc::new(Font::load(f, o.dict()?)); if let Obj::Ref(n, _) = r { self.0.borrow_mut().insert(*n, x.clone()); } Some(x)
+        if let Obj::Ref(n) = r { if let Some(x) = self.0.borrow().get(n) { return Some(x.clone()) } } let o = f.get(r); let x = Rc::new(Font::load(f, o.dict()?)); if let Obj::Ref(n) = r { self.0.borrow_mut().insert(*n, x.clone()); } Some(x)
     }
 }
 

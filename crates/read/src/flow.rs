@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
 
 /// A paragraph, or a table with a row on each line, and how it looked.
-#[derive(Clone, Debug)] pub struct Para { pub text: String, pub size: f32, pub bold: bool, /** how high on the page, from 0 at the bottom to 1 */ pub high: f32, pub table: bool }
+#[derive(Clone, Debug)] pub struct Para { pub text: String, pub size: f32, pub bold: bool, pub table: bool }
 /// A piece of a line without a large hole in it.
 #[derive(Clone, Debug)] struct Seg { x: f32, e: f32, y: f32, size: f32, bold: bool, row: usize, text: String }
 
@@ -28,14 +28,14 @@ pub fn read(mut ls: Vec<Letter>) -> Vec<Para> {
 
 fn way(ls: Vec<Letter>) -> Vec<Para> {
     let ls = once(ls); let mut segs = lines(ls); segs.retain(|s| !s.text.is_empty()); numbered(&mut segs); if segs.is_empty() { return vec![] }
-    let (lo, hi) = segs.iter().fold((f32::MAX, f32::MIN), |(a, b), s| (a.min(s.y), b.max(s.y))); let mut order: Vec<Vec<Seg>> = vec![]; columns(segs, 0, &mut order);
-    let mut out: Vec<Para> = vec![]; for r in order { for p in paragraphs(r, lo, hi) { // a sentence that goes on at the top of the next column
+    let mut order: Vec<Vec<Seg>> = vec![]; columns(segs, 0, &mut order);
+    let mut out: Vec<Para> = vec![]; for r in order { for p in paragraphs(r) { // a sentence that goes on at the top of the next column
         match out.last_mut() { Some(q) if !q.table && !p.table && (q.size - p.size).abs() < 0.3 && q.bold == p.bold && q.text.len() > 60 && !q.text.ends_with(['.', '!', '?', ':', ';', '"', '”', '»']) && p.text.starts_with(|c: char| c.is_lowercase()) => join(&mut q.text, &p.text), _ => out.push(p) } } } out
 }
 /// The lines of a draft, of a law, of a patent are often numbered in the margin: 1, 2, 3 down the page, and not a word of it to read.
 fn numbered(segs: &mut Vec<Seg>) {
     for right in [true, false] {
-        let mut v: Vec<(f32, f32, u32)> = segs.iter().filter_map(|s| Some((if right { s.x } else { s.e }, s.y, s.text.parse::<u32>().ok().filter(|n| *n < 1000)?))).collect(); if v.len() < 8 { return } v.sort_by(|a, b| a.0.total_cmp(&b.0)); let edge = if right { v[v.len() / 2].0 } else { v[v.len() / 2].0 }; v.retain(|x| (x.0 - edge).abs() < 14.0); v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut v: Vec<(f32, f32, u32)> = segs.iter().filter_map(|s| Some((if right { s.x } else { s.e }, s.y, s.text.parse::<u32>().ok().filter(|n| *n < 1000)?))).collect(); if v.len() < 8 { return } v.sort_by(|a, b| a.0.total_cmp(&b.0)); let edge = v[v.len() / 2].0; v.retain(|x| (x.0 - edge).abs() < 14.0); v.sort_by(|a, b| b.1.total_cmp(&a.1));
         let next = v.windows(2).filter(|w| w[1].2 == w[0].2 + 1 || w[1].2 == w[0].2 + 5).count(); if v.len() < 8 || next * 10 < v.len() * 7 { continue } let apart = segs.iter().filter(|s| if right { s.e > edge - 2.0 && s.x < edge - 2.0 } else { s.x < edge + 2.0 && s.e > edge + 2.0 }).count(); if apart * 6 > segs.len() { continue }
         let far = segs.iter().filter(|s| if right { s.x > edge + 20.0 } else { s.e < edge - 20.0 }).count(); if far > 2 { continue } segs.retain(|s| if right { s.x < edge - 14.0 } else { s.e > edge + 2.0 || s.text.chars().count() > 5 }); return
     }
@@ -136,7 +136,7 @@ fn join(a: &mut String, b: &str) {
     if a.ends_with('-') && !a.ends_with(" -") && b.starts_with(|c: char| c.is_lowercase()) && a[..a.len() - 1].ends_with(|c: char| c.is_alphabetic()) { a.pop(); a.push_str(b) } else { a.push(' '); a.push_str(b) }
 }
 struct Line { x: f32, e: f32, y: f32, size: f32, bold: bool, text: String, cells: usize, /** where each cell starts, on the page and in the text */ at: Vec<(f32, usize)> }
-fn paragraphs(mut segs: Vec<Seg>, lo: f32, hi: f32) -> Vec<Para> {
+fn paragraphs(mut segs: Vec<Seg>) -> Vec<Para> {
     segs.sort_by(|a, b| a.row.cmp(&b.row).then(a.x.total_cmp(&b.x))); let mut ls: Vec<Line> = vec![]; let mut row = usize::MAX;
     // the places where the cells of several rows start
     let mut starts: Vec<f32> = segs.windows(2).filter(|w| w[0].row == w[1].row && w[1].x - w[0].e > 1.25 * w[1].size && !item(&w[0].text)).map(|w| w[1].x).collect(); starts.sort_by(f32::total_cmp); let col = |x: f32| starts.partition_point(|s| *s < x + 1.5) - starts.partition_point(|s| *s < x - 1.5) > 1;
@@ -150,15 +150,18 @@ fn paragraphs(mut segs: Vec<Seg>, lo: f32, hi: f32) -> Vec<Para> {
         for (k, m) in under.iter().zip(&more).rev() { let e = p.at.get(k + 1).map_or(p.text.len(), |a| a.1 - 3); p.text.insert_str(e, &format!(" {m}")); for a in &mut p.at[k + 1..] { a.1 += m.len() + 1 } } p.e = p.e.max(l.e); p.y = l.y; ls.remove(i);
     }
     let mut steps: Vec<f32> = ls.windows(2).filter(|w| (w[0].size - w[1].size).abs() < 0.1 * w[0].size).map(|w| (w[0].y - w[1].y) / w[1].size).filter(|d| *d > 0.6 && *d < 2.6).collect(); steps.sort_by(f32::total_cmp); let step = steps.get(steps.len() * 2 / 5).copied().unwrap_or(1.2);
-    let mut rights: Vec<f32> = ls.iter().map(|l| l.e).collect(); rights.sort_by(f32::total_cmp); let right = rights[(rights.len() * 9 / 10).min(rights.len() - 1)]; let left = ls.iter().map(|l| l.x).fold(f32::MAX, f32::min); let mut out: Vec<Para> = vec![];
+    // how far to the right the lines go, in each run of lines that look alike
+    let alike = |p: &Line, l: &Line| { let d = (p.y - l.y) / l.size.max(p.size); d > 0.0 && d <= step * 1.32 + 0.02 && (p.size - l.size).abs() <= 0.08 * p.size && p.bold == l.bold && (p.cells > 1) == (l.cells > 1) };
+    let mut rights = vec![0f32; ls.len()]; let mut i = 0; while i < ls.len() { let mut j = i + 1; while j < ls.len() && alike(&ls[j - 1], &ls[j]) { j += 1 } let mut es: Vec<f32> = ls[i..j].iter().map(|l| l.e).collect(); es.sort_by(f32::total_cmp); let r = es[(es.len() * 9 / 10).min(es.len() - 1)]; rights[i..j].fill(r); i = j }
+    let left = ls.iter().map(|l| l.x).fold(f32::MAX, f32::min); let mut out: Vec<Para> = vec![];
     for i in 0..ls.len() {
-        let l = &ls[i]; let high = if hi > lo { (l.y - lo) / (hi - lo) } else { 0.5 }; let prev = i.checked_sub(1).map(|i| &ls[i]);
+        let l = &ls[i]; let prev = i.checked_sub(1).map(|i| &ls[i]);
         let table = l.cells > 1 && (i > 0 && ls[i - 1].cells > 1 || ls.get(i + 1).map_or(false, |n| n.cells > 1) || l.cells > 2);
         let new = match prev { None => true, Some(p) => {
-            let d = (p.y - l.y) / l.size.max(p.size); let word = l.text.split(' ').next().map_or(0, |w| w.chars().count()) as f32 * (l.e - l.x) / l.text.chars().count().max(1) as f32;
-            d > step * 1.32 + 0.02 || d < 0.0 || (p.size - l.size).abs() > 0.08 * p.size || p.bold != l.bold || item(&l.text) || right - p.e > word + 1.6 * l.size || l.x > left + 0.8 * l.size && p.x < l.x - 0.8 * l.size && !item(&p.text) && i > 1 && ls[i - 2].x < l.x - 0.8 * l.size
+            let word = l.text.split(' ').next().map_or(0, |w| w.chars().count()) as f32 * (l.e - l.x) / l.text.chars().count().max(1) as f32;
+            !alike(p, l) || item(&l.text) || rights[i] - p.e > word + 1.6 * l.size || l.x > left + 0.8 * l.size && p.x < l.x - 0.8 * l.size && !item(&p.text) && i > 1 && ls[i - 2].x < l.x - 0.8 * l.size
         } };
-        match out.last_mut() { Some(q) if q.table && table => { q.text.push('\n'); q.text += &l.text } Some(q) if !new && !table && !q.table => join(&mut q.text, &l.text), _ => out.push(Para { text: l.text.clone(), size: l.size, bold: l.bold, high, table }) }
+        match out.last_mut() { Some(q) if q.table && table => { q.text.push('\n'); q.text += &l.text } Some(q) if !new && !table && !q.table => join(&mut q.text, &l.text), _ => out.push(Para { text: l.text.clone(), size: l.size, bold: l.bold, table }) }
     }
     out
 }

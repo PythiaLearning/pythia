@@ -1,0 +1,503 @@
+{
+"data": [
+{
+"title": "lease",
+"paragraphs": [
+{
+"context": "Residential Lease Agreement",
+"qas": [
+{
+"id": "a0",
+"question": "How much is the deposit?",
+"answers": [
+{
+"text": "1,545",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b0",
+"question": "And when do I get it back?",
+"answers": [
+{
+"text": "ten working days",
+"answer_start": 0
+},
+{
+"text": "10 working days",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a1",
+"question": "Can I have a cat?",
+"answers": [
+{
+"text": "without asking",
+"answer_start": 0
+},
+{
+"text": "yes",
+"answer_start": 0
+},
+{
+"text": "one cat",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b1",
+"question": "And a dog?",
+"answers": [
+{
+"text": "consent",
+"answer_start": 0
+},
+{
+"text": "written",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a2",
+"question": "Who pays for the water?",
+"answers": [
+{
+"text": "landlord",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b2",
+"question": "And the gas?",
+"answers": [
+{
+"text": "tenant",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a3",
+"question": "How much is the rent?",
+"answers": [
+{
+"text": "1,340",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b3",
+"question": "When is it due?",
+"answers": [
+{
+"text": "first day",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a4",
+"question": "Can the rent go up?",
+"answers": [
+{
+"text": "yes",
+"answer_start": 0
+},
+{
+"text": "once a year",
+"answer_start": 0
+},
+{
+"text": "reviewed",
+"answer_start": 0
+},
+{
+"text": "4%",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b4",
+"question": "By how much at most?",
+"answers": [
+{
+"text": "4%",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a5",
+"question": "What if I lose my keys?",
+"answers": [
+{
+"text": "45",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b5",
+"question": "How many sets are there?",
+"answers": [
+{
+"text": "three",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a6",
+"question": "Can guests stay?",
+"answers": [
+{
+"text": "three weeks",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b6",
+"question": "What if they stay longer?",
+"answers": [
+{
+"text": "writing",
+"answer_start": 0
+},
+{
+"text": "landlord",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a7",
+"question": "When does the lease start?",
+"answers": [
+{
+"text": "1 April 2025",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b7",
+"question": "And when does it end?",
+"answers": [
+{
+"text": "31 March 2026",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a8",
+"question": "Who is the landlord?",
+"answers": [
+{
+"text": "Northgate",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b8",
+"question": "What is their emergency number?",
+"answers": [
+{
+"text": "0117 496 0182",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a9",
+"question": "How soon are urgent repairs started?",
+"answers": [
+{
+"text": "24 hours",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b9",
+"question": "And the other ones?",
+"answers": [
+{
+"text": "21 days",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a10",
+"question": "Combien coûte le loyer ?",
+"answers": [
+{
+"text": "1 340",
+"answer_start": 0
+},
+{
+"text": "1,340",
+"answer_start": 0
+},
+{
+"text": "1340",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b10",
+"question": "Et la caution ?",
+"answers": [
+{
+"text": "1,545",
+"answer_start": 0
+},
+{
+"text": "1 545",
+"answer_start": 0
+},
+{
+"text": "1545",
+"answer_start": 0
+}
+]
+},
+{
+"id": "a11",
+"question": "Can I paint the walls?",
+"answers": [
+{
+"text": "consent",
+"answer_start": 0
+}
+]
+},
+{
+"id": "b11",
+"question": "What colour must they be when I leave?",
+"answers": [
+{
+"text": "white",
+"answer_start": 0
+}
+]
+}
+],
+"head": 1
+},
+{
+"context": "This agreement is made on 3 March 2025 between Northgate Homes Ltd, 14 Canal Street, Bristol (the \"Landlord\"), and Elena Marchetti and Tom Okafor (together, the \"Tenant\"), for the property at 27B Alder Row, Bristol BS3 4QT (the \"Property\").",
+"qas": [],
+"head": 0
+},
+{
+"context": "1. The Property",
+"qas": [],
+"head": 2
+},
+{
+"context": "The Property is a two-bedroom flat on the second floor of a converted warehouse. It is let furnished, with the items listed in Schedule A. The Tenant also has the use of storage unit number 12 in the basement and of one bicycle space in the rear yard. No parking space is included. A resident's parking permit may be requested from the city council at the Tenant's own expense.",
+"qas": [],
+"head": 0
+},
+{
+"context": "The Landlord confirms that the gas installation was checked on 11 February 2025 and that the energy rating of the Property is C.",
+"qas": [],
+"head": 0
+},
+{
+"context": "2. Term",
+"qas": [],
+"head": 2
+},
+{
+"context": "The tenancy starts on 1 April 2025 and runs for a fixed period of twelve months, ending on 31 March 2026. If neither side gives notice before the end of the fixed period, the tenancy continues from month to month on the same terms.",
+"qas": [],
+"head": 0
+},
+{
+"context": "3. Rent",
+"qas": [],
+"head": 2
+},
+{
+"context": "The rent is £1,340 per month, payable in advance by standing order on the first day of each month. The first payment, covering April 2025, is due before the keys are handed over.",
+"qas": [],
+"head": 0
+},
+{
+"context": "If the rent is more than fourteen days late, the Landlord may charge interest at 3% above the Bank of England base rate, counted from the day the payment was due. No other fee may be charged for late payment.",
+"qas": [],
+"head": 0
+},
+{
+"context": "The rent may be reviewed once a year, never during the fixed period. The Landlord must give at least two months' written notice of any increase, and the increase may not exceed the change in the Consumer Prices Index over the previous twelve months, with a ceiling of 4%.",
+"qas": [],
+"head": 0
+},
+{
+"context": "4. Deposit",
+"qas": [],
+"head": 2
+},
+{
+"context": "The Tenant pays a deposit of £1,545 on signing. Within 30 days the Landlord registers it with the Deposit Protection Service and gives the Tenant the certificate.",
+"qas": [],
+"head": 0
+},
+{
+"context": "The deposit is returned within ten working days after the end of the tenancy, less the cost of any damage beyond fair wear and tear, of missing items, and of unpaid rent. The Landlord must justify every deduction with a receipt or a written quote. If the two sides do not agree, either may ask the scheme's free dispute service to decide.",
+"qas": [],
+"head": 0
+},
+{
+"context": "5. Bills and Council Tax",
+"qas": [],
+"head": 2
+},
+{
+"context": "Service | Who pays | Supplier at the start\nElectricity | Tenant | Brightwell Energy\nGas | Tenant | Brightwell Energy\nWater | Landlord, included in the rent | Bristol Water\nInternet | Tenant | none, the line is active\nCouncil tax (band B) | Tenant | Bristol City Council",
+"qas": [],
+"head": 0
+},
+{
+"context": "The Tenant reads the meters with the Landlord on the first and on the last day and may change supplier freely.",
+"qas": [],
+"head": 0
+},
+{
+"context": "6. Looking After the Property",
+"qas": [],
+"head": 2
+},
+{
+"context": "The Tenant keeps the Property clean and airs it regularly to prevent damp. Light bulbs, batteries and the filters of the cooker hood are replaced by the Tenant. The Tenant must report any leak, electrical fault or damage within 48 hours of noticing it.",
+"qas": [],
+"head": 0
+},
+{
+"context": "The Landlord keeps in repair the structure, the roof, the windows, the heating and hot water, and the appliances listed in Schedule A. Urgent repairs, such as a loss of heating between October and April or a leak that cannot be stopped, are started within 24 hours. Other repairs are started within 21 days.",
+"qas": [],
+"head": 0
+},
+{
+"context": "The Tenant may paint the walls with the Landlord's written consent, and must return them to white before leaving. Holes of up to 6 mm for pictures are allowed and need not be filled. Nothing may be fixed to the brick walls of the living room, which are listed.",
+"qas": [],
+"head": 0
+},
+{
+"context": "7. Use of the Property",
+"qas": [],
+"head": 2
+},
+{
+"context": "The Property is a home for the Tenant only. Working from home is allowed as long as no clients are received and no sign is displayed. Smoking is not allowed inside, nor on the staircase.",
+"qas": [],
+"head": 0
+},
+{
+"context": "One cat, or fish in a tank of up to 60 litres, may be kept without asking. A dog may be kept only with the written consent of the Landlord, who answers within 28 days and may ask for proof of insurance.",
+"qas": [],
+"head": 0
+},
+{
+"context": "Between 10 pm and 7 am the Tenant avoids noise that can be heard in the neighbouring flats. The washing machine must not run during those hours.",
+"qas": [],
+"head": 0
+},
+{
+"context": "8. Guests and Subletting",
+"qas": [],
+"head": 2
+},
+{
+"context": "Guests may stay for up to three weeks in a row. Beyond that, the Tenant tells the Landlord in writing. The Tenant may not sublet the whole Property. A room may be sublet with the Landlord's written consent, and never through a short-stay website.",
+"qas": [],
+"head": 0
+},
+{
+"context": "9. Visits by the Landlord",
+"qas": [],
+"head": 2
+},
+{
+"context": "The Landlord or an agent may enter the Property to inspect or repair it, at a reasonable hour, after giving 24 hours' written notice. In an emergency, such as a fire or a burst pipe, no notice is needed. During the last six weeks of the tenancy, viewings may be held on weekdays between 5 pm and 7 pm.",
+"qas": [],
+"head": 0
+},
+{
+"context": "10. Ending the Tenancy",
+"qas": [],
+"head": 2
+},
+{
+"context": "After the first six months, either side may end this agreement early by giving two months' written notice. The notice may be sent by post or by email to the addresses in Schedule B, and starts to run on the day it is received.",
+"qas": [],
+"head": 0
+},
+{
+"context": "If the agreement has continued from month to month, the Tenant gives one month's notice and the Landlord two.",
+"qas": [],
+"head": 0
+},
+{
+"context": "Before leaving, the Tenant removes all belongings, cleans the Property, defrosts the freezer and returns three sets of keys. A lost set costs £45 to replace. Belongings left behind are kept for 14 days, then given away.",
+"qas": [],
+"head": 0
+},
+{
+"context": "If the Tenant has to leave because of a job more than 80 km away, a separation or a serious illness, one month's notice is enough at any time, with a document that proves it.",
+"qas": [],
+"head": 0
+},
+{
+"context": "11. Insurance",
+"qas": [],
+"head": 2
+},
+{
+"context": "The Landlord insures the building. The Tenant insures personal belongings and accidental damage to the Landlord's furniture, for at least £5,000, and sends the certificate within the first month.",
+"qas": [],
+"head": 0
+},
+{
+"context": "Schedule A: Furniture and Appliances",
+"qas": [],
+"head": 2
+},
+{
+"context": "- Kitchen: gas cooker, fridge-freezer, washing machine, table and four chairs\n- Living room: sofa, two armchairs, bookcase, desk\n- Bedrooms: one double bed, one single bed, two wardrobes, two chests of drawers\n- Hall: coat stand, smoke alarm, carbon monoxide alarm",
+"qas": [],
+"head": 0
+},
+{
+"context": "Schedule B: Addresses for Notices",
+"qas": [],
+"head": 2
+},
+{
+"context": "Landlord: Northgate Homes Ltd, 14 Canal Street, Bristol BS1 6TY, notices@northgatehomes.example. Emergency line, day and night: 0117 496 0182.",
+"qas": [],
+"head": 0
+},
+{
+"context": "Tenant: at the Property, and elena.marchetti@post.example.",
+"qas": [],
+"head": 0
+}
+]
+}
+]
+}

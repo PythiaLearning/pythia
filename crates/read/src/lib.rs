@@ -19,7 +19,7 @@ use std::{cell::Cell, collections::HashMap, path::Path, time::{Duration, Instant
 /// The largest file, how long one may take, how much it may unpack, how many pages and letters are kept.
 const HEAVY: usize = 300 << 20;
 const SECS: u64 = 25;
-const UNPACKED: usize = 1 << 30;
+const UNPACKED: usize = 600 << 20;
 const PAGES: usize = 5000;
 const LETTERS: usize = 20 << 20;
 
@@ -30,7 +30,7 @@ impl Clock {
     pub fn over(&self) -> bool { self.spent.get() >= self.most || Instant::now() > self.end }
     pub fn spend(&self, n: usize) { self.spent.set(self.spent.get().saturating_add(n)) }
     /// The largest thing that may be unpacked now.
-    pub fn room(&self) -> usize { (self.most - self.spent.get().min(self.most)).min(96 << 20) }
+    pub fn room(&self) -> usize { (self.most - self.spent.get().min(self.most)).min(48 << 20) }
 }
 
 /// What the parts of a document are called.
