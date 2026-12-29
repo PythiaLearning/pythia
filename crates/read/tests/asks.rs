@@ -36,7 +36,7 @@ fn dates_and_amounts() {
 }
 #[test]
 fn what_a_document_never_says() {
-    let l = Library::new(&[lease()]); assert_eq!(l.absent("Is there a swimming pool?"), ["swimming pool"]); assert!(l.absent("How much is the deposit?").is_empty()); assert!(l.absent("When do I get my deposit back?").is_empty()); assert!(l.absent("Y a-t-il une piscine ?").is_empty(), "a question in another language says nothing");
+    let l = Library::new(&[lease()]); assert_eq!(l.absent("Is there a swimming pool?"), ["swimming pool"]); assert!(l.absent("How much is the deposit?").is_empty()); assert!(l.absent("When do I get my deposit back?").is_empty()); assert!(l.absent("What does losing a set of keys cost?").is_empty(), "a lost set costs £45"); assert!(l.absent("Y a-t-il une piscine ?").is_empty(), "a question in another language says nothing");
 }
 #[test]
 fn where_an_answer_comes_from() {
@@ -60,4 +60,6 @@ fn each_question_on_its_own() {
     m[2] = json!({"role": "user", "content": "Can I keep a dog in the flat?"}); let r = s.ready(&m, 0, room, 8000, &size, &count); assert!(!r.said[0]["content"].as_str().unwrap().contains("1,545.\n\nCan"));
     m[2] = json!({"role": "user", "content": "in French please"}); let r = s.ready(&m, 0, room, 8000, &size, &count); assert_eq!(r.said.len(), 3); assert_eq!(r.said[0]["content"], first); assert_eq!(r.said[2]["content"], "in French please");
     for (q, l) in [("Quel est le montant de la caution ?", "en français"), ("Wie hoch ist die Kaution?", "auf Deutsch"), ("How much is the deposit?", "from this text only")] { let r = s.ready(&[json!({"role": "user", "content": q})], 0, room, 8000, &size, &count); assert!(r.said[0]["content"].as_str().unwrap().contains(l), "{q}") }
+    // a summary in a few lines, unless more is asked for
+    for (q, want) in [("Sum it up", "Answer in a few short lines, from"), ("Sum it up in detail", "Answer from"), ("Résume ce document", "Réponds en quelques lignes courtes, en français"), ("Who pays for the water?", "Answer briefly, from")] { let r = s.ready(&[json!({"role": "user", "content": q})], 0, room, 8000, &size, &count); let t = r.said[0]["content"].as_str().unwrap(); assert!(t.contains(want), "{q}: {}", &t[t.len().saturating_sub(300)..]) }
 }

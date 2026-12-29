@@ -32,6 +32,14 @@ everything happens on your computer. The first time, one button gets a model tha
   <img src="docs/app-home.webp" alt="The Pythia desktop app: a chat on your own computer, with a cat in sunglasses drawn in 3D in the conversation" width="100%">
 </p>
 
+**Drop a document on the chat, and ask about it.** A lease, a report, a book: the answer says which page it comes from, and
+one click shows the passage. The document never leaves your computer. [What it reads, and how well](#ask-a-document).
+
+<p align="center">
+  <img src="docs/app-read.webp" alt="The Pythia desktop app with a lease of three pages: the question When can I leave, a one-line answer, and under it the passage of page 3 with its words marked" width="100%">
+</p>
+<p align="center"><sub>Qwen3 1.7B on four processor cores, without a graphics card.</sub></p>
+
 When an answer is wrong, write the right one and it learns it there. To teach it more, give it your notes, posts or chats:
 
 <p align="center">
@@ -73,6 +81,8 @@ pythia generate Qwen/Qwen2.5-0.5B --adapter runs/Qwen2.5-0.5B --prompt "gm"
 pythia export Qwen/Qwen2.5-0.5B --adapter runs/Qwen2.5-0.5B --gguf me.gguf
 # on a GPU, with the base model in 4 bits (QLoRA)
 pythia train Qwen/Qwen2.5-1.5B notes.txt --gpu --weights q4
+# ask a document
+pythia ask lease.pdf "When can I leave?"
 # instruction models: train on conversations, then talk to the result
 pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
 pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
@@ -102,6 +112,30 @@ messages as you can, the model learns from your answers in front of you, then ta
   30 steps over 26 answers take two seconds on two cores.
 - **Can my PC train AI?** One click in the app, or `pythia pc`. A real training run of a few seconds, then the largest model
   this computer has room for, its speed, and how long it takes to learn from a book.
+
+## Ask a document
+
+Drop a file on the chat, or press the paper clip. In a terminal, `pythia ask lease.pdf "When can I leave?"`, or `/read lease.pdf`
+in a chat. It opens PDF, Word, Excel, PowerPoint, LibreOffice, `.epub`, `.rtf`, web pages, Markdown, CSV, JSON, code and plain
+text. Several files can be in one chat; they are there again the next day, and gone when you delete it.
+
+- **Everything stays here.** `crates/read` opens the file and finds the passages, the model you already have answers from them.
+  There is no second model and nothing more to download. When you share your AI, its visitors never get your documents.
+- **You see where it comes from.** "From lease.pdf, page 3" opens the passage, with its words marked. When a word of your
+  question is nowhere in the document, or a number of the answer is in no passage, the line says that too.
+- **It fits a small computer.** A short document is read whole, while you type your question. From a long one, the model gets
+  about as much as it can read in ten seconds.
+
+@@NUMBERS@@
+
+What it does not do:
+
+- **Scans.** A page that is a picture is told apart, and not read. A PDF locked with a password has to be saved without it first.
+- **Another language than the document's.** It looks for the words of your question, and for their relatives: ask in the
+  language of the document.
+- **Tables.** Cells keep their rows and columns, but a small model often adds up or compares them wrong.
+- **A whole book at once.** "Sum it up" over 300 pages reads a small part, from start to end, and says so.
+- **A small model can still misread a page.** That is why the passage is one click away. Below a billion weights it happens often.
 
 ## The network
 
@@ -269,6 +303,7 @@ code-signed yet.
 | Chat | The model's own chat template (`tokenizer_config.json` or `chat_template.jinja`) rendered with MiniJinja exactly as Transformers renders it, tools and dates included. JSONL conversations (`{"messages":[{"role","content"},...]}`, optional `"tools"`) train with the loss on the assistant's turns only; each training window ends just after an assistant turn and reaches back to the start of its conversation when it fits, so answers are trained with their question. `pythia chat` for a conversation in the terminal, `generate --chat` for one turn; the desktop app switches to chat mode for models that have a template. |
 | Tokenizers | Byte-level BPE from `tokenizer.json`: GPT-2, Llama 3, Qwen2 (with NFC) and SmolLM pre-tokenizers, added/special tokens, `ignore_merges`, BOS from the post-processor. SentencePiece-style BPE with byte fallback (Gemma 3, Llama 2, Mistral). |
 | Share card | The desktop app draws your prompt with the base answer and yours side by side, as an image you save and post. |
+| Documents | `crates/read`: PDF (its own reader: compressed objects, damaged files, fonts without names, columns, tables), Word, Excel, PowerPoint, LibreOffice, epub, rtf, html and text, in Rust, without a library in C. The passages of a question by their words, in English, French, Spanish, German, Italian and Portuguese. |
 | Local API | `pythia serve <model> [--adapter DIR]` puts your model behind the API most apps already speak: `/v1/chat/completions` (streaming, stop strings, seed), `/v1/completions`, `/v1/models`, plus a chat page at `http://localhost:8080`. It answers this computer only, unless you pass `--host` (add `--api-key`) or `--cors`. |
 | Paid answers | `pythia serve <model> --price 10 --pay-to 0xWALLET` charges per answer in $PYTHIA on Robinhood Chain, paid straight to the author's wallet. The buyer gets an API key and an exact amount; the transfer that matches it activates the key. No account, no custody, no contract, and Pythia never sees a private key: it only reads the chain. `--token`, `--chain-id` and `--rpc` point it at any other ERC-20. The chain is read in the background, so a slow node never slows an answer; a payment made while the server was off is found when it comes back; one visitor can open 20 invoices an hour. The chat page keeps every key it was given and adds Robinhood Chain to a wallet that does not know it. Use `--public` behind an HTTPS tunnel. New in 0.6: start with small prices. |
 | X archive | `pythia train <model> twitter-archive.zip`, or drop the .zip into the desktop app: Pythia trains on your own posts, one per document. Only the post files (`tweets.js`, `note-tweet.js`) are opened, never the messages or the rest. Reposts, links, leading @names and repeats are left out. |
@@ -393,6 +428,7 @@ the desktop app: the models it downloads, the versions you train and your chats 
 |---|---|
 | `/fix` | write the answer it should have given |
 | `/teach`, or Enter on an empty line | train your corrections into the model, by the same lessons as the app |
+| `/read lease.pdf`, or a file dropped on the window | ask a document |
 | `/again` | ask the last question in an empty chat |
 | `/base` | hear the model from before your training |
 | `/chats`, `/new`, `/model`, `/name`, `/system`, `/temp` | go back to a chat, start one, change model, name your version, give it a role, set the temperature |
@@ -451,6 +487,7 @@ crates/core    the engine: gemm, safetensors, config, model (forward/backward), 
 crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training and generation on the GPU
 crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program
+crates/read    documents: PDF, Word, Excel, books, web pages; the passages that answer a question, and where an answer comes from
 crates/wasm    C ABI for the browser build
 crates/phidias the 3D engine: shapes, light, boards and cutting plans, the language of scenes, the same light on the graphics card, the studio
 desktop/       the Tauri desktop app (Rust commands in src/, interface in ui/)
