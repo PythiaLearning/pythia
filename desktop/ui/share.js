@@ -64,7 +64,7 @@ async function actCard(act, m) {
 /** A .pythia file: it joins the versions kept here, and opens. */
 async function openShared(path) {
   const r = await invoke('share_open', { path }).catch(fail); if (!r) return; if (!r.here) { toast(`${r.name || 'It'} needs ${nice(r.base)}. Getting it first.`); go('chat'); await getModel(r.base); if (!(S.model && S.model.name === r.base)) return listModels(); }
-  const m = await openModel(r.dir); if (!m) return; if (r.system) C.opt = { ...C.opt, system: r.system }; go('chat'); newChat(); if (r.hello) toast(`${r.name}: ${r.hello}`); else toast(`${r.name} is here.`); return m;
+  const m = await openModel(r.dir); if (!m) return; if (r.system) { C.opt = { ...C.opt, system: r.system }; Mind.keep(true); } go('chat'); newChat(); if (r.hello) toast(`${r.name}: ${r.hello}`); else toast(`${r.name} is here.`); return m;
 }
 $('openShared').onclick = async () => { const p = await T.dialog.open({ title: 'An AI somebody shared', filters: [{ name: 'Pythia', extensions: ['pythia'] }] }); if (p) openShared(p); };
 
