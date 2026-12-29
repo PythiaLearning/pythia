@@ -47,6 +47,9 @@ When an answer is wrong, write the right one and it learns it there. To teach it
 </p>
 <p align="center"><sub>Learning from 170,000 characters of Jane Austen. Quick takes seven minutes on two CPU cores, and brings the held-out loss from 4.28 to 3.54: the curve is under Advanced.</sub></p>
 
+**Skills** are lessons somebody already wrote down. Pick one, read it, and your AI learns it here; one click brings back the AI you
+had. [What they change, and what they do not](#skills).
+
 **Press Share, and your AI is a link.** Whoever opens it talks to it in their browser, with nothing to install, while your
 computer answers. There is no server of ours: messages are sealed between the two ends and pass through public relays
 (`crates/link`). With your computer off, a small model in the visitor's browser replies from what the link holds.
@@ -147,6 +150,51 @@ What it does not do:
 - **Tables.** Cells keep their rows and columns, but a small model often adds up or compares them wrong.
 - **A whole book at once.** "Sum it up" over 300 pages reads a small part, from start to end, and says so.
 - **A small model can still misread a page.** That is why the passage is one click away. Below a billion weights it happens often.
+
+## Skills
+
+A skill is a file of lessons that somebody wrote down. Add one, and the AI you have learns them on your computer: the same file
+serves a Qwen, a Llama or a Gemma, and you can read every line of it first.
+
+<p align="center">
+  <img src="docs/app-skills.webp" alt="The Pythia desktop app after a skill: three questions with the answers of the AI before, long and in lists, and now, a comparison from daily life, the idea in short words and a question. Under them, Keep it and Go back" width="100%">
+</p>
+<p align="center"><sub>Qwen3 1.7B, before and after the skill Patient teacher, on four processor cores without a graphics card.</sub></p>
+
+- **Before:** every lesson, where the facts come from, and how long it takes here. Links, wallet addresses and commands are pointed
+  out. A file with letters that do not show, or an answer that asks for a password or a recovery phrase, is refused.
+- **After:** the same questions, before and now. Keep it, or go back: the AI you had was never touched.
+- **Several in one AI,** beside what you taught it yourself. Each can be taken out again.
+- **Make your own** from the answers you taught your AI, and share the file. [How to write one](skills/README.md).
+
+In a terminal: `pythia skill list`, `show`, `add`, `remove` and `make`.
+
+**What an AI forgets.** New lessons alone wipe out the old ones: with Qwen2.5 0.5B, one skill was enough to lose four of five
+personal lessons. So each step also goes over an old lesson, and over two everyday conversations in which the model has to go on
+saying what it said, word by word (`Course` in `crates/core/src/lesson.rs`).
+
+| Answers that hold the expected words | Qwen3 1.7B, before and after | Qwen2.5 0.5B, before and after |
+|---|---|---|
+| Patient teacher, 25 lessons, questions as in the file | 0, then 25 of 25 | 0, then 25 of 25 |
+| the same, in words it never saw | 0, then 24 of 25 | 0, then 24 of 25 |
+| On-chain words, as in the file | 18, then 23 of 25 | 12, then 18 of 25 |
+| the same, in words it never saw | 7, then 19 of 25 | 7, then 16 of 25 |
+| Pythia handbook, as in the file | 7, then 19 of 25 | 4, then 19 of 25 |
+| the same, in words it never saw | 5, then 13 of 25 | 2, then 13 of 25 |
+| 5 lessons of one's own, after any of them | 5 of 5 | 5 of 5 |
+| 40 everyday questions, after any of them | 38, then 36 to 38 | 34, then 35 to 37 |
+| Time to learn it, four processor cores, no graphics card | 21 minutes (On-chain words) | 7 to 11 minutes |
+
+Each skill was added alone to an AI that had five lessons of its own. After four skills in a row, Qwen2.5 0.5B still had its five
+lessons, 35 everyday questions of 40, and 19 to 25 of 25 in each skill as written in its file. More than four, or more than 25 lessons
+in one, was not measured. Measured by `crates/gpu/examples/skills.rs`.
+
+What it does not do:
+
+- **It does not make a small model reliable.** Asked in other words, it misses a quarter to a half of the facts, and what it says then
+  sounds just as sure. A way of writing carries over better than facts, and its comparisons can be wrong.
+- **Lessons that look alike get mixed up.** We dropped a skill of 25 chess openings for that.
+- **Nobody checks the skills of others.** Read before you add.
 
 ## The network
 
@@ -577,6 +625,7 @@ crates/core    the engine: gemm, safetensors, config, model (forward/backward), 
 crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training and generation on the GPU
 crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program
+skills/        lessons for any AI, and how to write some
 crates/read    documents: PDF, Word, Excel, books, web pages; the passages that answer a question, and where an answer comes from
 crates/wasm    C ABI for the browser build
 crates/phidias the 3D engine: shapes, light, boards and cutting plans, the language of scenes, the same light on the graphics card, the studio

@@ -69,7 +69,7 @@ pub fn study(m: &mut Model, gm: &mut Option<GpuModel>, c: &mut Course, lr: f32, 
 /// Counted in billions of weights times tokens: what a processor does in a second hardly depends on the model.
 pub fn pace(path: &std::path::Path, key: &str, params: usize, gpu: bool) -> (f64, bool) {
     let v: serde_json::Value = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); if let Some(x) = v[key].as_f64().filter(|x| x.is_finite() && *x > 0.0) { return (x, true) }
-    let work = if gpu { 1500.0 } else { 12.0 * std::thread::available_parallelism().map_or(4, |n| n.get()).min(12) as f64 }; (work / (params as f64 / 1e9).max(0.05), false)
+    let work = if gpu { 1500.0 } else { 9.0 * std::thread::available_parallelism().map_or(4, |n| n.get()).min(12) as f64 }; (work / (params as f64 / 1e9).max(0.05), false)
 }
 pub fn paced(path: &std::path::Path, key: &str, tok_s: f64) {
     let mut v: serde_json::Value = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).filter(|v: &serde_json::Value| v.is_object()).unwrap_or_else(|| serde_json::json!({})); if tok_s.is_finite() && tok_s > 0.0 { v[key] = serde_json::json!((tok_s * 10.0).round() / 10.0); std::fs::write(path, v.to_string()).ok(); }
