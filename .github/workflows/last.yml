@@ -1,0 +1,17 @@
+name: last
+on:
+  push:
+    branches: [lab-17]
+jobs:
+  deposit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-cli
+      - run: |
+          cd tests && python3 -c "import papers; papers.pdf('/tmp/lease.pdf', open('data/lease.md', encoding='utf-8').read())" && cd ..
+          for i in 1 2 3 4; do echo "=== $i"; ./target/release/pythia ask /tmp/lease.pdf "How much is the deposit, and when do I get it back?" --model Qwen/Qwen3-1.7B 2>&1 | tail -12; done
+          for q in "When do I get my deposit back?" "Can I have a dog?" "How much is the rent?" "Is there a swimming pool?"; do echo "=== $q"; time ./target/release/pythia ask /tmp/lease.pdf "$q" --model Qwen/Qwen3-1.7B 2>&1 | tail -8; done
