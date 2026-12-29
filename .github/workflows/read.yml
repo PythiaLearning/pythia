@@ -5,6 +5,7 @@ on:
 jobs:
   # the two steps of ci.yml, as they are there
   windows:
+    if: contains(github.event.head_commit.message, 'window')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -28,6 +29,7 @@ jobs:
           curl -sSLo a.pdf https://raw.githubusercontent.com/mozilla/pdf.js/master/test/pdfs/tracemonkey.pdf
           ls -la a.pdf; time ./target/release/pythia.exe ask a.pdf "What is a trace tree?" --model HuggingFaceTB/SmolLM2-135M-Instruct
   linux:
+    if: contains(github.event.head_commit.message, 'window')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -42,6 +44,7 @@ jobs:
       - run: xvfb-run -a -s "-screen 0 1280x860x24" python desktop/tests/read_check.py read-check
       - run: cargo test --release --locked -p pythia-read
   mac:
+    if: contains(github.event.head_commit.message, 'window')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -51,3 +54,14 @@ jobs:
       - run: cargo test --release --locked -p pythia-read
       - run: cargo build --release --locked -p pythia-desktop --features selftest
       - run: python3 desktop/tests/read_check.py read-check
+  words:
+    if: contains(github.event.head_commit.message, 'words')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p pythia-cli
+      - run: bash lab/get.sh q17
+      - run: bash lab/words.sh
