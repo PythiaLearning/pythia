@@ -36,7 +36,7 @@ everything happens on your computer. The first time, one button gets a model tha
 one click shows the passage. The document never leaves your computer. [What it reads, and how well](#ask-a-document).
 
 <p align="center">
-  <img src="docs/app-read.webp" alt="The Pythia desktop app with a lease of three pages: the question When can I leave, a one-line answer, and under it the passage of page 3 with its words marked" width="100%">
+  <img src="docs/app-read.webp" alt="The Pythia desktop app with a lease of three pages: how much is the deposit and when do I get it back, the answer, and under it the passage of page 1 with its words marked" width="100%">
 </p>
 <p align="center"><sub>Qwen3 1.7B on four processor cores, without a graphics card.</sub></p>
 
@@ -134,7 +134,7 @@ text. Several files can be in one chat; they are there again the next day, and g
 | Qwen3 1.7B, SQuAD 2.0: 60 questions, 30 asked of the wrong document, 30 made to trick it | 68% right, 10% not found; it refused 90% of the wrong ones, and only 20% of the tricks |
 | Qwen3 1.7B, French, 60 questions of PIAF, 30 of the wrong document | 32% right word for word, 35% not found; it refused all 30 |
 | Qwen2.5 0.5B, on the same three | 57%, 48% and 23% right: it is fast, and it misreads often |
-| First word, Qwen3 1.7B on four processor cores | 5 to 10 seconds on average, 16 at worst; one second when a short document was read ahead (19 to 29 seconds for three pages) |
+| First word, Qwen3 1.7B on four processor cores | 5 to 10 seconds on average, 18 at worst; one second when a short document was read ahead (19 to 29 seconds for three pages) |
 
 A model was given at most 1,200 tokens of the document, and answered without chance. Right means that the expected words are in
 its answer.
