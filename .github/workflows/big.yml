@@ -1,31 +1,103 @@
-name: big
+# Every push and pull request: build the engine, run the Rust tests, and check the browser build.
+# The comparisons against PyTorch, PEFT, Transformers and llama.cpp live in tests/ (python3 tests/reference.py).
+name: big-ci
+
 on:
   push:
     branches: [lab-big]
+
+
 jobs:
-  last:
+  test:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: 16B, os: ubuntu-latest, r: "0,1", url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B }
-          - { name: 16B, os: ubuntu-latest, r: "0,1", url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B, again: 1 }
-          - { name: 30B, os: ubuntu-latest, r: "0", url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507 }
+        os: [ubuntu-latest, windows-latest]   # the Mac is built by the release workflow, on Linux
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+      - run: cargo test --release --locked -p pythia-link --features net,pay
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyte pexpect "pywinpty; sys_platform == 'win32'"
+      - run: python tests/launch_check.py     # a coin launched from the terminal, on a pretend Pons
+        env:
+          PYTHONIOENCODING: utf-8
+      - run: python tests/terminal_check.py   # the terminal interface, in a real pseudo-terminal
+        env:
+          PYTHONIOENCODING: utf-8
+
+  # the desktop app itself, on Windows: Pyth wakes up, the film is written, a deck is swiped, on a pretend chain
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p pythia-desktop --features selftest
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python tests/app_check.py app-check
+        env:
+          PYTHONIOENCODING: utf-8
+      # a first evening, from nothing: a question before any model, a download that is cut, a lesson, and all of it still there the next day
+      - run: python desktop/tests/first_check.py app-check/first
+        env:
+          PYTHONIOENCODING: utf-8
+      # an AI is shared from the app and visited from the command line, through a relay on this machine
+      - run: cargo build --release --locked -p pythia-cli
+      - run: cargo build --release --locked -p pythia-link --features net --example relay
+      - run: python desktop/tests/share_check.py share-check
+        env:
+          PYTHONIOENCODING: utf-8
+      # an AI is found on the network and talked to, ours goes on it and off it again
+      - run: python desktop/tests/network_check.py app-check/network HuggingFaceTB/SmolLM2-135M-Instruct
+        env:
+          PYTHONIOENCODING: utf-8
+      # a coin is launched from the app, from one sentence, on a pretend Pons
+      - run: python desktop/tests/coin_check.py app-check/coin
+        env:
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-check
+          path: app-check
+
+  # the one-line installers, on the latest release
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+      - run: cargo build --release --locked --lib -p phidias --no-default-features --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+
+  # the token reader against the real chain: it prints how the reading went, never what it says of a token
+
+  # the 4-bit weights the app downloads, against the full ones: gigabytes, so only when a commit says [models]
+
+  use:
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/cache@v4
-        id: lc
-        with: { path: ~/lc/build/bin, key: "lc-5c9cd37-${{ matrix.os }}-all2" }
-      - name: llama.cpp
-        if: steps.lc.outputs.cache-hit != 'true'
-        run: |
-          git clone -q https://github.com/ggml-org/llama.cpp ~/lc && cd ~/lc && git checkout -q 5c9cd370bbf6c9fa4aaf4a73fd28c89df47d6098
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON > cfg.log; cmake --build build -j4 2>&1 | tail -1; cmake --build build -j4 --target llama-bench llama-completion llama-perplexity llama-tokenize 2>&1 | tail -1
-      - run: cargo build --release -p pythia-core --features parallel --examples
-      - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
-      - run: bash lab_deep.sh ${{ matrix.name }}
-        env: { R: "${{ matrix.r }}" }
+      - run: sudo apt-get update -q > /dev/null; sudo apt-get install -y -q libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb > /dev/null; pip install --break-system-packages pyte pexpect | tail -1
+      - run: cargo build --release -p pythia-cli && cargo build --release -p pythia-desktop --features selftest
+      - run: lscpu | grep "Model name"; free -m; PYTHONIOENCODING=utf-8 python3 -u lab_use.py

@@ -2,6 +2,14 @@
 // The chat: talk with any model or trained version on this computer, ask for a scene in 3D or for a token
 // in the same place, keep the conversations, and turn corrected answers into lessons the model learns on the spot.
 const C = { list: [], chat: null, live: null, models: [], edit: -1, learning: null, to3d: false, opt: { system: '', temp: 0.7, max: 512 } };
+/** What it always keeps in mind is still there the next time Pythia opens. An AI that somebody shared has its own, which is not given to the others. */
+const Mind = {
+  all: { opt: null, own: {} }, at: () => S.model ? S.model.run || S.model.dir : '',
+  load() { try { const o = JSON.parse(localStorage.getItem('pythia-mind')); if (o && o.own) Mind.all = o; } catch (e) {} },
+  keep(own) { const a = Mind.at(), A = Mind.all; if (own || a in A.own) { A.own[a] = C.opt.system; A.opt = { ...(A.opt || { system: '' }), temp: C.opt.temp, max: C.opt.max }; } else A.opt = { ...C.opt }; try { localStorage.setItem('pythia-mind', JSON.stringify(A)); } catch (e) {} },
+  here() { const o = Mind.all.opt, a = Mind.at(); if (o) C.opt = { ...C.opt, ...o }; else C.opt.system = ''; if (a in Mind.all.own) C.opt.system = Mind.all.own[a]; },
+};
+Mind.load();
 const now = () => Date.now();
 const newId = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
 const alt = m => m.alts[m.at];
@@ -81,7 +89,7 @@ function settings() {
   const o = C.chat && C.chat.opt || C.opt; $('cSys').value = o.system; $('cTemp').value = Math.round(o.temp * 100); $('cMax').value = o.max; $('cTempV').textContent = o.temp.toFixed(2); $('cMaxV').textContent = o.max;
 }
 for (const id of ['cSys', 'cTemp', 'cMax']) $(id).oninput = () => {
-  C.opt = { system: $('cSys').value, temp: $('cTemp').value / 100, max: +$('cMax').value }; $('cTempV').textContent = C.opt.temp.toFixed(2); $('cMaxV').textContent = C.opt.max;
+  C.opt = { system: $('cSys').value, temp: $('cTemp').value / 100, max: +$('cMax').value }; Mind.keep(); $('cTempV').textContent = C.opt.temp.toFixed(2); $('cMaxV').textContent = C.opt.max;
   if (C.chat) { C.chat.opt = { ...C.opt }; clearTimeout(settings.h); settings.h = setTimeout(save, 600); }
 };
 $('toCompare').onclick = () => { pop('', false); go('talk'); };

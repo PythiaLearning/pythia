@@ -94,7 +94,7 @@ async function openModel(dir) {
   $('minfo').innerHTML = '<p class="empty">Opening…</p>';
   const m = await invoke('open_model', { dir }).catch(fail);
   if (!m) { $('minfo').innerHTML = '<p class="empty">Could not open this model.</p>'; return null; }
-  S.model = m; S.trained = m.adapter; S.secs = S.times = 0; showModel(); listModels(); refreshData(); warm(); last(dir);
+  S.model = m; S.trained = m.adapter; Mind.here(); S.secs = S.times = 0; showModel(); listModels(); refreshData(); warm(); last(dir);
   $('gYours').textContent = m.adapter ? 'Press Write.' : 'Teach it something first, then press Write.'; $('gYours').classList.add('mid'); $('cardBtn').hidden = true;
   return m;
 }
@@ -288,7 +288,7 @@ async function exportTo(kind, dest) {
 (async () => {
   if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true })); // the other scripts
   hardware(); go('chat'); const l = await listModels(), st = await invoke('status').catch(() => null);
-  if (st && st.model) { S.model = st.model; S.trained = st.model.adapter; showModel(); }
+  if (st && st.model) { S.model = st.model; S.trained = st.model.adapter; Mind.here(); showModel(); }
   else {
     let was = null; try { was = localStorage.getItem('pythia-last'); } catch (e) {}
     const real = l.filter(m => m.source !== 'built-in'), m = l.find(m => m.dir === was) || real.filter(m => m.source === 'trained').sort((a, b) => b.when - a.when)[0] || real[0]; if (m) await openModel(m.dir);

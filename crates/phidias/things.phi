@@ -286,7 +286,7 @@ melt 0.09 fur 0.055 strands 1.7 m {
   tube 0.15 0.12 -0.3, 0.45 0.1 -0.28, 0.64 0.24 -0.12, 0.62 0.5 -0.05, 0.5 0.68 -0.05 thick 0.08 0.08 0.075 0.07 0.05 m; ball 0.036 0.026 0.024 at 0 1.045 0.392 pink hard
 }
 repeat 2 as i { s = i*2-1; repeat 3 as j { tube s*0.1 1-j*0.018 0.36, s*0.27 1.03-j*0.04 0.38, s*0.46 1-j*0.075 0.32 thick 0.0035 0.0028 0.001 snow } }
-@ dog | 1.5 | matte #b9804c | dog, puppy, doggo | chien, chiot, toutou | eyes 0.12 1.16 0.29
+@ dog | 1.5 | matte #b9804c | dog, puppy, doggo, corgi, shiba, husky, labrador, beagle, poodle, bulldog | chien, chiot, toutou, caniche, bouledogue | eyes 0.12 1.16 0.29
 melt 0.07 fur 0.055 strands 1.4 m {
   lathe 0 0, 0.34 0.02, 0.36 0.3, 0.27 0.68, 0.2 0.9, 0 0.94 curve m
   ball 0.3 0.29 0.29 at 0 1.08 0.04 m; ball 0.16 0.12 0.18 at 0 1 0.3 cream; ball 0.055 0.04 0.035 at 0 1.07 0.465 ink
