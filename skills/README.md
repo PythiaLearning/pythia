@@ -51,7 +51,8 @@ involved, so:
   out of it. When nearly half of the lessons name the same thing, like Pythia in its handbook, a question that names it is taken for one
   about the skill.
 - **Write the answer as it should be read.** When the question is the one of the lesson, the answer is shown word for word. One or two
-  short sentences, with the subject in them: "A gwei is one billionth of an ether", not "It is one billionth of an ether".
+  short sentences, with the subject in them: "A gwei is one billionth of an ether", not "It is one billionth of an ether". Do not begin
+  with yes or no: "Pythia is free, with no account" answers both "Is it free?" and "Do I need an account?".
 - **One fact for each lesson.** Up to three lessons are given to the model when a question is near several.
 
 Lessons may look alike: 25 chess openings, which a model that was trained on them mixed up, each came back right.

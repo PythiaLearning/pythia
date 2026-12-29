@@ -32,7 +32,7 @@
     },
     {
       "q": "Does Pythia send what I write anywhere?",
-      "a": "No. Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
+      "a": "Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
       "also": [
         "Is Pythia private?",
         "Can anybody read my chats in Pythia?",
@@ -192,7 +192,7 @@
     },
     {
       "q": "Is Pythia free?",
-      "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
+      "a": "Pythia is free and open source, under the MIT license, with no account and no subscription.",
       "also": [
         "Do I need an account for Pythia?",
         "What is the license of Pythia?",
@@ -306,7 +306,7 @@
     },
     {
       "q": "How much does Pythia cost a month?",
-      "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
+      "a": "Pythia is free and open source, under the MIT license, with no account and no subscription.",
       "has": [
         "free|no subscription|nothing|no account"
       ]
