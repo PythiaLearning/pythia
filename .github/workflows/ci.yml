@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'v*']   # a version that is getting ready lives on its own branch
   pull_request:
 
 concurrency:
