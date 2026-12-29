@@ -270,7 +270,7 @@ impl Model {
     }
     /// Is this one of the GGUF files whose matrices can be used where they are (Q4_K_M and its kind)? Those in Q4_0 are laid out anew in memory, see `block::four`.
     fn in_blocks(&self) -> bool { self.src.as_ref().is_some_and(|f| f.iter().any(|f| f.tensors.values().any(|t| matches!(t.0.as_str(), "Q4_K" | "Q5_K")))) }
-    /// How matrix `i` is kept to answer, when it is not already in one of these formats in its file: in 6 bits, where a text is foreseen as well as in 8 (within half a
+    /// How matrix `i` is kept to answer, when it is not already in one of these formats in its file: in 6 bits, where a text is foreseen as well as in 8 (to about half a
     /// percent on Qwen3-1.7B and Qwen2.5-0.5B; 5 bits cost 2% on the second). PYTHIA_BITS=4, 5, 6 or 8 asks for another. What a file already rounds is not rounded that much again.
     pub(crate) fn bits(&self, i: usize) -> Fmt {
         let n = &self.names[i]; if self.src.as_ref().is_some_and(|f| f.iter().any(|f| f.tensors.get(n).is_some_and(|t| !matches!(t.0.as_str(), "F32" | "F16" | "BF16")))) { return Fmt::Q7 }
