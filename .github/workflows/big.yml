@@ -3,15 +3,20 @@ on:
   push:
     branches: [lab-big]
 jobs:
-  base:
-    strategy: { fail-fast: false, matrix: { m: ["1.7B", "0.5B"] } }
+  moe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 16B, url: unsloth/Qwen3-16B-A3B-GGUF/resolve/main/Qwen3-16B-A3B-Q4_K_M.gguf, repo: kalomaze/Qwen3-16B-A3B }
+          - { name: 30B, url: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, repo: Qwen/Qwen3-30B-A3B-Instruct-2507 }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 30 }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: sed -i 's/K.get_or_init(|| if is_x86/K.get_or_init(|| if std::env::var("PYTHIA_KIND").is_ok_and(|k| k == "avx2") { Kind::Avx2 } else if is_x86/' crates/core/src/eight.rs; grep -c PYTHIA_KIND crates/core/src/eight.rs; cargo build --release -p pythia-cli && cargo build --release -p pythia-core --features parallel --examples
-      - run: bash lab_small.sh ${{ matrix.m }}
-        env: { FORMATS: "" }
-      - run: bash lab_chat.sh ${{ matrix.m }}
+      - run: cargo build --release -p pythia-core --features parallel --examples && git worktree add /tmp/old 731033e && cd /tmp/old && CARGO_TARGET_DIR=/tmp/old/target cargo build --release -p pythia-core --features parallel --examples
+      - run: bash lab_get.sh ${{ matrix.name }} ${{ matrix.url }} ${{ matrix.repo }}
+      - run: bash lab_moe.sh ${{ matrix.name }}
