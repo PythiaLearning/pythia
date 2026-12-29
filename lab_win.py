@@ -1,8 +1,0 @@
-import os, subprocess, sys, time, shutil, ctypes
-root = os.getcwd(); E = os.path.join(root, 'target', 'release', 'pythia.exe'); R = 'Qwen/Qwen3-30B-A3B-Instruct-2507'; data = os.path.join(os.environ['APPDATA'], 'ai.pythia.desktop'); os.makedirs(data, exist_ok=True); print(shutil.disk_usage(data), flush=True)
-def run(*a, **k): t = time.time(); r = subprocess.run(a, capture_output=True, cwd=data, **k); out = r.stdout.decode('utf-8', 'replace'), r.stderr.decode('utf-8', 'replace').replace('\r', '\n').strip().splitlines(); print(f'--- {" ".join(a[1:])[:110]}: {r.returncode}, {time.time() - t:.0f} s\n{out[0][:1500]}\n' + '\n'.join(out[1][-3:]), flush=True)
-q = ['--chat', '--temp', '0', '--max', '120', '--prompt', 'What is the capital of Australia, and why is it not Sydney?']
-run(E, 'generate', R, *q); run(E, 'generate', R, *q); d = os.path.join(data, 'models', R.replace('/', '--')); X = os.path.join(root, 'target', 'release', 'examples', 'speed.exe')
-open('a.txt', 'w', encoding='utf-8').write(open('tests/data/emma.txt', encoding='utf-8').read()[33600:40000]); a = os.path.abspath('a.txt'); run(X, d, '9999', '100', '3', a); run(X, d, '9999', '60', '2', a, env=dict(os.environ, PYTHIA_KIND='avx2')); run(X, d, '9999', '60', '2', a, env=dict(os.environ, PYTHIA_KIND='avx2', PYTHIA_MEMORY='7')); run(X, d, '9999', '40', '2', a, env=dict(os.environ, PYTHIA_KIND='avx2', PYTHIA_MEMORY='100'))
-run(E, 'generate', d, '--prompt', 'hi', env=dict(os.environ, PYTHIA_MEMORY='3'))
-subprocess.run([sys.executable, os.path.join(root, 'desktop', 'tests', 'large_check.py'), os.environ['APPDATA'], R, os.path.join(root, 'large')])

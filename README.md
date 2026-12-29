@@ -391,7 +391,7 @@ It takes 16 GB of memory, an SSD, and a processor with AVX2 (most PCs of the las
 before the download. These models answer; they are not trained yet, and the graphics card is not used for them yet.
 
 Next to llama.cpp (commit 5c9cd37), on GitHub's runners (4 threads, 16 GB of memory), 28 and 29 December 2026: the same Q4_K_M file in the same job,
-turn by turn, both warm, made-up tokens as `llama-bench` does. Tokens a second, **reading / answering**, every warm round. For llama.cpp each number is the best one
+turn by turn, both warm, made-up tokens as `llama-bench` does. Tokens a second, **reading / answering**, the range over the warm rounds. For llama.cpp each number is the best one
 over its settings (2 or 4 threads, repacked weights when the file fits), so the two of a cell can come from different settings. Its answers of the first pair start from an
 empty conversation, as its benchmark does; ours after the 512 tokens. On the EPYC 7763 it was tried with 4 threads only.
 
@@ -399,17 +399,17 @@ empty conversation, as its benchmark does; ours after the 512 tokens. On the EPY
 |---|---|---|---|---|
 | **The file fits in memory** (Qwen3-16B-A3B, 9.75 GB) | | | | |
 | AMD EPYC 9V45 | 141-159 / 19-22 | 118-122 / 19-21 | 109-120 / 19-20 | 98-106 / 13-14 |
-| AMD EPYC 9V74 | 84-90 / 15-16 | 70-71 / 14-16 | 66-69 / 13-14 | 58-59 / 9 |
+| AMD EPYC 9V74 | 84-90 / 15-16 | 70-71 / 14-16 | 66-70 / 13-14 | 58-59 / 11-12 |
 | ARM Neoverse-N2 | 38-39 / **13** | 24 / **18** | 31-32 / 11 | 14 / 8 |
 | **It does not** (Qwen3-30B-A3B, 18.6 GB) | | | | |
-| AMD EPYC 9V45 | 144-152 / 20-21 | 91-96 / 15-16 | 105-115 / 18-20 | 91-92 / 10 |
+| AMD EPYC 9V45 | 144-152 / 20-21 | 91-96 / 15-16 | 104-115 / 18-20 | 75-92 / 12 |
 | Intel Xeon 8573C | 82-83 / 11-12 | 52-56 / 10 | 64 / 11 | 48-50 / 6-7 |
 | AMD EPYC 7763, AVX2 only | 50-52 / 13-14 | 28-30 / 11 | 42-43 / 13 | 28-29 / 6 |
 
 What the table says, also where it is not in our favour:
 
 - When the file fits and the conversation is short, both answer **at the same speed** on the two AMD machines: the memory sets it, not the engine. On ARM llama.cpp answers a short conversation about 40% faster.
-- The longer the conversation, the more ours gains: it is kept in 8 bits, with kernels made for it. llama.cpp's own 8-bit cache made it slower there (8 to 10). Its 13-14 is with flash attention off, which costs it a third of its reading speed and was tried on the EPYC 9V45 with the 16B only; the other rows are with its default.
+- The longer the conversation, the more ours gains: it is kept in 8 bits, with kernels made for it. llama.cpp's own 8-bit cache made its answers slower (6 to 10). Its answers after 1,484 tokens are with flash attention off on the EPYC 9V45 and 9V74, which costs it about a third of its reading speed; the other three rows were only measured with its default.
 - The first pass over a text is slower than the table, because the experts come from the disk: 10 to 17 tokens a second for 512 tokens, 22 to 52 for 1,484.
 - With less memory it still runs. EPYC 7763, 10 GB allowed: 12 tokens a second (llama.cpp: 3). 7 GB: 6 (llama.cpp: 2 to 6). On Windows, EPYC 9V45: 13 with 16 GB, 3 with 7 GB.
 - Runners are servers. Nothing here was measured on a home PC, and a slow disk will show.

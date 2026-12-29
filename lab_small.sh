@@ -1,0 +1,6 @@
+# lab_small.sh 1.7B|0.5B : the folders $HOME/s/{st,q40,q4km,q5km,q6k}, each with the same config and tokenizer
+case $1 in 1.7B) R=Qwen/Qwen3-1.7B; G=unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B; ;; 0.5B) R=Qwen/Qwen2.5-0.5B-Instruct; G=bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct;; esac
+H=https://huggingface.co; get() { curl -sfL --retry 4 "$H/$1" -o "$2" || { rm -f "$2"; echo "no $1"; }; }
+c=$HOME/s/$1; mkdir -p $c/st; for f in config.json tokenizer.json tokenizer_config.json chat_template.jinja generation_config.json; do get $R/resolve/main/$f $c/st/$f; done
+if curl -sfL $H/$R/resolve/main/model.safetensors.index.json -o $c/st/model.safetensors.index.json; then for f in $(python3 -c "import json;print(*sorted(set(json.load(open('$c/st/model.safetensors.index.json'))['weight_map'].values())))"); do get $R/resolve/main/$f $c/st/$f; done; else rm -f $c/st/model.safetensors.index.json; get $R/resolve/main/model.safetensors $c/st/model.safetensors; fi
+for q in Q4_0 $FORMATS; do d=$c/$q; mkdir -p $d; cp $c/st/*token*.json $c/st/config.json $c/st/chat_template.jinja $d/ 2>/dev/null; get $G-$q.gguf $d/model.gguf; done; ls -la $c/*/model* ; lscpu | grep -E "Model name"; free -m | head -2
