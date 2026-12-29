@@ -42,7 +42,8 @@ impl<'a> Mat<'a> {
     pub fn mul(&self, kind: Kind, a: usize, b: usize, x: &X, who: &[u32], out: &mut [f32], ld: usize) {
         if who.is_empty() || a >= b { return }
         assert!(b <= self.rows && self.nb == x.nb && b - a <= ld && out.len() >= (who.len() - 1) * ld + b - a && who.iter().all(|w| (*w as usize) < x.n) && x.q.len() >= x.n * x.nb * S && self.b.len() >= self.rows * self.stride());
-        // SAFETY: the kind was checked on this processor, and the lengths above are what the kernels walk over
+        if dbg() > 0 { let mut w = vec![0f32; self.nb * S]; for r in a..b { self.row(r, &mut w); for (k, i) in who.iter().enumerate() { let i = *i as usize; out[k * ld + r - a] = vdot(&w, &x.f[i * self.nb * S..(i + 1) * self.nb * S]) } } return }
+        // SAFETY: the kind
         unsafe { match kind {
             #[cfg(target_arch = "x86_64")] Kind::Avx512 => x86::avx512(self, a, b, x, who, out.as_mut_ptr(), ld),
             #[cfg(target_arch = "x86_64")] Kind::Vnni => x86::vnni(self, a, b, x, who, out.as_mut_ptr(), ld),
@@ -56,7 +57,8 @@ impl<'a> Mat<'a> {
 /// Vectors rounded to bytes: 256 numbers to a scale, and to each 32 of them a whole number from 1 to 8 that says how much of it they need, so that a few
 /// very large ones do not flatten the others. With their sums by 16 and by 32, that number counted in.
 #[derive(Default)]
-pub struct X { pub n: usize, nb: usize, q: Vec<i8>, s: Vec<f32>, s16: Vec<i16>, s32: Vec<i16>, /** the whole numbers: sixteen of them, each written twice, then the eight */ by: Vec<i16> }
+pub struct X { pub n: usize, nb: usize, q: Vec<i8>, s: Vec<f32>, s16: Vec<i16>, s32: Vec<i16>, /** the whole numbers: sixteen of them, each written twice, then the eight */ by: Vec<i16>, f: Vec<f32> }
+pub fn dbg() -> usize { use std::sync::OnceLock; static K: OnceLock<usize> = OnceLock::new(); *K.get_or_init(|| std::env::var("DBGX").map_or(0, |x| x.parse().unwrap())) }
 /// Where one block of one vector is.
 #[derive(Clone, Copy)]
 struct At { q: *const i8, s16: *const i16, s32: *const i16, by16: *const i16, by32: *const i16 }
@@ -64,11 +66,11 @@ impl At { /** `k` blocks further */ #[inline(always)] #[allow(dead_code)] unsafe
 impl X {
     /// Room for `n` vectors of `cols` numbers; they are then filled with `put`.
     /// The last block of a vector that does not end with one is filled up with zeros.
-    pub fn room(&mut self, n: usize, cols: usize) { let nb = cols.div_ceil(S); let k = n * nb; self.n = n; self.nb = nb; if self.s.len() < k { self.q.resize(k * S, 0); self.s.resize(k, 0.0); self.s16.resize(k * 16, 0); self.s32.resize(k * 8, 0); self.by.resize(k * 24, 1) } }
+    pub fn room(&mut self, n: usize, cols: usize) { let nb = cols.div_ceil(S); let k = n * nb; self.n = n; self.nb = nb; if dbg() > 0 { self.f.clear(); self.f.resize(k * S, 0.0) } if self.s.len() < k { self.q.resize(k * S, 0); self.s.resize(k, 0.0); self.s16.resize(k * 16, 0); self.s32.resize(k * 8, 0); self.by.resize(k * 24, 1) } }
     #[inline(always)] unsafe fn at(&self, j: usize) -> At { let by = self.by.as_ptr().add(j * 24); At { q: self.q.as_ptr().add(j * S), s16: self.s16.as_ptr().add(j * 16), s32: self.s32.as_ptr().add(j * 8), by16: by, by32: by.add(16) } }
     /// SAFETY: two threads never fill the same vector.
     pub unsafe fn put(&self, kind: Kind, i: usize, v: &[f32]) {
-        assert!(i < self.n && v.len().div_ceil(S) == self.nb); let mut end = [0f32; S]; let (whole, rest) = v.as_chunks::<S>(); end[..rest.len()].copy_from_slice(rest);
+        assert!(i < self.n && v.len().div_ceil(S) == self.nb); if dbg() > 0 { let f = unsafe { std::slice::from_raw_parts_mut((self.f.as_ptr() as *mut f32).add(i * self.nb * S), v.len()) }; for (f, v) in f.chunks_mut(dbg()).zip(v.chunks(dbg())) { let m = v.iter().fold(0f32, |a, x| a.max(x.abs())); let d = m / 127.0; for (f, v) in f.iter_mut().zip(v) { *f = if dbg() == 1 { *v } else if d > 0.0 { (v / d).round() * d } else { 0.0 } } } } let mut end = [0f32; S]; let (whole, rest) = v.as_chunks::<S>(); end[..rest.len()].copy_from_slice(rest);
         for (k, v) in whole.iter().chain((!rest.is_empty()).then_some(&end)).enumerate() { let j = i * self.nb + k;
             let (q, s, s16, s32, by) = (&mut *(self.q.as_ptr().add(j * S) as *mut [i8; S]), &mut *(self.s.as_ptr().add(j) as *mut f32), &mut *(self.s16.as_ptr().add(j * 16) as *mut [i16; 16]), &mut *(self.s32.as_ptr().add(j * 8) as *mut [i16; 8]), &mut *(self.by.as_ptr().add(j * 24) as *mut [i16; 24]));
             match kind { #[cfg(target_arch = "x86_64")] Kind::Avx512 | Kind::Vnni | Kind::Avx2 => x86::round(v, q, s, s16, s32, by), _ => round(v, q, s, s16, s32, by) } }
