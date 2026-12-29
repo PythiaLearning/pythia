@@ -1,0 +1,19 @@
+[package]
+name = "pythia-read"
+description = "Opens documents, finds the passages that answer a question, and lays them before a small language model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# what a .pdf and a .docx are packed with, the only part of them that is not read here
+miniz_oxide = "0.8"
+# the keys of the .pdf files that open without a password and are locked against printing
+sha2 = "0.10"
+unicode-normalization = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+# to ask a real model: examples/answers.rs
+pythia-core = { path = "../core", features = ["parallel", "chat"] }

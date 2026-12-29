@@ -3272,6 +3272,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pythia-read"
+version = "1.6.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "pythia-core",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "pythia-wasm"
 version = "1.6.0"
 dependencies = [
