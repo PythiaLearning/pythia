@@ -3,7 +3,7 @@
 //! QKV bias (Qwen2), QK norm (Qwen3), Gemma 3 (sliding windows, sandwich norms, GELU gates),
 //! tied or untied embeddings. Backward recomputes each layer
 //! from a saved input (activation checkpointing), so memory stays small.
-use crate::{big::{Big, Said}, delta, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
+use crate::{big::{Big, Said}, block::Fmt, delta, config::{Cfg, Moe}, eight::{Q8, X8}, gemm::*, safetensors::StFile, util::*, Res};
 use std::{borrow::Cow, sync::Arc};
 
 #[derive(Clone, Debug)]
@@ -262,12 +262,19 @@ impl Model {
         if self.fast.is_some() || self.big.is_some() { self.release(); return Ok(()) } if self.cfg.moe.is_some() || self.in_blocks() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
         #[cfg(not(target_arch = "wasm32"))] if self.cfg.moe.is_some() && crate::shelf::memory().is_some_and(|f| self.n_params() / 8 * 9 > f.1) { return Err(format!("this model takes {:.0} GB of memory from these files. Its 4-bit GGUF file (Q4_K_M), named model.gguf in the same folder, runs in much less", self.n_params() as f64 * 1.125e-9)) }
         if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
+        // the way of the large models, in memory: a Gemma, and the browser, keep the older one
+        if std::env::var_os("PYTHIA_OLD").is_none() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
         let mut v = Vec::with_capacity(self.p.len());
         for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.is_router(i) { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
         self.fast = Some(Arc::new(v)); self.release(); Ok(())
     }
     /// Is this one of the GGUF files whose matrices can be used where they are (Q4_K_M and its kind)? With those in Q4_0 or Q8_0 everything stays as it was.
     fn in_blocks(&self) -> bool { self.src.as_ref().is_some_and(|f| f.iter().any(|f| f.tensors.values().any(|t| matches!(t.0.as_str(), "Q4_K" | "Q5_K")))) }
+    /// How matrix `i` is kept to answer, when it is not already in one of these formats in its file.
+    pub(crate) fn bits(&self, i: usize) -> Fmt {
+        let n = &self.names[i]; let most = i == self.embed || Some(i) == self.head || n.contains("v_proj") || n.contains("down_proj") && n.split('.').nth(2).and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| { let k = self.cfg.layers; l < k / 8 || l >= 7 * k / 8 || (l - k / 8) % 3 == 2 });
+        match std::env::var("PYTHIA_BITS").as_deref() { Ok("6") => Fmt::Q6K, Ok("5") => if most { Fmt::Q6K } else { Fmt::Q5K }, Ok("4") => if most { Fmt::Q6K } else { Fmt::Q4K }, _ => Fmt::Q7 }
+    }
     /// Give back the memory of the matrices that are also in the files. Learning reads them again.
     pub fn release(&mut self) { if self.src.is_some() { for i in 0..self.p.len() { if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.train[i] && !self.is_router(i) { self.p[i] = vec![] } } } }
     /// Forget the 8-bit copy, when the weights under it change.
@@ -335,7 +342,7 @@ impl Model {
                 gemm(l.out, l.inp, r, &pb, r, 1, &pa, l.inp, 1, &mut self.p[l.w], l.inp, true, s);
             }
         }
-        self.lora_on = false;
+        self.lora_on = false; self.src = None; // the files no longer say what the weights are
     }
 
     /// RoPE cos/sin tables ([pos][head_dim/2]) for at least `len` positions (shared with the GPU backend).

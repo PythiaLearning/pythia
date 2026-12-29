@@ -2,15 +2,17 @@
 //! mixture of experts only the few that a word goes through are read. What was said before is kept in bytes.
 //!
 //! Nothing here depends on how many tokens are read at once: a prompt read whole, or word by word, gives the same bits.
-use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, model::{Lin, Model, Tables}, safetensors::StFile, util::*, Res};
+use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, gguf, model::{Lin, Model, Tables}, safetensors::StFile, util::*, Res};
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))] use crate::shelf::{self, Part, Shelf};
 
 #[cfg(not(target_arch = "wasm32"))] use crate::crew::{each as each_job, rows};
 #[cfg(target_arch = "wasm32")] use crate::util::{pfor as each_job, prows as rows};
+#[cfg(not(target_arch = "wasm32"))] use crate::press::press as squeeze;
+#[cfg(target_arch = "wasm32")] fn squeeze(_: Fmt, _: &[f32], _: usize) -> Vec<u8> { unreachable!() }
 
-/// Where a matrix is: in the file, or in memory in 7 bits when its format there is not one the kernels read.
-enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, rows: usize, cols: usize }, None }
+/// Where a matrix is: in the file, or in memory when its format there is not one the kernels read.
+enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, fmt: Fmt, rows: usize, cols: usize }, None }
 pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
     /// The experts at hand, when the file is larger than the memory that is free.
     #[cfg(not(target_arch = "wasm32"))] shelf: Option<Mutex<Shelf>> }
@@ -109,16 +111,19 @@ unsafe fn dots_part<E: Eight, const A: usize, const B: usize>(y: *const f32, w: 
 struct Job<'a> { m: Mat<'a>, a: usize, b: usize, x: &'a X, who: &'a [u32], out: SPtr, ld: usize }
 
 impl Big {
-    /// `None` when no matrix of the model is in a format that can be used in place.
+    /// `None` when the model is not one that can be answered with from here: a mixture of experts whose files are not in 4 bits, a Gemma.
     pub fn new(m: &Model) -> Res<Option<Big>> {
         let Some(files) = m.src.clone() else { return Ok(None) }; if m.cfg.gemma.is_some() || m.cfg.head_dim % 8 != 0 { return Ok(None) } let mut w = vec![]; let mut some = false;
         for i in 0..m.p.len() {
-            if m.shapes[i].len() != 2 || m.is_router(i) { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
-            let place = files.iter().enumerate().find_map(|(at, f)| f.tensors.get(&m.names[i]).filter(|_| !f.meta.contains_key(&format!("heads:{}", m.names[i]))).and_then(|(dt, _, a, b)| Fmt::of(dt).filter(|_| cols % block::S == 0).map(|fmt| W::File { at, from: f.start + a, to: f.start + b, fmt, rows, cols })));
+            if m.shapes[i].len() != 2 || m.is_router(i) || m.names[i].contains("lora_") { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
+            let place = files.iter().enumerate().find_map(|(at, f)| f.tensors.get(&m.names[i]).filter(|_| !m.train[i] && !f.meta.contains_key(&format!("heads:{}", m.names[i]))).and_then(|(dt, _, a, b)| Fmt::of(dt).filter(|_| cols % block::S == 0).map(|fmt| W::File { at, from: f.start + a, to: f.start + b, fmt, rows, cols })));
             w.push(match place { Some(p) => { some = true; if let W::File { at, to, .. } = &p { if *to > files[*at].data.len() { return Err(format!("{}: the file is cut short", m.names[i])) } } p } None => W::None });
         }
-        if !some { return Ok(None) }
-        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) { let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]); if cols % block::S != 0 { return Ok(None) } w[i] = W::Mem { b: block::pack(&m.weight(i)?), rows, cols } } }
+        if !some && (m.cfg.moe.is_some() || cfg!(target_arch = "wasm32")) { return Ok(None) }
+        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) && !m.names[i].contains("lora_") { let (rows, cols, name) = (m.shapes[i][0], m.shapes[i][1], &m.names[i]); let full = cols.next_multiple_of(block::S);
+            let four = files.iter().find_map(|f| f.tensors.get(name).filter(|t| t.0 == "Q4_0" && cols % 32 == 0 && !m.train[i]).map(|(_, _, a, b)| (f, &f.data[f.start + a..f.start + b])));
+            w[i] = if let Some((f, b)) = four { let h: Option<usize> = f.meta.get(&format!("heads:{name}")).and_then(|h| h.parse().ok()); W::Mem { b: block::four(b, rows, cols, |r| h.map_or(r, |h| gguf::row_in_file(r, rows / h))), fmt: Fmt::Q4, rows, cols: full } }
+                else { let fmt = m.bits(i); let w = m.weight(i)?; W::Mem { b: if fmt == Fmt::Q7 { block::pack(&w, cols) } else { squeeze(fmt, &w, cols) }, fmt, rows, cols: full } } } }
         #[cfg(not(target_arch = "wasm32"))] let shelf = {
             // the rest of the file, the memory of the conversation and some room to work come first
             let inside = m.layers.iter().filter(|l| l.moe.is_some()).all(|l| [l.g.w, l.u.w, l.d.w].iter().all(|i| matches!(w[*i], W::File { .. }))); let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
@@ -130,7 +135,7 @@ impl Big {
     /// How many experts are kept at hand and how many there are, then how many times one was there and how many times it had to be read.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.shelf.as_ref().map(|s| { let s = s.lock().unwrap(); (s.room().0, s.room().1, s.hits, s.reads) }) }
-    fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, rows, cols } => Mat::new(Fmt::Q7, *rows, *cols, b), W::None => unreachable!() } }
+    fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, b), W::None => unreachable!() } }
     fn work(&self, j: &Job) {
         // SAFETY: jobs of one list never share a place to write
         let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; j.m.mul(self.kind, j.a, j.b, j.x, j.who, out, j.ld)

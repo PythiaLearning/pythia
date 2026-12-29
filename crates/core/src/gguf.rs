@@ -236,11 +236,11 @@ pub(crate) fn scales(b: &[u8]) -> ([u8; 8], [u8; 8]) {
     let b: &[u8; 12] = b.try_into().unwrap(); let (mut s, mut m) = ([0; 8], [0; 8]);
     for j in 0..4 { s[j] = b[j] & 63; m[j] = b[j + 4] & 63; s[j + 4] = b[j + 8] & 15 | b[j] >> 6 << 4; m[j + 4] = b[j + 8] >> 4 | b[j + 4] >> 6 << 4 } (s, m)
 }
-/// Undo the row order llama.cpp gives the query and key matrices.
+/// llama.cpp has its own order for the rows of the query and key matrices, `hd` of them to a head: where row `r` is in its files.
+pub fn row_in_file(r: usize, hd: usize) -> usize { let i = r % hd; r - i + if i < hd / 2 { 2 * i } else { 2 * (i - hd / 2) + 1 } }
+/// The rows of such a matrix, back in their usual order.
 pub fn unpermute(w: &[f32], heads: usize, inp: usize) -> Vec<f32> {
-    let hd = w.len() / inp / heads; let h2 = hd / 2; let mut o = vec![0f32; w.len()];
-    for h in 0..heads { for i in 0..h2 { for j in 0..2 { let (a, b) = (h * hd + i * 2 + j, h * hd + j * h2 + i); o[b * inp..(b + 1) * inp].copy_from_slice(&w[a * inp..(a + 1) * inp]) } } }
-    o
+    let hd = w.len() / inp / heads; (0..w.len() / inp).flat_map(|r| { let a = row_in_file(r, hd); w[a * inp..(a + 1) * inp].iter().copied() }).collect()
 }
 
 #[cfg(test)]

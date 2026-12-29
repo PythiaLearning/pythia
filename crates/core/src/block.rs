@@ -14,13 +14,13 @@ use crate::{gguf, util::*};
 pub const S: usize = 256;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Fmt { Q4K, Q5K, Q6K, /** not in any file: what `pack` makes of the formats that are not read here */ Q7 }
+pub enum Fmt { Q4K, Q5K, Q6K, /** not in any file: what `pack` makes of the formats that are not read here */ Q7, /** nor this: what `four` makes of Q4_0, whose eight scales become whole numbers and one real one */ Q4 }
 impl Fmt {
     pub fn of(dt: &str) -> Option<Fmt> { Some(match dt { "Q4_K" => Fmt::Q4K, "Q5_K" => Fmt::Q5K, "Q6_K" => Fmt::Q6K, _ => return None }) }
     /// Weights to a scale.
-    const fn per(self) -> usize { if matches!(self, Fmt::Q4K | Fmt::Q5K) { 32 } else { 16 } }
+    const fn per(self) -> usize { if matches!(self, Fmt::Q4K | Fmt::Q5K | Fmt::Q4) { 32 } else { 16 } }
     /// Bytes for 256 weights.
-    pub const fn bytes(self) -> usize { match self { Fmt::Q4K => 144, Fmt::Q5K => 176, Fmt::Q6K => 210, Fmt::Q7 => 276 } }
+    pub const fn bytes(self) -> usize { match self { Fmt::Q4K => 144, Fmt::Q5K => 176, Fmt::Q6K => 210, Fmt::Q7 => 276, Fmt::Q4 => 148 } }
 }
 
 /// A matrix in the file: `rows` rows of `nb` blocks.
@@ -33,7 +33,7 @@ impl<'a> Mat<'a> {
     pub fn part(&self, a: usize, b: usize) -> Mat<'a> { Mat { rows: b - a, b: &self.b[a * self.stride()..b * self.stride()], ..*self } }
     /// One row, back as numbers.
     pub fn row(&self, r: usize, out: &mut [f32]) {
-        let mut u = U::new(); for (k, o) in out[..self.nb * S].chunks_mut(S).enumerate() {
+        assert!(out.len().div_ceil(S) == self.nb); let mut u = U::new(); for (k, o) in out.chunks_mut(S).enumerate() {
             unpack(self.fmt, &self.b[r * self.stride() + k * self.fmt.bytes()..], &mut u); let per = self.fmt.per();
             for (i, o) in o.iter_mut().enumerate() { *o = u.d * u.sc[i / per] as f32 * u.q[i] as f32 - u.m * u.mn[i / per] as f32 }
         }
@@ -58,11 +58,12 @@ impl<'a> Mat<'a> {
 pub struct X { pub n: usize, nb: usize, q: Vec<i8>, s: Vec<f32>, s16: Vec<i16>, s32: Vec<i16> }
 impl X {
     /// Room for `n` vectors of `cols` numbers; they are then filled with `put`.
-    pub fn room(&mut self, n: usize, cols: usize) { assert!(cols % S == 0); let k = n * cols / S; self.n = n; self.nb = cols / S; if self.s.len() < k { self.q.resize(k * S, 0); self.s.resize(k, 0.0); self.s16.resize(k * 16, 0); self.s32.resize(k * 8, 0) } }
+    /// The last block of a vector that does not end with one is filled up with zeros.
+    pub fn room(&mut self, n: usize, cols: usize) { let nb = cols.div_ceil(S); let k = n * nb; self.n = n; self.nb = nb; if self.s.len() < k { self.q.resize(k * S, 0); self.s.resize(k, 0.0); self.s16.resize(k * 16, 0); self.s32.resize(k * 8, 0) } }
     /// SAFETY: two threads never fill the same vector.
     pub unsafe fn put(&self, kind: Kind, i: usize, v: &[f32]) {
-        assert!(i < self.n && v.len() == self.nb * S);
-        for (k, v) in v.chunks_exact(S).enumerate() { let j = i * self.nb + k; let v = v.try_into().unwrap();
+        assert!(i < self.n && v.len().div_ceil(S) == self.nb); let mut end = [0f32; S]; let (whole, rest) = v.as_chunks::<S>(); end[..rest.len()].copy_from_slice(rest);
+        for (k, v) in whole.iter().chain((!rest.is_empty()).then_some(&end)).enumerate() { let j = i * self.nb + k;
             let (q, s, s16, s32) = (&mut *(self.q.as_ptr().add(j * S) as *mut [i8; S]), &mut *(self.s.as_ptr().add(j) as *mut f32), &mut *(self.s16.as_ptr().add(j * 16) as *mut [i16; 16]), &mut *(self.s32.as_ptr().add(j * 8) as *mut [i16; 8]));
             match kind { #[cfg(target_arch = "x86_64")] Kind::Avx512 | Kind::Vnni | Kind::Avx2 => x86::round(v, q, s, s16, s32), _ => round(v, q, s, s16, s32) } }
     }
@@ -86,13 +87,16 @@ impl U { #[inline(always)] fn new() -> U { U { q: [0; S], sc: [0; 16], mn: [0; 1
 #[inline(always)]
 fn half(b: &[u8], i: usize) -> f32 { f16_to_f32(u16::from_le_bytes([b[i], b[i + 1]])) }
 #[inline(always)]
+fn nibbles(l: &[u8], q: &mut [u8; S]) { for (q, l) in q.chunks_exact_mut(64).zip(l.chunks_exact(32)) { for i in 0..32 { q[i] = l[i] & 15; q[i + 32] = l[i] >> 4 } } }
+#[inline(always)]
 fn unpack(f: Fmt, b: &[u8], u: &mut U) {
     match f {
         Fmt::Q4K | Fmt::Q5K => {
             let b = &b[..f.bytes()]; u.d = half(b, 0); u.m = half(b, 2); let (s, m) = gguf::scales(&b[4..16]); for i in 0..8 { u.sc[i] = s[i] as i16; u.mn[i] = m[i] as i16 }
-            let l = &b[b.len() - 128..]; for (q, l) in u.q.chunks_exact_mut(64).zip(l.chunks_exact(32)) { for i in 0..32 { q[i] = l[i] & 15; q[i + 32] = l[i] >> 4 } }
+            nibbles(&b[b.len() - 128..], &mut u.q);
             if f == Fmt::Q5K { let h = &b[16..48]; for (j, q) in u.q.chunks_exact_mut(64).enumerate() { for i in 0..32 { q[i] |= (h[i] >> (2 * j) & 1) << 4; q[i + 32] |= (h[i] >> (2 * j + 1) & 1) << 4 } } }
         }
+        Fmt::Q4 => { let b = &b[..148]; for i in 0..8 { u.sc[i] = i16::from_le_bytes([b[2 * i], b[2 * i + 1]]); u.mn[i] = 8 * u.sc[i] } u.d = f32::from_le_bytes([b[16], b[17], b[18], b[19]]); u.m = u.d; nibbles(&b[20..], &mut u.q) }
         Fmt::Q7 => { u.q.copy_from_slice(&b[..256]); for i in 0..16 { u.sc[i] = b[256 + i] as i16; u.mn[i] = 64 * u.sc[i] } u.d = f32::from_le_bytes([b[272], b[273], b[274], b[275]]); u.m = u.d }
         Fmt::Q6K => {
             let b = &b[..210]; u.d = half(b, 208); u.m = u.d; for i in 0..16 { let s = b[192 + i] as i8 as i16; u.sc[i] = s; u.mn[i] = 32 * s }
@@ -100,14 +104,28 @@ fn unpack(f: Fmt, b: &[u8], u: &mut U) {
         }
     }
 }
+/// The rows of a matrix one after the other as blocks of `f`, on every core: `one` writes block `k` of row `r`.
+pub(crate) fn blocks(f: Fmt, rows: usize, cols: usize, one: impl Fn(usize, usize, &mut [u8]) + Sync) -> Vec<u8> {
+    let (nb, n) = (cols.div_ceil(S), f.bytes()); let mut o = vec![0u8; rows * nb * n]; let po = o.as_mut_ptr() as usize;
+    // SAFETY: each block is written once
+    crate::util::prows(rows, 256usize.div_ceil(nb), |a, b| for r in a..b { for k in 0..nb { one(r, k, unsafe { std::slice::from_raw_parts_mut((po as *mut u8).add((r * nb + k) * n), n) }) } }); o
+}
 /// Weights in 7 bits: 256 numbers between 1 and 127, sixteen scales, and one for all.
-pub fn pack(w: &[f32]) -> Vec<u8> {
-    assert!(w.len() % S == 0); let n = Fmt::Q7.bytes(); let mut o = vec![0u8; w.len() / S * n]; let po = o.as_mut_ptr() as usize;
-    crate::util::prows(w.len() / S, 256, |a, b| for k in a..b {
-        // SAFETY: each block is written once
-        let (w, o) = (&w[k * S..(k + 1) * S], unsafe { std::slice::from_raw_parts_mut((po as *mut u8).add(k * n), n) }); let top: Vec<f32> = w.chunks_exact(16).map(|w| w.iter().fold(0f32, |a, x| a.max(x.abs()))).collect(); let d = top.iter().fold(0f32, |a, x| a.max(*x)) / (127.0 * 63.0);
+pub fn pack(w: &[f32], cols: usize) -> Vec<u8> {
+    assert!(w.len() % cols == 0); blocks(Fmt::Q7, w.len() / cols, cols, |r, k, o| {
+        let mut b = [0f32; S]; let w = &w[r * cols + k * S..(r * cols + k * S + S).min((r + 1) * cols)]; b[..w.len()].copy_from_slice(w); let w = &b; let top: [f32; 16] = std::array::from_fn(|g| w[g * 16..g * 16 + 16].iter().fold(0f32, |a, x| a.max(x.abs()))); let d = top.iter().fold(0f32, |a, x| a.max(*x)) / (127.0 * 63.0);
         o[272..].copy_from_slice(&d.to_le_bytes()); for g in 0..16 { let s = if d > 0.0 { (top[g] / (63.0 * d)).ceil().clamp(1.0, 127.0) } else { 1.0 }; o[256 + g] = s as u8; for i in g * 16..g * 16 + 16 { o[i] = if d > 0.0 { ((w[i] / (d * s)).round() + 64.0).clamp(1.0, 127.0) as u8 } else { 64 } } }
-    }); o
+    })
+}
+/// A matrix in Q4_0 (32 weights to a scale) with the same four bits, laid out as the kernels read them: eight scales become whole numbers up to 4095,
+/// which keeps them as they were to a few parts in ten thousand. `from`: where each row is in the file.
+pub fn four(b: &[u8], rows: usize, cols: usize, from: impl Fn(usize) -> usize + Sync) -> Vec<u8> {
+    assert!(cols % 32 == 0 && b.len() == rows * cols / 32 * 18); blocks(Fmt::Q4, rows, cols, |r, k, o| {
+        let at = from(r) * cols / 32; let part: [Option<&[u8]>; 8] = std::array::from_fn(|g| { let c = k * 8 + g; (c < cols / 32).then(|| &b[(at + c) * 18..(at + c + 1) * 18]) });
+        let s = part.map(|p| p.map_or(0.0, |p| half(p, 0))); let d = s.iter().fold(0f32, |a, x| a.max(x.abs())) / 4095.0; o[16..20].copy_from_slice(&d.to_le_bytes());
+        for g in 0..8 { let w = if d > 0.0 { (s[g] / d).round() as i16 } else { 0 }; o[2 * g..2 * g + 2].copy_from_slice(&w.to_le_bytes()); let Some(p) = part[g] else { continue }; let up = g % 2 * 4;
+            for i in 0..16 { let (l, h) = (p[2 + i] & 15, p[2 + i] >> 4); o[20 + g / 2 * 32 + i] |= l << up; o[36 + g / 2 * 32 + i] |= h << up } }
+    })
 }
 /// Eight blocks of a row: the real scales on both sides, and what was counted in whole numbers.
 #[inline(always)]
@@ -180,7 +198,7 @@ const CROWD: usize = 3;
 #[inline(always)]
 unsafe fn run<T: Isa>(m: &Mat, a: usize, b: usize, x: &X, who: &[u32], out: *mut f32, ld: usize) {
     let mut r = a;
-    if who.len() >= CROWD { while r + T::R <= b { match m.fmt { Fmt::Q4K => panel::<T, 8, 8, false>(m, r, x, who, out.add(r - a), ld), Fmt::Q5K => panel::<T, 8, 4, false>(m, r, x, who, out.add(r - a), ld), Fmt::Q6K => panel::<T, 4, 2, true>(m, r, x, who, out.add(r - a), ld), Fmt::Q7 => panel::<T, 4, 1, true>(m, r, x, who, out.add(r - a), ld) } r += T::R } }
+    if who.len() >= CROWD { while r + T::R <= b { match m.fmt { Fmt::Q4K | Fmt::Q4 => panel::<T, 8, 8, false>(m, r, x, who, out.add(r - a), ld), Fmt::Q5K => panel::<T, 8, 4, false>(m, r, x, who, out.add(r - a), ld), Fmt::Q6K => panel::<T, 4, 2, true>(m, r, x, who, out.add(r - a), ld), Fmt::Q7 => panel::<T, 4, 1, true>(m, r, x, who, out.add(r - a), ld) } r += T::R } }
     while r < b { if m.fmt == Fmt::Q7 { few::<T::Low, true>(m, r, x, who, out.add(r - a), ld) } else if m.fmt.per() == 16 { few::<T, true>(m, r, x, who, out.add(r - a), ld) } else { few::<T, false>(m, r, x, who, out.add(r - a), ld) } r += 1 }
 }
 #[inline(always)]
@@ -257,8 +275,10 @@ mod x86 {
         let (x, y, z) = ((b as *const u32).read_unaligned(), (b.add(4) as *const u32).read_unaligned(), (b.add(8) as *const u32).read_unaligned()); let hi = |v: u32| (v >> 6 & 0x03030303) << 4;
         let v = _mm_set_epi32((z >> 4 & 0x0f0f0f0f | hi(y)) as i32, (y & 0x3f3f3f3f) as i32, (z & 0x0f0f0f0f | hi(x)) as i32, (x & 0x3f3f3f3f) as i32); _mm256_cvtepu8_epi16(v)
     }
-    #[inline(always)] unsafe fn scales(b: *const u8, u: &mut U) {
-        let w = split(b); _mm_store_si128(u.sc.as_mut_ptr() as *mut _, _mm256_castsi256_si128(w)); _mm_store_si128(u.mn.as_mut_ptr() as *mut _, _mm256_extracti128_si256(w, 1));
+    /// The scales, the minimums and the two real numbers of a block whose weights are 32 to a scale.
+    #[inline(always)] unsafe fn scales(f: Fmt, b: *const u8, u: &mut U) {
+        if f == Fmt::Q4 { let w = _mm_loadu_si128(b as *const _); _mm_store_si128(u.sc.as_mut_ptr() as *mut _, w); _mm_store_si128(u.mn.as_mut_ptr() as *mut _, _mm_slli_epi16(w, 3)); u.d = (b.add(16) as *const f32).read_unaligned(); u.m = u.d; return }
+        (u.d, u.m) = halves(b); let w = split(b.add(4)); _mm_store_si128(u.sc.as_mut_ptr() as *mut _, _mm256_castsi256_si128(w)); _mm_store_si128(u.mn.as_mut_ptr() as *mut _, _mm256_extracti128_si256(w, 1));
     }
     #[inline(always)] unsafe fn soon(p: *const u8) { for i in 0..3 { _mm_prefetch(p.wrapping_add(64 * i) as *const i8, _MM_HINT_T0) } }
     /// The fifth bits of Q5_K: 32 bytes hold those of 256 weights.
@@ -285,20 +305,23 @@ mod x86 {
     }
     #[inline(always)] unsafe fn four(v: &[__m256i]) -> __m256i { _mm256_hadd_epi32(_mm256_hadd_epi32(v[0], v[1]), _mm256_hadd_epi32(v[2], v[3])) }
     /// What `eight` does, on what was counted for `n` blocks: `i` and `j` hold the sums of eight blocks, or of four.
-    #[inline(always)] unsafe fn finish(h: &[i32; 8], s: *const f32, n: usize, i: &[__m256i; 8], j: &[__m128i; 8]) -> f32 {
+    #[inline(always)] unsafe fn finish<B: Body>(h: &[i32; 8], s: *const f32, n: usize, i: &[__m256i; 8], j: &[__m128i; 8]) -> f32 {
         if n > 4 {
-            let (d, m) = reals(h); let s = if n == 8 { _mm256_loadu_ps(s) } else { let mut t = [0f32; 8]; for k in 0..n { t[k] = *s.add(k) } _mm256_loadu_ps(t.as_ptr()) }; let (a, b) = (four(&i[..4]), four(&i[4..]));
+            let (d, m) = B::reals(h); let s = if n == 8 { _mm256_loadu_ps(s) } else { let mut t = [0f32; 8]; for k in 0..n { t[k] = *s.add(k) } _mm256_loadu_ps(t.as_ptr()) }; let (a, b) = (four(&i[..4]), four(&i[4..]));
             let i = _mm256_add_epi32(_mm256_permute2x128_si256(a, b, 0x20), _mm256_permute2x128_si256(a, b, 0x31)); let j = four(&[pair(j[0], j[4]), pair(j[1], j[5]), pair(j[2], j[6]), pair(j[3], j[7])]);
             let t = _mm256_fmsub_ps(_mm256_mul_ps(d, s), _mm256_cvtepi32_ps(i), _mm256_mul_ps(_mm256_mul_ps(m, s), _mm256_cvtepi32_ps(j))); total(_mm_add_ps(_mm256_castps256_ps128(t), _mm256_extractf128_ps(t, 1)))
         } else {
-            let v = _mm256_cvtph_ps(_mm_loadu_si128(h.as_ptr() as *const _)); let (a, b) = (_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1)); let (d, m) = (_mm_shuffle_ps(a, b, 0x88), _mm_shuffle_ps(a, b, 0xdd)); let mut t = [0f32; 4]; for k in 0..n { t[k] = *s.add(k) } let s = _mm_loadu_ps(t.as_ptr());
+            let (d, m) = B::reals4(h); let mut t = [0f32; 4]; for k in 0..n { t[k] = *s.add(k) } let s = _mm_loadu_ps(t.as_ptr());
             let i = four(&i[..4]); let i = _mm_add_epi32(_mm256_castsi256_si128(i), _mm256_extracti128_si256(i, 1)); let j = _mm_hadd_epi32(_mm_hadd_epi32(j[0], j[1]), _mm_hadd_epi32(j[2], j[3]));
             total(_mm_fmsub_ps(_mm_mul_ps(d, s), _mm_cvtepi32_ps(i), _mm_mul_ps(_mm_mul_ps(m, s), _mm_cvtepi32_ps(j))))
         }
     }
     #[inline(always)] unsafe fn total(u: __m128) -> f32 { let u = _mm_add_ps(u, _mm_movehl_ps(u, u)); _mm_cvtss_f32(_mm_add_ss(u, _mm_movehdup_ps(u))) }
     /// The whole numbers of one block, in eight parts. (Not a closure: those do not always end up inside the function that may use the wide instructions.)
-    trait Body { const SIZE: usize = 144; unsafe fn block(b: *const u8, x: *const i8, w: __m256i) -> __m256i;
+    trait Body { const SIZE: usize = 144;
+        #[inline(always)] unsafe fn reals(h: &[i32; 8]) -> (__m256, __m256) { reals(h) }
+        #[inline(always)] unsafe fn reals4(h: &[i32; 8]) -> (__m128, __m128) { let v = _mm256_cvtph_ps(_mm_loadu_si128(h.as_ptr() as *const _)); let (a, b) = (_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1)); (_mm_shuffle_ps(a, b, 0x88), _mm_shuffle_ps(a, b, 0xdd)) }
+        unsafe fn block(b: *const u8, x: *const i8, w: __m256i) -> __m256i;
         /// What was counted, what the minimums take back, and the two real scales.
         #[inline(always)] unsafe fn whole(b: *const u8, x: *const i8, _s16: *const i16, s32: *const i16) -> (__m256i, __m128i, i32) { let w = split(b.add(4)); (Self::block(b.add(16), x, w), _mm_madd_epi16(_mm256_extracti128_si256(w, 1), _mm_loadu_si128(s32 as *const _)), (b as *const i32).read_unaligned()) } }
     struct Six;
@@ -313,6 +336,24 @@ mod x86 {
         #[inline(always)] unsafe fn whole(b: *const u8, x: *const i8, s16: *const i16, _s32: *const i16) -> (__m256i, __m128i, i32) {
             let sc = _mm_loadu_si128(b.add(192) as *const _); let j = _mm256_slli_epi32(_mm256_madd_epi16(_mm256_cvtepi8_epi16(sc), at(s16 as *const u8)), 5); let d = (b.add(208) as *const u16).read_unaligned() as i32; (Self::block(b, x, _mm256_castsi128_si256(sc)), _mm_add_epi32(_mm256_castsi256_si128(j), _mm256_extracti128_si256(j, 1)), d | d << 16)
         }
+    }
+    /// Q5_K: the fifth bits come first, two of them to each byte pair of weights.
+    struct Five;
+    impl Body for Five { const SIZE: usize = 176;
+        #[inline(always)] unsafe fn block(b: *const u8, x: *const i8, w: __m256i) -> __m256i {
+            let (m, f, sc, up) = (_mm256_set1_epi8(15), _mm256_set1_epi8(16), _mm256_permute2x128_si256(w, w, 0), at(b)); let mut a = _mm256_setzero_si256(); let two = [_mm256_slli_epi16(up, 4), _mm256_slli_epi16(up, 2), up, _mm256_srli_epi16(up, 2)];
+            for h in 0..4 { let v = at(b.add(32 + 32 * h)); let l = _mm256_or_si256(_mm256_and_si256(v, m), _mm256_and_si256(two[h], f)); let t = _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(v, 4), m), _mm256_and_si256(_mm256_srli_epi16(two[h], 1), f));
+                let l = _mm256_madd_epi16(_mm256_maddubs_epi16(l, at(x.add(64 * h) as *const u8)), _mm256_shuffle_epi8(sc, at(ONE[2 * h].as_ptr()))); let t = _mm256_madd_epi16(_mm256_maddubs_epi16(t, at(x.add(64 * h + 32) as *const u8)), _mm256_shuffle_epi8(sc, at(ONE[2 * h + 1].as_ptr()))); a = _mm256_add_epi32(a, _mm256_add_epi32(l, t)) }
+            a
+        }
+    }
+    /// Q4: the same weights as those of `B`, with a simpler head.
+    struct Four<B>(std::marker::PhantomData<B>);
+    impl<B: Body> Body for Four<B> { const SIZE: usize = 148;
+        #[inline(always)] unsafe fn reals(h: &[i32; 8]) -> (__m256, __m256) { let d = _mm256_loadu_ps(h.as_ptr() as *const f32); (d, d) }
+        #[inline(always)] unsafe fn reals4(h: &[i32; 8]) -> (__m128, __m128) { let d = _mm_loadu_ps(h.as_ptr() as *const f32); (d, d) }
+        #[inline(always)] unsafe fn block(b: *const u8, x: *const i8, w: __m256i) -> __m256i { B::block(b, x, w) }
+        #[inline(always)] unsafe fn whole(b: *const u8, x: *const i8, _s16: *const i16, s32: *const i16) -> (__m256i, __m128i, i32) { let sc = _mm_loadu_si128(b as *const _); (B::block(b.add(20), x, _mm256_castsi128_si256(sc)), _mm_slli_epi32(_mm_madd_epi16(sc, _mm_loadu_si128(s32 as *const _)), 3), (b.add(16) as *const i32).read_unaligned()) }
     }
     impl<const V: bool> Body for Y<V> {
         #[inline(always)] unsafe fn block(b: *const u8, x: *const i8, w: __m256i) -> __m256i {
@@ -334,7 +375,7 @@ mod x86 {
     #[inline(always)] unsafe fn alone<B: Body>(p: *const u8, nb: usize, x: *const i8, s16: *const i16, s32: *const i16, s: *const f32) -> f32 {
         let mut y = 0f32; let mut c = 0; while c < nb { let n = (nb - c).min(8); let mut h = [0i32; 8]; let (mut i, mut j) = ([_mm256_setzero_si256(); 8], [_mm_setzero_si128(); 8]);
             for k in 0..n { let b = p.add((c + k) * B::SIZE); soon(b.wrapping_add(2048)); (i[k], j[k], h[k]) = B::whole(b, x.add((c + k) * S), s16.add((c + k) * 16), s32.add((c + k) * 8)) }
-            y += finish(&h, s.add(c), n, &i, &j); c += 8 } y
+            y += finish::<B>(&h, s.add(c), n, &i, &j); c += 8 } y
     }
     /// 256 bits, with or without the 8-bit instructions.
     pub struct Y<const V: bool>;
@@ -355,14 +396,14 @@ mod x86 {
         }
         #[inline(always)] unsafe fn mins<const Q6: bool>(u: &U, s16: *const i16, s32: *const i16) -> __m256i { if Q6 { _mm256_madd_epi16(at(u.mn.as_ptr() as *const u8), at(s16 as *const u8)) } else { _mm256_zextsi128_si256(_mm_madd_epi16(_mm_load_si128(u.mn.as_ptr() as *const _), _mm_loadu_si128(s32 as *const _))) } }
         #[inline(always)] unsafe fn alone(f: Fmt, p: *const u8, nb: usize, x: *const i8, s16: *const i16, s32: *const i16, s: *const f32) -> Option<f32> {
-            match f { Fmt::Q4K => Some(alone::<Self>(p, nb, x, s16, s32, s)), Fmt::Q6K => Some(alone::<Six>(p, nb, x, s16, s32, s)), _ => None }
+            match f { Fmt::Q4K => Some(alone::<Self>(p, nb, x, s16, s32, s)), Fmt::Q4 => Some(alone::<Four<Self>>(p, nb, x, s16, s32, s)), Fmt::Q5K => Some(alone::<Five>(p, nb, x, s16, s32, s)), Fmt::Q6K => Some(alone::<Six>(p, nb, x, s16, s32, s)), _ => None }
         }
         #[inline(always)] unsafe fn sums(v: &[__m256i; 8]) -> [i32; 8] { sums(v) }
         #[inline(always)] unsafe fn real(d: *const f32, m: *const f32, s: f32, i: __m256i, j: __m256i, t: *mut f32) { let s = _mm256_set1_ps(s); _mm256_storeu_ps(t, _mm256_fmsub_ps(_mm256_mul_ps(_mm256_loadu_ps(d), s), _mm256_cvtepi32_ps(i), _mm256_mul_ps(_mm256_mul_ps(_mm256_loadu_ps(m), s), _mm256_cvtepi32_ps(j)))) }
         #[inline(always)] unsafe fn mix(u: &[U], q: *mut u8) { mix(u, q, 32) }
         #[inline(always)] unsafe fn open(f: Fmt, b: *const u8, u: &mut U) {
             if f.per() == 16 { return unpack(f, std::slice::from_raw_parts(b, f.bytes()), u) }
-            (u.d, u.m) = halves(b); scales(b.add(4), u); let (m, l) = (_mm256_set1_epi8(15), b.add(f.bytes() - 128));
+            scales(f, b, u); let (m, l) = (_mm256_set1_epi8(15), b.add(f.bytes() - 128));
             for h in 0..4 { let v = at(l.add(32 * h)); _mm256_store_si256(u.q.as_mut_ptr().add(64 * h) as *mut _, _mm256_and_si256(v, m)); _mm256_store_si256(u.q.as_mut_ptr().add(64 * h + 32) as *mut _, _mm256_and_si256(_mm256_srli_epi16(v, 4), m)) }
             if f == Fmt::Q5K { fifth(b.add(16), u) }
         }
@@ -387,15 +428,15 @@ mod x86 {
         }
         #[inline(always)] unsafe fn mins<const Q6: bool>(u: &U, s16: *const i16, s32: *const i16) -> __m512i { _mm512_zextsi256_si512(<Y<false> as Isa>::mins::<Q6>(u, s16, s32)) }
         #[inline(always)] unsafe fn alone(f: Fmt, p: *const u8, nb: usize, x: *const i8, s16: *const i16, s32: *const i16, s: *const f32) -> Option<f32> {
-            match f { Fmt::Q4K => Some(alone::<Self>(p, nb, x, s16, s32, s)), Fmt::Q6K => Some(alone::<Six>(p, nb, x, s16, s32, s)), _ => None }
+            match f { Fmt::Q4K => Some(alone::<Self>(p, nb, x, s16, s32, s)), Fmt::Q4 => Some(alone::<Four<Self>>(p, nb, x, s16, s32, s)), Fmt::Q5K => Some(alone::<Five>(p, nb, x, s16, s32, s)), Fmt::Q6K => Some(alone::<Six>(p, nb, x, s16, s32, s)), _ => None }
         }
         #[inline(always)] unsafe fn sums(v: &[__m512i; 8]) -> [i32; 8] { let mut w = [_mm256_setzero_si256(); 8]; for i in 0..8 { w[i] = _mm256_add_epi32(_mm512_castsi512_si256(v[i]), _mm512_extracti64x4_epi64(v[i], 1)) } sums(&w) }
         #[inline(always)] unsafe fn real(d: *const f32, m: *const f32, s: f32, i: __m512i, j: __m512i, t: *mut f32) { let s = _mm512_set1_ps(s); _mm512_storeu_ps(t, _mm512_fmsub_ps(_mm512_mul_ps(_mm512_loadu_ps(d), s), _mm512_cvtepi32_ps(i), _mm512_mul_ps(_mm512_mul_ps(_mm512_loadu_ps(m), s), _mm512_cvtepi32_ps(j)))) }
         #[inline(always)] unsafe fn mix(u: &[U], q: *mut u8) { mix(&u[..8], q, 64); mix(&u[8..], q.add(32), 64) }
         #[inline(always)] unsafe fn open(f: Fmt, b: *const u8, u: &mut U) {
-            if f != Fmt::Q4K { return <Y<false> as Isa>::open(f, b, u) }
-            (u.d, u.m) = halves(b); scales(b.add(4), u); let m = _mm512_set1_epi8(15);
-            for h in 0..2 { let v = _mm512_loadu_si512(b.add(16 + 64 * h) as *const _); let (l, t) = (_mm512_and_si512(v, m), _mm512_and_si512(_mm512_srli_epi16(v, 4), m)); let q = u.q.as_mut_ptr().add(128 * h); _mm512_store_si512(q as *mut _, _mm512_shuffle_i64x2(l, t, 0x44)); _mm512_store_si512(q.add(64) as *mut _, _mm512_shuffle_i64x2(l, t, 0xee)) }
+            if !matches!(f, Fmt::Q4K | Fmt::Q4) { return <Y<false> as Isa>::open(f, b, u) }
+            scales(f, b, u); let b = b.add(f.bytes() - 128); let m = _mm512_set1_epi8(15);
+            for h in 0..2 { let v = _mm512_loadu_si512(b.add(64 * h) as *const _); let (l, t) = (_mm512_and_si512(v, m), _mm512_and_si512(_mm512_srli_epi16(v, 4), m)); let q = u.q.as_mut_ptr().add(128 * h); _mm512_store_si512(q as *mut _, _mm512_shuffle_i64x2(l, t, 0x44)); _mm512_store_si512(q.add(64) as *mut _, _mm512_shuffle_i64x2(l, t, 0xee)) }
         }
         #[inline(always)] unsafe fn soon(p: *const u8) { soon(p) }
     }
@@ -424,6 +465,8 @@ mod arm {
             vaddq_s32(vaddq_s32(a[0], a[1]), vaddq_s32(a[2], a[3]))
         }
         #[inline(always)] unsafe fn open(f: Fmt, b: *const u8, u: &mut U) {
+            let m = vdupq_n_u8(15); if matches!(f, Fmt::Q4K | Fmt::Q4) { let l = b.add(f.bytes() - 128); for h in 0..8 { let v = vld1q_u8(l.add(16 * h)); let q = u.q.as_mut_ptr().add(64 * (h / 2) + 16 * (h % 2)); vst1q_u8(q, vandq_u8(v, m)); vst1q_u8(q.add(32), vshrq_n_u8::<4>(v)) } }
+            if f == Fmt::Q4 { let w = vld1q_s16(b as *const i16); vst1q_s16(u.sc.as_mut_ptr(), w); vst1q_s16(u.mn.as_mut_ptr(), vshlq_n_s16::<3>(w)); u.d = (b.add(16) as *const f32).read_unaligned(); u.m = u.d; return }
             if f != Fmt::Q4K { return unpack(f, std::slice::from_raw_parts(b, f.bytes()), u) }
             asm!("ldr {t:h}, [{p}]", "ldr {v:h}, [{p}, #2]", "fcvt {t:s}, {t:h}", "fcvt {v:s}, {v:h}", p = in(reg) b, t = out(vreg) u.d, v = out(vreg) u.m, options(readonly, nostack, preserves_flags));
             // the twelve bytes of scales and minimums, all at once
@@ -431,7 +474,6 @@ mod arm {
             #[inline(always)] unsafe fn two(a: uint8x8_t, b: uint8x8_t) -> uint16x8_t { vmovl_u8(vreinterpret_u8_u32(vzip1_u32(vreinterpret_u32_u8(a), vreinterpret_u32_u8(b)))) }
             #[inline(always)] unsafe fn second(a: uint8x8_t) -> uint8x8_t { vreinterpret_u8_u32(vdup_lane_u32::<1>(vreinterpret_u32_u8(a))) }
             vst1q_u16(u.sc.as_mut_ptr() as *mut u16, two(lo, vorr_u8(zl, hi))); vst1q_u16(u.mn.as_mut_ptr() as *mut u16, two(second(lo), vorr_u8(zh, second(hi))));
-            let m = vdupq_n_u8(15); for h in 0..8 { let v = vld1q_u8(b.add(16 + 16 * h)); let q = u.q.as_mut_ptr().add(64 * (h / 2) + 16 * (h % 2)); vst1q_u8(q, vandq_u8(v, m)); vst1q_u8(q.add(32), vshrq_n_u8::<4>(v)) }
         }
         #[inline(always)] unsafe fn soon(p: *const u8) { asm!("prfm pldl1keep, [{0}]", "prfm pldl1keep, [{0}, #64]", "prfm pldl1keep, [{0}, #128]", in(reg) p, options(nostack, preserves_flags)) }
         #[inline(always)] unsafe fn mins<const Q6: bool>(u: &U, s16: *const i16, s32: *const i16) -> int32x4_t { let mut a = vdupq_n_s32(0); for h in 0..if Q6 { 2 } else { 1 } { let (m, s) = (vld1q_s16(u.mn.as_ptr().add(8 * h)), vld1q_s16(if Q6 { s16.add(8 * h) } else { s32 })); a = vmlal_high_s16(vmlal_s16(a, vget_low_s16(m), vget_low_s16(s)), m, s) } a }
@@ -452,7 +494,7 @@ mod tests {
     fn every_way_gives_the_same_bits() {
         let mut r = Rng::new(3);
         for f in [Fmt::Q4K, Fmt::Q5K, Fmt::Q6K, Fmt::Q7] { for nb in [1, 3, 8, 11] {
-            let (rows, n) = (37, 21); let real: Vec<f32> = (0..rows * nb * S).map(|i| r.normal() as f32 * if i % 50 == 0 { 0.4 } else { 0.05 }).collect(); let b = if f == Fmt::Q7 { pack(&real) } else { noise(f, rows, nb, &mut r) }; let m = Mat::new(f, rows, nb * S, &b); let v: Vec<f32> = (0..n * nb * S).map(|i| if i / S == 4 { 0.0 } else { r.normal() as f32 * if i % 97 == 0 { 9.0 } else { 1.0 } }).collect();
+            let (rows, n) = (37, 21); let real: Vec<f32> = (0..rows * nb * S).map(|i| r.normal() as f32 * if i % 50 == 0 { 0.4 } else { 0.05 }).collect(); let b = if f == Fmt::Q7 { pack(&real, nb * S) } else { noise(f, rows, nb, &mut r) }; let m = Mat::new(f, rows, nb * S, &b); let v: Vec<f32> = (0..n * nb * S).map(|i| if i / S == 4 { 0.0 } else { r.normal() as f32 * if i % 97 == 0 { 9.0 } else { 1.0 } }).collect();
             let mut want: Vec<f32> = vec![];
             for k in kinds() {
                 let mut x = X::default(); x.set(k, &v, n, nb * S); let who: Vec<u32> = (0..n as u32).rev().collect(); let mut y = vec![f32::NAN; n * 40]; m.mul(k, 0, rows, &x, &who, &mut y, 40);
@@ -464,5 +506,17 @@ mod tests {
             let c = nb * S; let mut row = vec![0f32; c]; m.row(7, &mut row); let w = if f == Fmt::Q7 { assert!(row.iter().zip(&real[7 * c..]).all(|(a, b)| (a - b).abs() < 0.02)); real } else { gguf::unpack(match f { Fmt::Q4K => "Q4_K", Fmt::Q5K => "Q5_K", _ => "Q6_K" }, &b).unwrap() }; if f != Fmt::Q7 { assert_eq!(row, w[7 * c..8 * c]) }
             for i in 0..n { for k in 0..rows { let (a, b) = (&v[i * c..i * c + c], &w[k * c..k * c + c]); let full: f64 = a.iter().zip(b).map(|(a, b)| *a as f64 * *b as f64).sum(); let size = (a.iter().map(|x| (x * x) as f64).sum::<f64>() * b.iter().map(|x| (x * x) as f64).sum::<f64>()).sqrt(); assert!((want[i * rows + k] as f64 - full).abs() <= 0.02 * size + 1e-9, "{f:?} {} {full} {size}", want[i * rows + k]) } }
         } }
+    }
+    /// Rows that end inside a block, in 7 bits and from a file in Q4_0: the same as the weights in full, whatever the processor.
+    #[test]
+    fn rows_that_end_inside_a_block() {
+        let mut r = Rng::new(4); let (rows, cols, n) = (35, 2 * S + 96, 9); let mut file: Vec<u8> = (0..rows * cols / 32 * 18).map(|_| r.next() as u8).collect(); for c in file.chunks_exact_mut(18) { c[..2].copy_from_slice(&f32_to_f16(((r.uniform() - 0.5) * 0.01) as f32).to_le_bytes()) }
+        let real = gguf::unpack("Q4_0", &file).unwrap(); let v: Vec<f32> = (0..n * cols).map(|_| r.normal() as f32).collect(); let turned: Vec<f32> = (0..rows).rev().flat_map(|k| real[k * cols..(k + 1) * cols].to_vec()).collect();
+        for (f, b, near) in [(Fmt::Q4, four(&file, rows, cols, |k| rows - 1 - k), 1e-5), (Fmt::Q7, pack(&turned, cols), 6e-4)] { let m = Mat::new(f, rows, cols.next_multiple_of(S), &b); let mut want: Vec<f32> = vec![];
+            for k in 0..rows { let mut row = vec![0f32; cols]; m.row(k, &mut row); for (a, b) in row.iter().zip(&turned[k * cols..]) { assert!((a - b).abs() <= near, "{f:?} {a} {b}") } }
+            for k in kinds() { let mut x = X::default(); x.set(k, &v, n, cols); let mut y = vec![0f32; n * rows]; m.mul(k, 0, rows, &x, &(0..n as u32).collect::<Vec<_>>(), &mut y, rows); if want.is_empty() { want = y.clone() } assert!(want.iter().zip(&y).all(|(a, b)| a.to_bits() == b.to_bits()), "{k:?} {f:?}");
+                for i in 0..n { let mut one = vec![0f32; rows]; m.mul(k, 0, rows, &x, &[i as u32], &mut one, rows); assert_eq!(one, want[i * rows..(i + 1) * rows], "{k:?} {f:?} alone") } }
+            for i in 0..n { for k in 0..rows { let (a, b) = (&v[i * cols..(i + 1) * cols], &turned[k * cols..(k + 1) * cols]); let full: f64 = a.iter().zip(b).map(|(a, b)| *a as f64 * *b as f64).sum(); let size = (a.iter().map(|x| (x * x) as f64).sum::<f64>() * b.iter().map(|x| (x * x) as f64).sum::<f64>()).sqrt(); assert!((want[i * rows + k] as f64 - full).abs() <= 0.01 * size, "{f:?} {} {full}", want[i * rows + k]) } }
+        }
     }
 }
