@@ -1,7 +1,7 @@
 'use strict';
 const T = window.__TAURI__;
 /** The model getting ready in the background: what needs it waits for its turn. */
-let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open read_ahead'.split(' '));
+let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open read_ahead skill_open skill_add skill_back skill_remove skill_mine'.split(' '));
 const invoke = async (c, a) => { while (warming && NEEDS.has(c)) await warming; return T.core.invoke(c, a); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -25,7 +25,7 @@ function go(v) {
   document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (YOURS[v] ? 'model' : v === 'deck' ? 'tokens' : v === 'nettalk' ? 'net' : v)));
   $('tabs').hidden = !YOURS[v]; $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.t === v));
   const m = document.querySelector('main'); m.classList.toggle('flush', on === 'chat' || on === 'nettalk'); m.scrollTop = 0; go.at = v;
-  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'net') netLook(); if (v === 'nettalk') $('ntSay').focus(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
+  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'net') netLook(); if (v === 'skills') slLook(); if (v === 'nettalk') $('ntSay').focus(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
   Eye.page(v);
 }
 document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v)); $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
@@ -161,14 +161,14 @@ function showData(d) {
   $('dstat').textContent = !d.sources.length ? 'Nothing added yet.' : `About ${words(d.chars)} words to learn from.${d.sources.every(s => /^Chat: /.test(s[0])) ? '' : ' One tenth is kept aside, to see whether it really learned.'}`;
 }
 async function refreshData() { const s = await invoke('status').catch(() => null); if (s && !s.busy) showData(s.data); }
-async function addPaths(paths) { const mine = (paths || []).find(p => /\.pythia$/i.test(p)); if (mine) return openShared(mine); if (paths && paths.length) showData(await invoke('add_data', { paths, text: null }).catch(fail) || S.data); }
+async function addPaths(paths) { const mine = (paths || []).find(p => /\.pythia$/i.test(p)); if (mine) return openShared(mine); const sk = (paths || []).find(p => /\.skill\.json$/i.test(p)); if (sk) { go('skills'); return slOpen('file', sk); } if (paths && paths.length) showData(await invoke('add_data', { paths, text: null }).catch(fail) || S.data); }
 $('addFiles').onclick = async () => { const p = await T.dialog.open({ multiple: true, title: 'Text to learn from', filters: [{ name: 'Text', extensions: ['txt', 'md', 'jsonl', 'csv', 'json', 'zip', 'js'] }] }); addPaths(Array.isArray(p) ? p : p ? [p] : []); };
 $('addText').onclick = async () => { const t = $('paste').value; if (!t.trim()) return; const d = await invoke('add_data', { paths: [], text: t }).catch(fail); if (d) { $('paste').value = ''; showData(d); } };
 $('clearData').onclick = async () => showData(await invoke('clear_data').catch(fail));
 /** A file over the window: text to learn from on the page that teaches, a document to ask about everywhere else. An archive or a list of examples is always for teaching. */
 function dropped(e) {
   const p = e.payload, z = $('drop'), h = $('dropHere'), l = p.paths || []; if (p.type === 'over') return;
-  const own = l.some(x => /\.pythia$/i.test(x)), teach = go.at === 'teach' || l.length > 0 && l.every(x => /\.(zip|jsonl)$/i.test(x)); z.classList.toggle('over', p.type === 'enter' && teach); h.hidden = !(p.type === 'enter' && !teach && !own);
+  const own = l.some(x => /\.(pythia|skill\.json)$/i.test(x)), teach = go.at === 'teach' || l.length > 0 && l.every(x => /\.(zip|jsonl)$/i.test(x)); z.classList.toggle('over', p.type === 'enter' && teach); h.hidden = !(p.type === 'enter' && !teach && !own);
   if (p.type === 'enter') { if (teach && go.at !== 'teach') go('teach'); if (!teach && !own && go.at !== 'chat') go('chat'); } if (p.type === 'drop') return teach || own ? addPaths(l) : Docs.add(l);
 }
 T.webview.getCurrentWebview().onDragDropEvent(dropped);
@@ -198,7 +198,7 @@ let t0best = null;
 const Tr = { on: false, held: true, done: 0, step: 0, from: 1, left: 0 };
 T.event.listen('train', ({ payload: p }) => {
   if (p.phase === 'start') Object.assign(Tr, { held: p.held, done: 0, step: 0, from: 1, left: 0 });
-  if (p.phase === 'step') { Tr.step = p.step; Tr.done = Tr.held ? p.step / p.steps : Math.max(Tr.done, Math.min(.5, p.step / 40)); Tr.left = Tr.held && p.step > 3 ? p.secs / p.step * (p.steps - p.step) : 0; }
+  if (p.phase === 'step') { Tr.step = p.step; Tr.done = p.done != null ? p.done : Tr.held ? p.step / p.steps : Math.max(Tr.done, Math.min(.5, p.step / 40)); Tr.left = p.done != null ? p.left : Tr.held && p.step > 3 ? p.secs / p.step * (p.steps - p.step) : 0; }
   if (p.phase === 'eval' && !Tr.held) { if (p.step === 0) Tr.from = Math.max(p.val, .1); Tr.done = Math.max(Tr.done, Math.log(Tr.from / Math.max(p.val, .05)) / Math.log(Tr.from / .05)); }
   if (Tr.on && p.phase !== 'done') { $('tbar').firstElementChild.style.width = Math.min(100, Tr.done * 100) + '%'; $('tmsg').className = 'msg'; $('tmsg').textContent = !Tr.step ? 'Getting ready…' : `Learning…${Tr.left > 5 ? ` about ${spell(Tr.left < 90 ? Math.ceil(Tr.left / 10) * 10 : Tr.left)} left` : ''}`; }
 });

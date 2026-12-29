@@ -5,6 +5,7 @@ mod brain;
 mod share;
 mod launch;
 mod ask;
+mod skill;
 use pythia_link::pay;
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
@@ -26,6 +27,9 @@ USAGE
                                        in the network too with --network: then anyone can find it
   pythia network                       the shared AIs that are there right now; talk to one of them
   pythia talk <link>                   talk to an AI somebody shared
+  pythia skill list [AI] | show <skill> | add <AI> <skill> | remove <AI> <name> | make <AI> <file.json> --name N [--by YOU] [--about TEXT] [--only 1,3]
+                                       lessons somebody wrote down, for any AI: yours learns them here. <skill> is one of ours, a file, or its link on
+                                       GitHub; <AI> is a model, or a version you taught, by its name
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
   pythia update                        get the latest version
@@ -219,6 +223,7 @@ fn main() {
         "share" => share::share(&a),
         "talk" => share::talk(a.p(1, "link")),
         "launch" => launch::launch(&a),
+        "skill" | "skills" => skill::skill(&a),
         "network" => share::around(&a),
         "tools" => println!("{}", serde_json::to_string_pretty(&pythia_agent::tools::specs()).unwrap()),
         "tool" => {

@@ -131,7 +131,7 @@ pub fn open_page(url: String) -> Res<()> {
 pub async fn share_file(app: AppHandle, path: String, opts: Opts) -> Res<u64> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let e = st.lock(); let l = e.cur.as_ref().ok_or("Open an AI first.")?; let r = l.run.as_ref().ok_or("Teach it something first: as downloaded, it is the same for everyone.")?;
-        let files: Vec<PathBuf> = ["adapter_config.json", "adapter_model.safetensors", "lessons.jsonl"].iter().filter(|f| opts.lessons || **f != "lessons.jsonl").map(|f| r.join(f)).filter(|f| f.exists()).collect();
+        let files: Vec<PathBuf> = ["adapter_config.json", "adapter_model.safetensors", "lessons.jsonl", "skills.json"].iter().filter(|f| opts.lessons || **f != "lessons.jsonl").map(|f| r.join(f)).filter(|f| f.exists()).collect();
         let head = json!({"pythia": 1, "name": opts.name.trim(), "by": opts.by.trim(), "hello": opts.hello.trim(), "system": opts.system.trim(), "base": l.name}).to_string(); let t = PathBuf::from(format!("{path}.part"));
         pythia_core::pack::write(&t, &[("pythia.json".to_string(), head.into_bytes())], &files)?; fs::rename(&t, &path).map_err(|e| format!("{path}: {e}"))?; Ok(fs::metadata(&path).map_or(0, |m| m.len()))
     }).await
@@ -140,13 +140,13 @@ pub async fn share_file(app: AppHandle, path: String, opts: Opts) -> Res<u64> {
 #[tauri::command]
 pub async fn share_open(app: AppHandle, path: String) -> Res<Value> {
     blocking(move || {
-        let z = pythia_core::pack::read(Path::new(&path), &["pythia.json", "adapter_config.json", "adapter_model.safetensors", "lessons.jsonl"], 2 << 30).map_err(|_| "This is not a Pythia file, or it was cut on the way.")?;
+        let z = pythia_core::pack::read(Path::new(&path), &["pythia.json", "adapter_config.json", "adapter_model.safetensors", "lessons.jsonl", "skills.json"], 2 << 30).map_err(|_| "This is not a Pythia file, or it was cut on the way.")?;
         let get = |n: &str| z.iter().find(|f| f.0 == n).map(|f| &f.1[..]); let v: Value = get("pythia.json").and_then(|b| serde_json::from_slice(b).ok()).filter(|v: &Value| v["pythia"] == 1).ok_or("This is not a Pythia file.")?;
         let clip = |k: &str, n: usize| v[k].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(n).collect::<String>().trim().to_string(); let (name, base) = (clip("name", 60), clip("base", 120));
         let (Some(cfg), Some(w)) = (get("adapter_config.json"), get("adapter_model.safetensors")) else { return Err("This file holds no AI.".into()) }; if base.split('/').count() > 2 || base.contains("..") || base.is_empty() { return Err("This file does not say which model it sits on.".into()) }
         pythia_core::safetensors::StFile::parse(w.to_vec()).map_err(|_| "What this AI learned cannot be read.")?; let mut c: Value = serde_json::from_slice(cfg).map_err(|_| "What this AI learned cannot be read.")?; c["base_model_name_or_path"] = json!(base);
         let out = runs_dir(&app).join(format!("shared-{}", stamp())); fs::create_dir_all(&out).map_err(|e| e.to_string())?; let put = |n: &str, b: &[u8]| fs::write(out.join(n), b).map_err(|e| format!("{n}: {e}"));
-        put("adapter_config.json", c.to_string().as_bytes())?; put("adapter_model.safetensors", w)?; if let Some(l) = get("lessons.jsonl") { put("lessons.jsonl", l)?; } talk::write_json(&out.join("train_log.json"), &json!({"title": if name.is_empty() { "A shared AI".into() } else { name.clone() }, "by": clip("by", 40)}))?;
+        put("adapter_config.json", c.to_string().as_bytes())?; put("adapter_model.safetensors", w)?; for f in ["lessons.jsonl", "skills.json"] { if let Some(l) = get(f) { put(f, l)?; } } talk::write_json(&out.join("train_log.json"), &json!({"title": if name.is_empty() { "A shared AI".into() } else { name.clone() }, "by": clip("by", 40)}))?;
         Ok(json!({"dir": out, "name": name, "by": clip("by", 40), "hello": clip("hello", 400), "system": clip("system", 2000), "base": base, "here": talk::base_of(&app, &out).is_ok()}))
     }).await
 }

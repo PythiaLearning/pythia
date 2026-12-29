@@ -3,18 +3,14 @@ on:
   push:
     branches: [lab-skills]
 jobs:
-  learn:
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [q05, q17]
-        way: ["only=onchain,handbook,teacher,chess", "only=chess,teacher,handbook,onchain", "only=handbook", "only=teacher"]
+  shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb webp imagemagick
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pythia-gpu --example skills
-      - run: bash lab/get.sh ${{ matrix.model }}
-      - run: target/release/examples/skills /tmp/m lab/data.json ${{ matrix.way }}
+      - run: cargo build --release -p pythia-desktop --features selftest
+      - run: bash lab/get.sh q17
+      - run: bash lab/shots.sh
