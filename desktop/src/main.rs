@@ -201,7 +201,7 @@ fn info(l: &Loaded, c: &Compute) -> ModelInfo {
     let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
     ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
         heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
-        recommended: auto_format(p).tag().into(), device: dev_label(resolve(c, p)), adapter: l.trained, chat: l.tpl.is_some(),
+        recommended: auto_format(p).tag().into(), device: dev_label(if m.cfg.moe.is_some() { Dev::Cpu } else { resolve(c, p) }), adapter: l.trained, chat: l.tpl.is_some(),
         run: l.run.as_ref().map(|r| r.to_string_lossy().into()), title: l.title.clone() }
 }
 
