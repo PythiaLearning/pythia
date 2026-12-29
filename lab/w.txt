@@ -1,27 +1,47 @@
+user:
 Here is what {name} says.
 
 {text}
 
-Answer the question below from this text only, in the language of the question. If the text does not say it, say that the document does not say it.
-
+Answer the question below from this text only, in {lang}. If the text does not say it, say that the document does not say it.
+{hint}
 {q}
 ===
-You answer questions about the documents of the user, from the passages they give you and nothing else. Answer in the language of the question, in one to three sentences, with the exact names and numbers. When the passages do not hold the answer, say that the document does not say it.
+system:
+You answer questions about a document. You only know what its passages say. Answer in one to three sentences, with the exact names and numbers. When the passages do not say it, answer that the document does not say it.
 ---
+user:
+[Notice]
+The library opens at 9 am and closes at 6 pm. Dogs may not come in, except guide dogs. A lost card costs 5 euros.
+
+Question: Can I bring my dog?
+---
+assistant:
+No. Dogs may not come in, except guide dogs.
+---
+user:
+Question: What is the name of the librarian?
+---
+assistant:
+The document does not say it.
+---
+user:
+{text}
+{hint}
+Question: {q}
+Answer in {lang}.
+===
+system:
+You answer questions about a document. You only know what its passages say.
+---
+user:
 {text}
 
 Question: {q}
+{hint}First copy the sentence of the text that answers it, between quotes. Then answer in {lang}, in one sentence. If no sentence of the text answers it, only write: The document does not say it.
 ===
-From {name}:
-
-"""
-{text}
-"""
-
-{q}
-
-Answer only with what is written above, in the language I use. If it is not written there, tell me that {name} does not say it.
-===
+user:
 {text}
 
-{q}
+Question: {q}
+{hint}Is the answer written in the text above? If it is, give it in {lang}, in one to three sentences, with the exact names and numbers. If it is not, write only that the document does not say it.

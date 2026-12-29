@@ -9,12 +9,13 @@ jobs:
       matrix:
         model: [q17, q05]
         w: [0, 1, 2, 3]
+        include: [{ model: q17, n: 30 }, { model: q05, n: 60 }]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p pythia-read --examples
       - run: bash lab/get.sh ${{ matrix.model }}
-      - run: bash lab/run.sh ${{ matrix.model }} ${{ matrix.w }}
+      - run: bash lab/run.sh ${{ matrix.model }} ${{ matrix.w }} ${{ matrix.n }}

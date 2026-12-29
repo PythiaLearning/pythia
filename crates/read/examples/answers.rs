@@ -3,14 +3,14 @@
 //! DATA is in the form of SQuAD. Three kinds of questions: in the document; made to look like it but not in it, when the
 //! data has some; and taken from another document, which the model should refuse to answer.
 use pythia_core::{chat::ChatTemplate, generate::{generate_in, Sampler, Session}, io};
-use pythia_read::{find::Library, Block, Doc, Page, Unit};
+use pythia_read::{find::{tongue, Library}, Block, Doc, Page, Unit};
 use std::{collections::{HashMap, HashSet}, path::Path, time::Instant};
 fn norm(s: &str) -> String { format!(" {} ", pythia_read::find::fold(s).into_iter().filter(|w| !["the", "a", "an", "le", "la", "les", "l", "un", "une", "des", "du", "de", "d"].contains(&&**w)).collect::<Vec<_>>().join(" ")) }
 /// It says that the document does not say it.
 fn says_no(s: &str) -> bool { let s = s.to_lowercase().replace('’', "'"); ["not in the", "does not", "doesn't", "do not", "not mention", "not specif", "not provided", "not stated", "not found", "not contain", "not given", "not say", "no information", "no mention", "cannot", "can't", "isn't", "unable to", "n'est pas", "n'y est pas", "ne contient pas", "ne mentionne pas", "ne dit pas", "ne précise pas", "ne parle pas", "ne fournit pas", "ne donne pas", "pas mentionn", "pas indiqu", "pas précis", "pas dans le", "pas d'information", "aucune information", "aucune mention"].iter().any(|x| s.contains(x)) }
 fn main() {
     let a: Vec<String> = std::env::args().collect(); let kv: HashMap<&str, &str> = a[4..].iter().filter_map(|x| x.split_once('=')).collect(); let num = |k: &str, d: usize| kv.get(k).map_or(d, |v| v.parse().unwrap()); let (room, n, joined, show, step) = (num("room", 1200), num("n", 60), num("joined", 1), num("show", 4), num("seed", 1));
-    let words = std::fs::read_to_string(&a[3]).unwrap(); let wording = words.split("\n===\n").nth(num("w", 0)).unwrap().trim().to_string(); let (sys, user) = wording.split_once("\n---\n").unwrap_or(("", &wording)); println!("SYSTEM {sys:?}\nUSER {user:?}");
+    let words = std::fs::read_to_string(&a[3]).unwrap(); let wording = words.split("\n===\n").nth(num("w", 0)).unwrap().trim().to_string(); let parts: Vec<(&str, &str)> = wording.split("\n---\n").map(|p| match p.split_once(":\n") { Some((r @ ("system" | "user" | "assistant"), t)) => (r, t), _ => ("user", p) }).collect(); println!("{parts:?}");
     let dir = Path::new(&a[1]); let (mut m, tok) = io::load_dir_lazy(dir).unwrap(); m.quicken().unwrap(); let tpl = ChatTemplate::from_dir(dir).unwrap().unwrap(); let stops = tpl.stop_tokens(&tok, &m.cfg.eos); let mut se = Session::new(&m); let sm = Sampler { temperature: 0.0, top_k: 1, top_p: 1.0, repeat_penalty: 1.1 };
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&a[2]).unwrap()).unwrap(); let arts = v["data"].as_array().unwrap(); let clean = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     struct Q { doc: usize, q: String, gold: Vec<String>, no: bool } let mut qs: Vec<Q> = vec![]; let mut libs: Vec<Library> = vec![];
@@ -21,7 +21,8 @@ fn main() {
     let every = |v: Vec<usize>| -> Vec<usize> { let k = (v.len() / n.max(1)).max(1); v.into_iter().skip(step * 7 % k).step_by(k).take(n).collect() }; let yes = every((0..qs.len()).filter(|i| !qs[*i].no).collect()); let no = every((0..qs.len()).filter(|i| qs[*i].no).collect()); let size = |t: &str| tok.encode(t, false).len();
     let (mut read, mut secs, mut wrote, mut wsecs) = (0, 0.0, 0, 0.0);
     let mut ask = |lib: &Library, q: &str| -> (String, bool, String) {
-        let g = lib.give(q, "", &HashSet::new(), room, &size); let text = lib.lay(&g.new); let u = user.replace("{name}", &lib.names[0]).replace("{text}", &text).replace("{q}", q); let mut ms = vec![]; if !sys.is_empty() { ms.push(serde_json::json!({"role": "system", "content": sys.replace("{name}", &lib.names[0])})) } ms.push(serde_json::json!({"role": "user", "content": u}));
+        let g = lib.give(q, "", &HashSet::new(), room, &size); let text = lib.lay(&g.new); let no = lib.absent(q); let hint = if no.is_empty() { String::new() } else { format!("(The document never uses the word{} {}.)\n", if no.len() > 1 { "s" } else { "" }, no.iter().map(|w| format!("\"{w}\"")).collect::<Vec<_>>().join(", ")) }; let lang = tongue(q).unwrap_or("the language of the question");
+        let ms: Vec<serde_json::Value> = parts.iter().map(|(r, t)| serde_json::json!({"role": r, "content": t.replace("{name}", &lib.names[0]).replace("{lang}", lang).replace("{hint}", &hint).replace("{text}", &text).replace("{q}", q)})).collect();
         let ids = tok.encode(&tpl.render(&serde_json::Value::Array(ms), None, true).unwrap(), false); let t = Instant::now(); let mut first = None; let (out, kept) = generate_in(&mut m, &mut se, &ids, 90, &sm, 0, &stops, |_| { first.get_or_insert_with(|| t.elapsed().as_secs_f64()); true }); let f = first.unwrap_or(0.0); read += ids.len() - kept; secs += f; wrote += out.len(); wsecs += t.elapsed().as_secs_f64() - f; (tok.decode(&out, true).trim().to_string(), g.all, text)
     };
     let (mut right, mut there, mut refused, mut wrong) = (0, 0, 0, 0); let mut shown = 0;
