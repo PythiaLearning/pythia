@@ -2,7 +2,7 @@
 //! that holds all of it. A visitor can only send text to the model; whoever sits at this computer goes first.
 use super::*;
 use crate::talk::{encode_turns, speak};
-use pythia_link::{card::{self, Card}, hex, host::{self, Host, Limits, Maker}, pay::{self, Pay}, random, seal::Key, unhex, RELAYS};
+use pythia_link::{card::{self, Card}, hex, host::{self, Host, Limits, Maker}, network, pay::{self, Pay}, random, seal::Key, unhex, RELAYS};
 use serde_json::Value;
 use std::{sync::{atomic::AtomicUsize, Arc}, time::Duration};
 
@@ -30,7 +30,7 @@ fn file(app: &AppHandle, id: &str) -> PathBuf {
 fn read(p: &Path) -> Value { fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({})) }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
-pub struct Opts { name: String, #[serde(default)] by: String, #[serde(default)] hello: String, /** put what it was taught in the link */ #[serde(default)] lessons: bool, #[serde(default)] system: String, #[serde(default)] temp: f32, #[serde(default)] price: String, #[serde(default)] wallet: String }
+pub struct Opts { name: String, #[serde(default)] by: String, #[serde(default)] hello: String, /** put what it was taught in the link */ #[serde(default)] lessons: bool, #[serde(default)] system: String, #[serde(default)] temp: f32, #[serde(default)] price: String, #[serde(default)] wallet: String, /** anyone can find it */ #[serde(default)] network: bool }
 
 pub struct Sharer { app: AppHandle, what: Mutex<String>, card: Mutex<Card>, temp: f32, pay: Option<Arc<Mutex<Pay>>>, over: Arc<AtomicBool> }
 pub struct Sharing { host: Option<Host>, is: Arc<Sharer>, link: String, held: usize, opts: Opts }
@@ -81,7 +81,7 @@ pub async fn share_ready(app: AppHandle) -> Res<Value> {
 #[tauri::command]
 pub async fn share_start(app: AppHandle, opts: Opts) -> Res<Value> {
     blocking(move || {
-        if opts.name.trim().is_empty() { return Err("Give it a name.".into()) } let st = app.state::<St>(); hold(&st.share).take();
+        if opts.name.trim().is_empty() { return Err("Give it a name.".into()) } if opts.network { network::fit(&opts.name, &opts.by, &opts.hello)?; } let st = app.state::<St>(); hold(&st.share).take();
         let (what, path) = { let _b = Busy::take(&st.busy)?; let e = st.lock(); let l = e.cur.as_ref().ok_or("Open an AI first.")?; let i = id(l); let f = file(&app, &i); (i, f) }; let v = read(&path);
         let (key, secret): ([u8; 32], Vec<u8>) = match (unhex(v["key"].as_str().unwrap_or("")), unhex::<16>(v["secret"].as_str().unwrap_or(""))) { (Ok(k), Ok(s)) => (k, s.to_vec()), _ => (random(), random::<16>().to_vec()) };
         let mut relays: Vec<String> = v["relays"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(String::from)).collect();
@@ -94,16 +94,23 @@ pub async fn share_start(app: AppHandle, opts: Opts) -> Res<Value> {
         fs::create_dir_all(data_dir(&app).join("shares")).ok(); talk::write_json(&path, &json!({"about": "The key of an AI you shared. Whoever has this file can answer in its place.", "key": hex(&key), "secret": hex(&secret), "relays": relays, "opts": opts}))?;
         talk::write_json(&data_dir(&app).join("shares").join("me.json"), &json!({"by": opts.by.trim(), "wallet": opts.wallet.trim()})).ok();
         let over: Arc<AtomicBool> = Arc::default(); if let Some(p) = pay.clone() { let o = over.clone(); std::thread::spawn(move || pay::watch_until(&p, &o)); }
-        let is = Arc::new(Sharer { app: app.clone(), what: Mutex::new(what), card: Mutex::new(c), temp: opts.temp.clamp(0.0, 1.5), pay, over }); let h = Host::start(key, secret, relays, Limits::default(), is.clone())?;
+        let is = Arc::new(Sharer { app: app.clone(), what: Mutex::new(what), card: Mutex::new(c), temp: opts.temp.clamp(0.0, 1.5), pay, over }); let h = Host::start(key, secret, relays, Limits::default(), is.clone())?; h.network(opts.network);
         *hold(&st.share) = Some(Sharing { host: Some(h), is, link, held, opts }); drop(st); Ok(state(&app))
     }).await
+}
+/// Puts what is shared on the network, or takes it off: its link stays the same.
+#[tauri::command]
+pub fn share_network(app: AppHandle, on: bool) -> Res<Value> {
+    { let st = app.state::<St>(); let mut s = hold(&st.share); let s = s.as_mut().ok_or("Nothing is shared.")?; if on { network::fit(&s.opts.name, &s.opts.by, &s.opts.hello)?; } if let Some(h) = &s.host { h.network(on) } s.opts.network = on;
+        let p = file(&app, &hold(&s.is.what)); let mut v = read(&p); if v["key"].is_string() { v["opts"] = json!(s.opts); talk::write_json(&p, &v)?; } }
+    Ok(state(&app))
 }
 #[tauri::command]
 pub fn share_stop(app: AppHandle) { hold(&app.state::<St>().share).take(); }
 
 fn state(app: &AppHandle) -> Value {
-    let st = app.state::<St>(); let s = hold(&st.share); let Some(s) = s.as_ref() else { return json!({"on": false}) }; let x = s.host.as_ref().map(|h| h.stats()).unwrap_or_default(); let what = hold(&s.is.what).clone();
-    json!({"on": true, "link": s.link, "held": s.held, "opts": s.opts, "what": what, "here": *hold(&OPEN) == what, "relays": x.relays, "visitors": x.visitors, "questions": x.questions, "waiting": x.waiting, "answering": x.answering})
+    let st = app.state::<St>(); let s = hold(&st.share); let Some(s) = s.as_ref() else { return json!({"on": false}) }; let x = s.host.as_ref().map(|h| h.stats()).unwrap_or_default(); let what = hold(&s.is.what).clone(); let listed = s.host.as_ref().map_or(false, |h| h.listed()); let key = hold(&s.is.card).key.map(|k| hex(&k));
+    json!({"on": true, "network": s.opts.network, "listed": listed, "key": key, "link": s.link, "held": s.held, "opts": s.opts, "what": what, "here": *hold(&OPEN) == what, "relays": x.relays, "visitors": x.visitors, "questions": x.questions, "waiting": x.waiting, "answering": x.answering})
 }
 #[tauri::command]
 pub fn share_state(app: AppHandle) -> Value { state(&app) }

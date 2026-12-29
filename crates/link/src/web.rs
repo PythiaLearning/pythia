@@ -1,10 +1,11 @@
 //! The visitor's side for a web page: it seals and opens messages, and reads links. The page owns the sockets
 //! and gives the random numbers. Text goes in and comes out as UTF-8 through `alloc` and `out_ptr`.
-use crate::{card::Card, hex, seal::{Event, Key, Line}, Res};
+use crate::{card::Card, hex, network::{self, Board}, seal::{Event, Key, Line}, Res};
 use serde_json::{json, Value};
 
 static mut OUT: Vec<u8> = Vec::new();
 static mut LINES: Vec<Line> = Vec::new();
+static mut BOARD: Option<Board> = None;
 #[allow(static_mut_refs)]
 fn give(r: Res<String>) -> i32 { let (ok, s) = match r { Ok(s) => (0, s), Err(e) => (-1, e) }; unsafe { OUT = s.into_bytes() } ok }
 unsafe fn text(p: *const u8, n: usize) -> String { String::from_utf8_lossy(std::slice::from_raw_parts(p, n)).into_owned() }
@@ -31,3 +32,16 @@ unsafe fn text(p: *const u8, n: usize) -> String { String::from_utf8_lossy(std::
 #[no_mangle] pub unsafe extern "C" fn open(p: *const u8, n: usize) -> i32 {
     give((|| { let v: Value = serde_json::from_str(&text(p, n)).map_err(|_| "not a message")?; let e = Event::read(&v)?; let t = LINES.first().ok_or("no line")?.open(&e)?; Ok(json!({"id": hex(&e.id), "text": t}).to_string()) })())
 }
+
+/// The network: where to listen, on which relays, and the message that asks who is there, made with a new key.
+#[no_mangle] pub unsafe extern "C" fn net(_: *const u8, _: usize, seed: *const u8, now: f64, r: *const u8) -> i32 {
+    give(Key::new(&*(seed as *const [u8; 32])).and_then(|k| k.sign(&network::call(), "", now as u64, &*(r as *const [u8; 32]))).map(|e| json!({"at": hex(&network::news()), "relays": crate::RELAYS, "ask": e}).to_string()))
+}
+/// An event that came from a relay, for the list. Gives "1" when the list may have changed.
+#[allow(static_mut_refs)]
+#[no_mangle] pub unsafe extern "C" fn net_hear(p: *const u8, n: usize, now: f64) -> i32 {
+    give(serde_json::from_str::<Value>(&text(p, n)).map_err(|_| "not a message".to_string()).and_then(|v| Event::read(&v)).map(|e| if BOARD.get_or_insert_with(Board::default).hear(&e, now as u64) { "1" } else { "0" }.to_string()))
+}
+/// Who is there, as a JSON list.
+#[allow(static_mut_refs)]
+#[no_mangle] pub unsafe extern "C" fn net_list(_: *const u8, _: usize, now: f64) -> i32 { give(Ok(Value::Array(BOARD.get_or_insert_with(Board::default).list(now as u64)).to_string())) }

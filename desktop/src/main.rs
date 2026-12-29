@@ -30,6 +30,7 @@ use tauri::{AppHandle, Emitter, Manager};
 mod talk;
 mod tokens;
 mod coin;
+mod around;
 mod pyth;
 mod share;
 use talk::Mind;
@@ -53,6 +54,8 @@ impl Loaded {
         }
         Ok(dev)
     }
+    /// Where it answers, in words: a model larger than the free memory says how much of it is kept there.
+    fn place(&self, c: &Compute) -> String { if self.m.cfg.moe.is_none() { return dev_label(resolve(c, self.m.n_params())) } let d = dev_label(Dev::Cpu); self.m.at_hand().map_or(d.clone(), |s| format!("{d} · {s}")) }
     /// How many tokens the model holds at once there.
     fn context(&self, d: Dev) -> usize { match (d, &self.gpu) { (Dev::Gpu(_), Some(g)) => g.context(), _ => self.m.cfg.max_pos } }
 }
@@ -158,7 +161,7 @@ async fn set_compute(app: AppHandle, device: String, weights: String) -> Res<Str
 async fn warm(app: AppHandle) -> Res<String> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let mut g = st.lock(); let e = &mut *g;
-        e.cur.as_mut().ok_or("Open a model first.")?.ready(&e.compute).map(dev_label)
+        let l = e.cur.as_mut().ok_or("Open a model first.")?; l.ready(&e.compute)?; Ok(l.place(&e.compute))
     }).await
 }
 
@@ -193,14 +196,14 @@ fn list_models(app: AppHandle) -> Vec<Entry> {
 
 #[derive(Serialize)]
 struct ModelInfo { name: String, dir: String, arch: String, params: usize, layers: usize, dim: usize, heads: usize, kv_heads: usize, vocab: usize,
-    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, run: Option<String>, title: Option<String> }
+    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, /** a mixture of experts: on the processor, and not taught yet */ moe: bool, run: Option<String>, title: Option<String> }
 
 fn info(l: &Loaded, c: &Compute) -> ModelInfo {
     let m = &l.m; let p = m.n_params();
     let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
     ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
         heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
-        recommended: auto_format(p).tag().into(), device: dev_label(if m.cfg.moe.is_some() { Dev::Cpu } else { resolve(c, p) }), adapter: l.trained, chat: l.tpl.is_some(),
+        recommended: auto_format(p).tag().into(), device: l.place(c), adapter: l.trained, chat: l.tpl.is_some(), moe: m.cfg.moe.is_some(),
         run: l.run.as_ref().map(|r| r.to_string_lossy().into()), title: l.title.clone() }
 }
 
@@ -224,6 +227,7 @@ async fn open_model(app: AppHandle, dir: String) -> Res<ModelInfo> {
     }).await
 }
 
+const LOST: &str = "The connection was lost. What is already here is kept.";
 /// Download a model from Hugging Face (or the mirror in HF_ENDPOINT) into the app's model folder.
 /// What was already received is kept: after a stop or a cut, it goes on from there.
 #[tauri::command]
@@ -232,6 +236,7 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
         let st = app.state::<St>(); if st.getting.load(Ordering::SeqCst) { return Err("Another model is still on its way.".into()) } let _b = Busy::take(&st.getting)?; st.enough.store(false, Ordering::SeqCst);
         let repo = repo.trim().trim_matches('/').to_string();
         if repo.split('/').count() != 2 || repo.contains("..") { return Err("Use the form organisation/model, for example Qwen/Qwen2.5-0.5B-Instruct.".into()) }
+        io::room_for(&repo)?;
         let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into());
         let out = models_dir(&app).join(repo.replace('/', "--")); fs::create_dir_all(&out).map_err(|e| e.to_string())?;
         let from = |url: String, f: &str, required: bool| -> Res<bool> {
@@ -246,7 +251,7 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
                     Err(ureq::Error::Status(416, _)) if had > 0 => { fs::remove_file(&tmp).ok(); tries += 1; if tries > 4 { return Err(format!("{f}: the server does not send it")) } continue }
                     Err(ureq::Error::Status(401 | 403, _)) => return Err(format!("{repo} needs a Hugging Face account and accepted terms. Set HF_TOKEN and try again.")),
                     Err(ureq::Error::Status(404, _)) => return Err(format!("{repo} is not on Hugging Face, or it has no {f}.")),
-                    Err(e) => { tries += 1; if tries > 4 || st.enough.load(Ordering::SeqCst) { return Err(format!("The connection was lost. Try again: it goes on from where it stopped. ({e})")) } std::thread::sleep(std::time::Duration::from_secs(tries)); continue }
+                    Err(e) => { tries += 1; if tries > 4 || st.enough.load(Ordering::SeqCst) { eprintln!("{url}: {e}"); return Err(if st.enough.load(Ordering::SeqCst) { "Download stopped." } else { LOST }.into()) } std::thread::sleep(std::time::Duration::from_secs(tries)); continue }
                 };
                 let on = r.status() == 206; done = if on { had } else { 0 }; let total = r.header("Content-Length").and_then(|x| x.parse::<u64>().ok()).map_or(0, |n| n + done);
                 let mut w = fs::OpenOptions::new().create(true).write(true).append(on).truncate(!on).open(&tmp).map_err(|e| e.to_string())?; let mut rd = r.into_reader(); let mut buf = vec![0u8; 1 << 20];
@@ -256,7 +261,7 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
                     w.write_all(&buf[..n]).map_err(|e| if e.raw_os_error() == Some(if cfg!(windows) { 112 } else { 28 }) { "There is no room left on the disk.".to_string() } else { e.to_string() })?; done += n as u64; tries = 0;
                     if last.elapsed().as_millis() > 150 { last = Instant::now(); app.emit("download", json!({"file": f, "done": done, "total": total})).ok(); }
                 };
-                if !cut { break } tries += 1; if tries > 4 { return Err("The connection was lost. Try again: it goes on from where it stopped.".into()) } std::thread::sleep(std::time::Duration::from_secs(tries));
+                if !cut { break } tries += 1; if tries > 4 { return Err(LOST.into()) } std::thread::sleep(std::time::Duration::from_secs(tries));
             }
             fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
             app.emit("download", json!({"file": f, "done": done, "total": done})).ok(); Ok(true)
@@ -264,7 +269,8 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
         let get = |f: &str, required: bool| from(format!("{base}/{repo}/resolve/main/{f}"), f, required);
         get("config.json", true)?; get("tokenizer.json", true)?;
         for f in ["tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { get(f, false)?; }
-        let small = io::light(&repo).map_or(false, |l| !out.join("model.safetensors").exists() && matches!(from(format!("{base}/{l}"), "model.gguf", false), Ok(true)) && io::check(&out).map_err(|_| fs::remove_file(out.join("model.gguf"))).is_ok()); if st.stop.load(Ordering::SeqCst) { return Err("Download stopped.".into()) }
+        // a line that is cut stops here: only a file that is not there, or not right, sends us to the larger ones
+        let small = match io::light(&repo) { Some(l) if !out.join("model.safetensors").exists() => from(format!("{base}/{l}"), "model.gguf", false)? && io::check(&out).map_err(|_| fs::remove_file(out.join("model.gguf"))).is_ok(), _ => false };
         if small { io::load_config(&out)?; return Ok(out.to_string_lossy().into()) }
         if get("model.safetensors.index.json", false)? { for p in io::weight_files(&out)? { get(&p.file_name().unwrap().to_string_lossy(), true)?; } } else { get("model.safetensors", true)?; }
         io::load_config(&out)?; // fails early on architectures the engine does not support
@@ -627,9 +633,9 @@ fn main() {
         // while Pyth is on the screen, closing the window leaves him there: he opens it again, or is switched off
         .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { if w.label() == "main" && w.app_handle().get_webview_window("pyth").is_some() { w.hide().ok(); api.prevent_close(); } } else if let tauri::WindowEvent::Moved(p) = e { if w.label() == "pyth" { pyth::moved(w.app_handle(), p.x, p.y) } });
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_network, around::net_list, around::net_open, around::net_ask, around::net_halt, around::net_close, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_network, around::net_list, around::net_open, around::net_ask, around::net_halt, around::net_close, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run,
         selftest::selftest_log, selftest::selftest_eval, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");

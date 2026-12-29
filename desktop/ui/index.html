@@ -14,6 +14,7 @@
     <nav class="steps" aria-label="What to do">
       <button type="button" class="step" data-v="studio" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3z"/><path d="M3.8 6.4L10 10l6.2-3.6M10 10v7.2"/></svg><span>Make it in 3D</span></button>
       <button type="button" class="step" data-v="tokens" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.4"/><path d="M13.2 13.2l4 4"/></svg><span>Check a token</span></button>
+      <button type="button" class="step" data-v="net" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.2"/><circle cx="3.8" cy="4.6" r="1.5"/><circle cx="16.2" cy="5.4" r="1.5"/><circle cx="5.4" cy="16.2" r="1.5"/><path d="M4.9 5.6l3.4 2.9M15 6.2l-3.2 2.4M6.3 15l2.4-3.3"/></svg><span>The network</span></button>
     </nav>
     <div class="threads" id="threads"></div>
     <nav class="steps low" aria-label="Your AI and the settings">
@@ -41,7 +42,7 @@
       <p class="note" id="plainNote" hidden>This model only continues text: it was never taught to hold a conversation. For a real chat, choose another one in Your AI.</p>
       <div class="thread" id="thread"><div id="flow"></div><iframe id="eye" title="The 3D scene" hidden></iframe></div>
       <div class="foot">
-        <div class="lessonbar" id="lessonBar" hidden><i id="lessonFill"></i><span id="lessonText"></span><button type="button" class="btn sm hot" id="lessonGo">Teach it</button><button type="button" class="btn sm ghost" id="lessonStop" hidden>Stop</button><button type="button" class="btn sm" id="lessonAsk" hidden>Ask it again</button></div>
+        <div class="lessonbar" id="lessonBar" hidden><i id="lessonFill"></i><span id="lessonText"></span><form id="lessonName" hidden><input class="field" id="lessonAs" maxlength="60" placeholder="Its name" spellcheck="false" autocomplete="off" aria-label="Its name"><button class="btn sm">Name it</button></form><button type="button" class="btn sm hot" id="lessonGo">Teach it</button><button type="button" class="btn sm ghost" id="lessonStop" hidden>Stop</button><button type="button" class="btn sm" id="lessonAsk" hidden>Ask it again</button></div>
         <form class="ask" id="ask"><textarea id="say" rows="1" placeholder="Ask anything" aria-label="Your message"></textarea>
           <div class="tools"><button type="button" class="tog" id="to3d" aria-pressed="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3z"/><path d="M3.8 6.4L10 10l6.2-3.6M10 10v7.2"/></svg>3D scene</button><span class="hint" id="askHint"></span><span class="gap"></span><button class="send" id="sendBtn" aria-label="Send"><svg class="ic" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.6M5 9.4l5-5 5 5"/></svg></button><button type="button" class="send" id="haltBtn" aria-label="Stop" hidden><i></i></button></div></form>
         <div class="ex" id="ideas"></div>
@@ -62,13 +63,13 @@
           <div class="card">
             <h2>On this computer</h2>
             <div class="mlist" id="mlist"></div>
-            <button type="button" class="lnk" id="openDir">Open a folder that holds a model…</button><button type="button" class="lnk" id="openShared">Open an AI somebody gave you (.pythia)…</button>
+            <div class="lnks"><button type="button" class="lnk" id="openDir">Open a folder that holds a model…</button><button type="button" class="lnk" id="openShared">Open an AI somebody gave you (.pythia)…</button></div>
           </div>
           <div class="card">
             <h2>Get another one</h2>
             <div class="mlist" id="shelf"></div>
             <div class="bar" id="dlbar" hidden><i></i></div>
-            <p class="msg" id="dlmsg" role="status"></p>
+            <div class="told"><p class="msg" id="dlmsg" role="status"></p><button type="button" class="btn ghost sm" id="dlAgain" hidden>Try again</button></div>
             <details><summary>Any other model from Hugging Face</summary>
               <p class="mid" style="font-size:13.5px;margin:8px 0 10px">Llama, Mistral, Qwen2, Qwen3, Gemma 3 or SmolLM2.</p>
               <div class="row"><input class="field mono" id="repo" placeholder="organisation/model" spellcheck="false" aria-label="Hugging Face model id"><button type="button" class="btn" id="dl">Download</button></div>
@@ -95,9 +96,13 @@
         </div>
         <div>
           <div class="card">
-            <h2>Training</h2>
-            <div class="seg" id="effort" role="group" aria-label="Effort"><button data-s="150" aria-pressed="false">Quick</button><button data-s="400" aria-pressed="true">Standard</button><button data-s="1200" aria-pressed="false">Deep</button></div>
-            <details><summary>Advanced</summary>
+            <h2>How long it studies</h2>
+            <div class="seg" id="effort" role="group" aria-label="How long it studies"><button data-s="150" aria-pressed="false">Quick</button><button data-s="400" aria-pressed="true">Standard</button><button data-s="1200" aria-pressed="false">Deep</button></div>
+            <label class="goon" id="goOn" hidden><input type="checkbox" id="goOnBox" checked> <span>Go on from <b id="goOnName"></b> and keep what it already learned</span></label>
+            <div class="row" style="margin-top:14px"><button class="btn hot" id="trainBtn">Teach it</button><button class="btn ghost" id="stopBtn" hidden>Stop</button></div>
+            <div class="bar" id="tbar" hidden><i></i></div>
+            <div class="told"><p class="msg" id="tmsg" role="status"></p><button class="btn sm" id="afterTrain" hidden>Talk to it</button></div>
+            <details id="tAdv"><summary>Advanced</summary>
               <div class="opts">
                 <label>Steps<input id="oSteps" type="number" min="1" value="400"></label>
                 <label>Adapter rank<select id="oRank"><option>8</option><option selected>16</option><option>32</option><option>64</option></select></label>
@@ -105,19 +110,16 @@
                 <label>Context (tokens)<select id="oSeq"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
                 <label>Batch<select id="oBatch"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
               </div>
-            </details>
-            <label class="goon" id="goOn" hidden><input type="checkbox" id="goOnBox"> <span>Go on from <b id="goOnName"></b> and keep what it already learned</span></label>
-            <div class="row" style="margin-top:14px"><button class="btn hot" id="trainBtn">Start training</button><button class="btn ghost" id="stopBtn" hidden>Stop</button><span class="mid" id="tdev" style="font-size:13px"></span></div>
             <div class="kpis">
               <div><b id="kStep">–</b><span>step</span></div>
               <div><b id="kBase">–</b><span>held-out loss, before</span></div>
-              <div><b id="kBest" style="color:var(--hot)">–</b><span>held-out loss, now</span></div>
+              <div><b id="kBest" style="color:var(--hott)">–</b><span>held-out loss, now</span></div>
               <div><b id="kSpeed">–</b><span>tokens / s</span></div>
             </div>
             <canvas id="chart" aria-label="Loss during training"></canvas>
             <div class="legend"><span><i style="background:var(--mid)"></i>training loss</span><span><i style="background:var(--hot)"></i><span id="lgVal">held-out loss (text it never trains on)</span></span></div>
-            <p class="msg" id="tmsg"></p>
-            <button class="btn" id="afterTrain" style="margin-top:12px" hidden>Talk to it</button>
+            <p class="msg" id="tdev"></p><p class="msg" id="tmore"></p>
+            </details>
           </div>
         </div>
       </div>
@@ -136,7 +138,7 @@
       </div>
       <div class="talk">
         <div class="card out"><h2>Base model <span class="mid num" id="gBaseT"></span></h2><div class="txt mid" id="gBase">Press Write.</div></div>
-        <div class="card out yours"><h2>Your model <span class="num" id="gYoursT" style="color:var(--hot)"></span></h2><div class="txt mid" id="gYours">Train in step 2, then press Write.</div></div>
+        <div class="card out yours"><h2>Your model <span class="num" id="gYoursT" style="color:var(--hott)"></span></h2><div class="txt mid" id="gYours">Teach it something first, then press Write.</div></div>
       </div>
     </section>
 
@@ -144,7 +146,7 @@
     <section class="view" id="v-export">
       <div class="head"><div><h1>Take it anywhere</h1><p>Your model leaves Pythia in the formats the rest of the ecosystem already runs.</p></div></div>
       <div class="exp">
-        <div class="card"><h2>GGUF file</h2><p>One file for Ollama, LM Studio and llama.cpp, with your adapter merged in. A Modelfile is written next to it.</p><div class="seg" id="xfmt" role="group" aria-label="File size" style="margin-bottom:12px"><button data-q="f16" aria-pressed="true">Full, 16-bit</button><button data-q="q8" aria-pressed="false">Half, 8-bit</button><button data-q="q4" aria-pressed="false">Smallest, 4-bit</button></div><code>ollama create mine -f Modelfile</code><button class="btn" data-x="gguf">Save GGUF…</button></div>
+        <div class="card"><h2>GGUF file</h2><p>One file for Ollama, LM Studio and llama.cpp, with your adapter merged in. A Modelfile is written next to it.</p><div class="seg" id="xfmt" role="group" aria-label="File size" style="margin-bottom:12px"><button data-q="f16" aria-pressed="true" title="16 bits">Full</button><button data-q="q8" aria-pressed="false" title="8 bits">Half</button><button data-q="q4" aria-pressed="false" title="4 bits">Smallest</button></div><code>ollama create mine -f Modelfile</code><button class="btn" data-x="gguf">Save GGUF…</button></div>
         <div class="card"><h2>LoRA adapter</h2><p>A few megabytes, in the Hugging Face PEFT format. Loads in Pythia, PEFT, vLLM and llama.cpp on top of the same base model.</p><code>adapter_config.json
 adapter_model.safetensors</code><button class="btn ghost" data-x="adapter">Save adapter…</button></div>
         <div class="card"><h2>Full model</h2><p>The base with your adapter merged, as a Hugging Face folder in bfloat16. Loads in Transformers like any other model.</p><code>model.safetensors
@@ -156,13 +158,13 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
     <!-- CHECK A TOKEN -->
     <section class="view" id="v-tokens">
       <div class="head"><div><h1>Check a token</h1><p>Paste a contract from Robinhood Chain. Pythia adds up its transfers from the chain itself, then holds the result against your rules.</p></div><div class="row"><button type="button" class="btn ghost" id="toDeck">Train your eye</button><button type="button" class="btn" id="toCoin">Launch one</button></div></div>
+      <form class="row" id="tkForm"><input class="field mono" id="tkAdr" placeholder="0x…" spellcheck="false" autocomplete="off" aria-label="The token's contract"><button class="btn hot" id="tkGo">Check it</button></form>
+      <p class="msg" id="tkMsg" role="status"></p>
       <div class="meet" id="meet" hidden><svg id="meetSvg" viewBox="0 0 18 22" width="104" height="127" aria-hidden="true"></svg><div>
         <h2 id="meetH">This is Pyth. He can sleep in the corner of your screen.</h2>
         <p id="meetP">Copy the contract of a token on Robinhood Chain, anywhere on your computer. He wakes up and shows you the wallets behind it.</p>
         <div class="row"><button class="btn hot" id="meetYes">Put him there</button><button class="btn ghost" id="meetNo">Not now</button></div>
         <small id="meetS">He looks for contracts in what you copy, and only the contract leaves this computer, for the public node of the chain.</small></div></div>
-      <form class="row" id="tkForm"><input class="field mono" id="tkAdr" placeholder="0x…" spellcheck="false" autocomplete="off" aria-label="The token's contract"><button class="btn hot" id="tkGo">Check it</button></form>
-      <p class="msg" id="tkMsg" role="status"></p>
       <div class="cols tk">
         <div class="card"><p class="empty" id="tkEmpty">Who holds it, who launched it, where the liquidity is.<br>It takes ten to thirty seconds.</p><div id="tkRep" hidden></div></div>
         <div>
@@ -177,6 +179,18 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
           <div class="card" id="tkSeenCard" hidden><h2>Checked</h2><div class="mlist" id="tkSeen" style="margin:0"></div></div>
         </div>
       </div>
+    </section>
+
+    <!-- THE NETWORK -->
+    <section class="view" id="v-net">
+      <div class="head"><div><h1>The network</h1><p>AIs that people share from their own computers, right now. Pick one and talk to it.</p></div><button type="button" class="btn" id="netMine">Put yours here</button></div>
+      <div class="nets" id="nets"></div>
+      <p class="mid netnote">Made by people we do not know, and whoever made one can read what you ask it. Never give a key, a password or a phrase. Nobody keeps this list: each AI says it is there, about once a minute.</p>
+    </section>
+    <section class="view chat" id="v-nettalk">
+      <div class="top"><button type="button" class="plain" id="ntBack">‹ The network</button><div class="ntwho"><b id="ntName"></b><small id="ntBy"></small></div><span class="gap"></span></div>
+      <div class="thread" id="ntThread"><div class="col" id="ntCol"></div></div>
+      <div class="foot"><form class="ask" id="ntAsk"><textarea id="ntSay" rows="1" aria-label="Your message"></textarea><div class="tools"><span class="hint" id="ntHint"></span><span class="gap"></span><button class="send" id="ntSend" aria-label="Send"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div></form></div>
     </section>
 
     <!-- TRAIN YOUR EYE -->
@@ -214,6 +228,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
     <div class="sh2"><label>Its name<input class="field" id="shName" maxlength="60" autocomplete="off"></label><label>Made by<input class="field" id="shBy" maxlength="40" placeholder="@you" autocomplete="off"></label></div>
     <label>Its first words<input class="field" id="shHello" maxlength="300" placeholder="Ask me anything about my club" autocomplete="off"></label>
     <div class="shc" id="shCopyBox"><input type="checkbox" id="shCopy" checked><label for="shCopy">When this computer is off, let a small copy answer in the visitor's browser</label><p class="mid">The link then holds <button type="button" class="lnk" id="shSee"></button>. Anyone with the link can read <span id="shRead">them</span>.</p><ul id="shList" hidden></ul></div>
+    <label class="sw"><input type="checkbox" id="shNet"><span><b>Put it on the network</b><small>Then anyone can find it and ask it things. Its name, its author, its first words, its model and its price are public. You could read what people ask it, and they are told so.</small></span></label>
     <details id="shPay"><summary>Ask to be paid for each answer</summary><div class="sh2"><label>Price, in $PYTHIA<input class="field num" id="shPrice" inputmode="decimal" placeholder="10" autocomplete="off"></label><label>Your wallet<input class="field mono" id="shWallet" placeholder="0x…" spellcheck="false" autocomplete="off"></label></div><p class="mid">Visitors send it straight to this wallet, on Robinhood Chain. Pythia takes nothing and never asks for a key. New: try it first with one small payment between two wallets of yours.</p></details>
     <p class="msg err" id="shMsg" role="alert"></p>
     <div class="row"><button class="btn hot" id="shGo">Make the link</button><button type="button" class="btn ghost" id="shFile">Save it as a file…</button></div>
@@ -222,6 +237,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
     <p class="shn" id="shNow" role="status"></p>
     <div class="row shl"><input class="field mono" id="shLink" readonly aria-label="The link"><button type="button" class="btn hot" id="shCopyL">Copy the link</button></div>
     <div class="row"><button type="button" class="btn ghost" id="shPost">Post it on X</button><button type="button" class="btn ghost" id="shBoard">Put it on the board</button><button type="button" class="btn ghost" id="shVisit">See it as a visitor</button></div>
+    <label class="sw"><input type="checkbox" id="shNetOn"><span><b>On the network</b><small id="shNetSay"></small></span></label>
     <p class="mid">Messages travel sealed, through public relays that cannot read them. It uses this computer to answer, one question at a time, and your own questions always go first.</p>
     <button type="button" class="lnk" id="shStop">Stop sharing</button>
   </div>
@@ -234,6 +250,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
 <script src="chat.js"></script>
 <script src="share.js"></script>
 <script src="coin.js"></script>
+<script src="around.js"></script>
 <script src="supply.js"></script>
 <script src="film.js"></script>
 <script src="tokens.js"></script>

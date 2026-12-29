@@ -9,12 +9,16 @@
 //! keep. Each visitor uses a key made for that one conversation.
 pub mod card;
 pub mod seal;
+pub mod network;
+mod rude;
 #[cfg(feature = "net")]
 pub mod host;
 #[cfg(feature = "net")]
 mod relay;
 #[cfg(feature = "net")]
 pub mod guest;
+#[cfg(feature = "net")]
+pub mod watch;
 #[cfg(feature = "pay")]
 pub mod pay;
 #[cfg(target_arch = "wasm32")]

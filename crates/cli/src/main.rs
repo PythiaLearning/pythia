@@ -20,6 +20,8 @@ USAGE
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
   pythia share <model> [--adapter DIR] [--name NAME] [--by YOU] [--hello TEXT] [--system TEXT] [--gpu]   a link: anyone who opens it talks to this AI,
                                        in their browser, while this computer answers. Add --price and --pay-to to be paid per answer
+                                       in the network too with --network: then anyone can find it
+  pythia network                       the shared AIs that are there right now; talk to one of them
   pythia talk <link>                   talk to an AI somebody shared
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
@@ -213,6 +215,7 @@ fn main() {
         "share" => share::share(&a),
         "talk" => share::talk(a.p(1, "link")),
         "launch" => launch::launch(&a),
+        "network" => share::around(&a),
         "tools" => println!("{}", serde_json::to_string_pretty(&pythia_agent::tools::specs()).unwrap()),
         "tool" => {
             // run one tool on a JSON file of arguments: the same function the agent calls

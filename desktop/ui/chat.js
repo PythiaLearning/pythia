@@ -1,11 +1,13 @@
 'use strict';
 // The chat: talk with any model or trained version on this computer, ask for a scene in 3D or for a token
 // in the same place, keep the conversations, and turn corrected answers into lessons the model learns on the spot.
-const C = { list: [], chat: null, live: null, models: [], edit: -1, learning: null, to3d: false, owes: false, opt: { system: '', temp: 0.7, max: 512 } };
+const C = { list: [], chat: null, live: null, models: [], edit: -1, learning: null, to3d: false, opt: { system: '', temp: 0.7, max: 512 } };
 const now = () => Date.now();
 const newId = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
 const alt = m => m.alts[m.at];
 const mineName = () => S.model ? (S.model.title ? titled(S.model.title) : nice(S.model.name)) : '';
+/** The last question here has no answer yet. */
+const waits = () => { const z = C.chat && !C.live && C.chat.messages.at(-1); return !!z && z.role === 'user' && z.to == null; };
 /** What the model is told: not the scenes, nor the tokens. */
 const spoken = m => !m.to && (m.role === 'user' || m.role === 'assistant');
 const day = t => { const d = new Date(t), n = new Date(); const same = d.toDateString() === n.toDateString(); return same ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
@@ -98,18 +100,18 @@ async function listChats() {
     };
   });
 }
-async function save() {
-  const c = C.chat; if (!c || !c.messages.length) return; const { id, ...rest } = c;
+async function save(c = C.chat) {
+  if (!c || !c.messages.length) return; const { id, ...rest } = c;
   await invoke('chat_put', { id, chat: { ...rest, messages: c.messages.filter(m => m.role !== 'assistant' || m.alts.length) } }).catch(fail);
 }
 function newChat() {
   if (C.live) return toast('Let it finish first.');
-  Eye.leave(); C.chat = null; C.edit = -1; C.learned = null; C.owes = false; if (go.at !== 'chat') go('chat'); mode3d(false); settings(); paintThread(); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.remove('on')); $('say').focus();
+  Eye.leave(); C.chat = null; C.edit = -1; C.learned = null; C.err = null; if (go.at !== 'chat') go('chat'); mode3d(false); settings(); paintThread(); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.remove('on')); $('say').focus();
 }
 async function openChat(id) {
   if (C.live) return toast('Let it finish first.');
   const c = await invoke('chat_get', { id }).catch(fail); if (!c || !Array.isArray(c.messages)) return;
-  Eye.leave(); C.chat = { ...c, id }; C.edit = -1; C.learned = null; C.owes = false; if (go.at !== 'chat') go('chat'); const z = c.messages.at(-1); mode3d(!!z && z.role === 'scene'); settings(); coinAgain(C.chat); paintThread(true); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.toggle('on', d.dataset.id === id)); $('say').focus();
+  Eye.leave(); C.chat = { ...c, id }; C.edit = -1; C.learned = null; C.err = null; if (go.at !== 'chat') go('chat'); const z = c.messages.at(-1); mode3d(!!z && z.role === 'scene'); settings(); coinAgain(C.chat); paintThread(true); lessonBar(); $('threads').querySelectorAll('.th').forEach(d => d.classList.toggle('on', d.dataset.id === id)); $('say').focus(); if (z && z.role === 'scene' && !z.pic && !z.bad && !C.live) act3d('wake', z);
 }
 $('newChat').onclick = newChat;
 
@@ -122,7 +124,7 @@ function row(m, i) {
   if (m.role === 'token') return tokenRow(m); if (m.role === 'card') return cardRow(m); if (m.role === 'coin') return coinRow(m);
   const a = m.alts.length ? alt(m) : null, live = C.live && C.live.i === i;
   const last = C.chat && i === C.chat.messages.length - 1;
-  const mark = a && a.lesson ? `<span class="mark">${a.lesson === 'fixed' ? 'corrected by you' : 'good answer'}</span>` : '';
+  const mark = a && a.lesson ? `<span class="mark">${a.lesson === 'fixed' ? 'corrected by you' : 'good answer'}${a.learned ? ', learned' : ''}</span>` : '';
   const meta = live ? '' : a ? [a.end === 'length' ? 'cut at the length limit' : a.end === 'stopped' ? 'stopped' : '', a.tok_s ? `${a.tok_s < 10 ? a.tok_s.toFixed(1) : Math.round(a.tok_s)} tok/s` : ''].filter(Boolean).join(' · ') : '';
   const n = m.alts.length;
   return `<div class="msg-row bot${a && a.lesson ? ' lesson' : ''}"><div class="by"><b>${esc(live ? C.live.by : a ? a.by : '')}</b>${(live ? C.live.base : a && a.base) ? '<span>before training</span>' : ''}${mark}</div>
@@ -130,25 +132,34 @@ function row(m, i) {
     <div class="acts${last ? ' on' : ''}">${live || !a ? '' : `${n > 1 ? `<span class="alts"><button type="button" data-a="prev" aria-label="Previous answer"${m.at ? '' : ' disabled'}>‹</button>${m.at + 1}/${n}<button type="button" data-a="next" aria-label="Next answer"${m.at < n - 1 ? '' : ' disabled'}>›</button></span>` : ''}<button type="button" data-a="fix">Correct it</button><button type="button" data-a="good">${a.lesson === 'good' ? 'Not a lesson' : 'Good answer'}</button>${last ? '<button type="button" data-a="again">Answer again</button>' : ''}<button type="button" data-a="copy">Copy</button><span class="num">${meta}</span>`}</div></div>`;
 }
 // a scene to draw is marked 1, and what needs no model 2
-const IDEAS = [['Explain a smart contract in two sentences'], ['Write a short gm for my community'], ['Launch a coin about a sleepy cat', 2], ['A cat with sunglasses on a red sofa', 1]], IDEAS3 = ['a cat with sunglasses on a red sofa', 'a 30 x 30 cm box with a lid', 'an astronaut riding a horse on the moon', 'the word HELLO in gold'];
+const IDEAS = [['Write a birthday message for my sister'], ['Explain inflation simply'], ['Launch a coin about a sleepy cat', 2], ['A cat with sunglasses on a red sofa', 1]], IDEAS3 = ['a cat with sunglasses on a red sofa', 'a 30 x 30 cm box with a lid', 'an astronaut riding a horse on the moon', 'the word HELLO in gold'];
 /** Before the first message: what this is, and the model to get when there is none. */
 function hello() {
-  const m = S.model, b = best(), el = $('flow'); $('v-chat').classList.add('fresh');
-  if (m || C.to3d && D.on) el.innerHTML = `<div class="hello"><h1>${C.to3d ? 'What do you want to see?' : m.chat ? S.trained ? `This is ${esc(mineName())}` : 'Ask your AI anything' : 'Start a sentence'}</h1><p>${C.to3d ? 'One sentence, in English or in French, and it is drawn here, in 3D.' : 'It runs on this computer, and nothing you write leaves it.'}</p></div>`;
+  const m = S.model, b = toGet(), el = $('flow'); $('v-chat').classList.add('fresh');
+  if (m || C.to3d) el.innerHTML = `<div class="hello"><h1>${C.to3d ? 'What do you want to see?' : m.chat ? S.trained ? `This is ${esc(mineName())}` : 'Ask your AI anything' : 'Start a sentence'}</h1><p>${C.to3d ? 'One sentence, in English or in French, and it is drawn here, in 3D.' : 'It runs on this computer, and nothing you write leaves it.'}</p></div>`;
   else if (D.on) el.innerHTML = `<div class="hello"><h1>${esc(nice(D.on))} is on its way</h1><p>You can already write to it: it answers as soon as it is here.</p><div class="first"><div class="bar"><i id="firstBar"></i></div><div class="row"><span class="mid num" id="firstMsg"></span><span class="gap"></span><button type="button" class="btn ghost sm" id="firstStop">Stop</button></div></div></div>`;
   else el.innerHTML = `<div class="hello"><h1>Get your own AI</h1><p>It lives on this computer: no account, no subscription, and nothing you write leaves it.</p>
-    <div class="first"><div class="row"><span><b>${esc(nice(b[0]))}</b><small>${b[1]}</small></span><span class="gap"></span><button type="button" class="btn hot" id="firstGet">Get it, ${size(b[2])}</button></div>${D.err ? `<p class="msg err">${esc(D.err)}</p>` : ''}</div><button type="button" class="lnk" id="firstMore">Another size</button></div>`;
+    <div class="first"><div class="row"><span><b>${esc(nice(b[0]))}</b><small>${b[1]}${b === best() && b !== pupil() ? ` To teach one on this computer, take ${nice(pupil()[0])}.` : ''}</small></span><span class="gap"></span><button type="button" class="btn hot" id="firstGet">${again() ? 'Try again' : b[2] ? 'Get it, ' + size(b[2]) : 'Get it'}</button></div>${D.err ? `<p class="msg err">${esc(D.err)}</p>` : ''}</div><button type="button" class="lnk" id="firstMore">Another size</button></div>`;
   if ($('firstGet')) { $('firstGet').onclick = () => getModel(b[0]); $('firstMore').onclick = () => go('model'); } if ($('firstStop')) { $('firstStop').onclick = () => invoke('download_stop'); paintGet(); }
-  const ex = C.to3d ? IDEAS3.map(x => [x, 1]) : !m ? D.on ? IDEAS : IDEAS.filter(x => x[1]) : m.chat ? IDEAS : [['The market'], ['Once upon a time']];
+  const ex = C.to3d ? IDEAS3.map(x => [x, 1]) : !m || m.chat ? IDEAS : [['The market'], ['Once upon a time']];
   $('ideas').innerHTML = ex.map(([x, d]) => `<button type="button"${d === 1 ? ' data-d="1"' : ''}>${d === 1 ? CUBE : ''}${esc(x)}</button>`).join(''); $('ideas').hidden = false;
   $('ideas').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.d) mode3d(true, true); $('say').value = b.textContent; send(); });
+}
+/** What to bring here: the one that was asked for, or the best for this computer. */
+const toGet = () => D.want ? SHELF.find(x => x[0] === D.want) || [D.want, 'From Hugging Face.', 0] : best();
+/** Under a question nobody has answered yet: the AI on its way, the one to get first, or a way to ask again. */
+function waitRow() {
+  const b = toGet(), here = D.done > 5e6 && D.total > D.done && D.want ? ` ${mb(D.done / 1e6)} of ${mb(D.total / 1e6)} is already here.` : '';
+  if (S.model) return '<div class="msg-row bot"><button type="button" class="btn ghost sm" data-a="answer">Answer this</button></div>';
+  if (D.on) return `<div class="msg-row bot due"><div class="by"><b>${esc(nice(D.on))}</b><span>on its way</span></div><p>It answers as soon as it is here.</p><div class="bar"><i id="soonBar"></i></div><div class="row"><span class="mid num" id="soon">${esc(howFar())}</span><span class="gap"></span><button type="button" class="lnk" data-a="halt">Stop</button></div></div>`;
+  return `<div class="msg-row bot due"><div class="by"><b>Pythia</b></div><p>${D.err ? `<span class="oops">${esc(D.err)}</span>` : `Your AI has to come to this computer first${b[2] ? `: ${size(b[2])}, once` : ''}. Then it works without the internet.${here}`}</p><div class="row"><button type="button" class="btn hot sm" data-a="get">${again() ? 'Try again' : 'Get it and answer'}</button><button type="button" class="lnk" data-a="size">Another size</button></div></div>`;
 }
 function paintThread(bottom) {
   const c = C.chat, el = $('thread'), fl = $('flow'); placeholder();
   if (!c || !c.messages.length) { hello(); Eye.place(); return; }
   $('v-chat').classList.remove('fresh'); $('ideas').hidden = true; let said = -1; const cutAt = c.from ? c.messages.findIndex(m => spoken(m) && ++said === c.from) : -1;
   const near = bottom || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  fl.innerHTML = '<div class="col">' + c.messages.map((m, i) => (i === cutAt ? '<div class="cut">The model no longer holds what is above this line</div>' : '') + row(m, i)).join('') + (C.err ? `<div class="oops">${esc(C.err)} <button type="button" data-a="retry">Try again</button></div>` : '') + (C.owes && D.on ? `<div class="msg-row bot"><div class="by"><b>${esc(nice(D.on))}</b></div><p class="mid">It answers as soon as it is here: <span class="num" id="soon">${esc(howFar())}</span></p></div>` : '') + '</div>';
+  fl.innerHTML = '<div class="col">' + c.messages.map((m, i) => (i === cutAt ? '<div class="cut">The model no longer holds what is above this line</div>' : '') + row(m, i)).join('') + (C.err ? `<div class="oops">${esc(C.err)} <button type="button" data-a="retry">Try again</button></div>` : waits() ? waitRow() : '') + '</div>'; if ($('soon')) paintGet();
   fl.querySelectorAll('.msg-row').forEach((d, i) => d.dataset.i = i); Eye.place();
   if (near) el.scrollTop = el.scrollHeight;
   const f = fl.querySelector('textarea.fix'); if (f) { fit(f); f.focus(); f.oninput = () => fit(f); }
@@ -157,7 +168,7 @@ function fit(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHei
 $('thread').onclick = async e => {
   const k = e.target.closest('[data-copy]'); if (k) { copy(k.nextElementSibling.textContent); return; }
   const b = e.target.closest('[data-a]'); if (!b) return; const act = b.dataset.a;
-  if (act === 'retry') { C.err = null; return reply(); }
+  if (act === 'retry' || act === 'answer') { C.err = null; return reply(); } if (act === 'get') return getModel(toGet()[0]); if (act === 'halt') return invoke('download_stop'); if (act === 'size') return go('model');
   const r = b.closest('.msg-row'), i = +r.dataset.i, m = C.chat.messages[i];
   if (m.role === 'scene' || m.role === 'token') return act3d(act, m, b); if (m.role === 'card') return actCard(act, m); if (m.role === 'coin') return actCoin(act, m, b);
   if (act === 'copy') return copy(m.role === 'user' ? m.content : alt(m).content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, ''));
@@ -167,10 +178,10 @@ $('thread').onclick = async e => {
   if (act === 'saveedit') {
     const v = r.querySelector('textarea').value.trim(); if (!v) return toast('Write something first.'); C.edit = -1;
     if (m.role === 'user') { m.content = v; C.chat.messages.length = i + 1; paintThread(); return reply(); }
-    const a = alt(m); if (v !== a.content) { m.alts.push({ ...a, content: v, was: a.content, lesson: 'fixed', tok_s: 0, end: 'done' }); m.at = m.alts.length - 1; } else a.lesson = 'good';
+    const a = alt(m); if (v !== a.content) { m.alts.push({ ...a, content: v, was: a.content, lesson: 'fixed', learned: '', tok_s: 0, end: 'done' }); m.at = m.alts.length - 1; } else a.lesson = 'good';
     C.learned = null; paintThread(); lessonBar(); save();
   }
-  if (act === 'good') { const a = alt(m); if (a.lesson) delete a.lesson; else a.lesson = 'good'; C.learned = null; paintThread(); lessonBar(); save(); }
+  if (act === 'good') { const a = alt(m); if (a.lesson) { delete a.lesson; delete a.learned; } else a.lesson = 'good'; C.learned = null; paintThread(); lessonBar(); save(); }
   if (act === 'prev' || act === 'next') { m.at += act === 'next' ? 1 : -1; paintThread(); lessonBar(); save(); }
   if (act === 'again') reply(i);
 };
@@ -195,7 +206,7 @@ async function reply(i) {
   if (said) { m.alts.push({ content: said, by: 'Pythia', tok_s: 0, end: 'done' }); m.at = m.alts.length - 1; c.updated = now(); paintThread(true); await save(); listChats(); return { text: said }; } Eye.rest(true);
   C.live = { id, i, text: '', by: base ? nice(S.model.name) : mineName(), base }; c.model = mineName(); c.dir = S.model.run || S.model.dir;
   busy(true); paintThread(true); const o = c.opt || C.opt;
-  const messages = c.messages.slice(0, i).filter(spoken).map(x => ({ role: x.role, content: x.role === 'user' ? x.content : alt(x).content }));
+  const messages = []; for (const x of c.messages.slice(0, i).filter(spoken)) { const p = messages.at(-1), content = x.role === 'user' ? x.content : alt(x).content; if (p && p.role === x.role) p.content += '\n\n' + content; else messages.push({ role: x.role, content }); } // a question left without an answer goes with the next one
   const tk = aboutToken(c.messages.slice(0, i)); const r = await invoke('chat', { opts: { id, messages, system: [o.system, tk && tk.text].filter(Boolean).join('\n\n'), max: o.max, temperature: o.temp, top_p: 0.95, adapter: !base, seed: Math.floor(Math.random() * 1e9) } }).catch(e => { C.err = String(e); return null; });
   const live = C.live; C.live = null; busy(false); Eye.rest(false);
   if (r) { const text = r.text.trim(), bad = tk ? madeUp(text.replace(/<think>[\s\S]*?<\/think>/, ''), tk.text, messages.at(-1).content) : []; m.alts.push({ content: text, by: live.by, base, tok_s: r.tok_s, end: r.end, ...(bad.length ? { bad } : {}) }); m.at = m.alts.length - 1; c.from = r.dropped || 0; }
@@ -207,16 +218,16 @@ const ADR = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/, IN3D = /^\s*(draw|render|sculpt|
 async function send() {
   pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning || send.on || $('sendBtn').disabled) return; const adr = ADR.exec(v), card = !adr && LINK.test(v); let coin = null;
   if (!adr && !card && !C.to3d && ASKS.test(v)) { send.on = true; coin = await invoke('coin_wanted', { text: v }).catch(() => null); send.on = false; } const scene = !adr && !card && !coin && (C.to3d || IN3D.test(v)), talk = !adr && !scene && !card && !coin;
-  if (talk && !S.model && !D.on) { const f = $('firstGet'); toast('Get your AI first, or turn on 3D scene.'); if (f) f.focus(); else go('model'); return; } if (talk && !S.model && C.owes) return toast('It answers this one first.');
+  if (talk && !S.model && waits()) return toast(D.on ? 'It answers the first one first.' : 'Your AI has to be here first.');
   $('say').value = ''; fit($('say')); C.edit = -1; C.err = null; C.learned = null;
-  if (!C.chat) C.chat = { id: newId(), title: v.replace(/\s+/g, ' ').slice(0, 60), created: now(), opt: { ...C.opt }, messages: [] };
+  if (!C.chat) C.chat = { id: newId(), title: v[0].toUpperCase() + v.slice(1).replace(/\s+/g, ' ').slice(0, 59), created: now(), opt: { ...C.opt }, messages: [] };
   C.chat.messages.push({ role: 'user', content: v, ...(talk ? {} : { to: adr ? 'token' : card ? 'card' : coin ? 'coin' : '3d' }) });
   if (adr) return tokenHere(adr[0]); if (card) return sharedHere(v); if (coin) return coinHere(coin); if (scene) { mode3d(true, true); return sceneHere(v.replace(/\b(in|en) 3d\b/i, ' ').replace(/^\s*3d\b\s*:?/i, '')); }
-  if (!S.model) { C.owes = true; paintThread(true); save(); return; } return reply();
+  if (!S.model) { C.chat.updated = now(); paintThread(true); await save(); listChats(); return; } return reply();
 }
 /** The question that waited for the model. */
-function owed() { if (!C.owes) return; C.owes = false; const c = C.chat; if (c && c.messages.length && c.messages.at(-1).to == null && c.messages.at(-1).role === 'user' && !C.live) reply(); }
-function placeholder() { $('say').placeholder = C.to3d ? C.chat && C.chat.messages.some(m => m.role === 'scene') ? 'Change it, or ask for something else' : 'Say what you want to see' : S.model || D.on ? S.model && !S.model.chat ? 'Start a sentence' : 'Ask anything, or paste the contract of a token' : 'Paste the contract of a token, or turn on 3D scene'; }
+function owed() { if (waits()) reply(); }
+function placeholder() { $('say').placeholder = C.to3d ? C.chat && C.chat.messages.some(m => m.role === 'scene') ? 'Change it, or ask for something else' : 'Say what you want to see' : S.model && !S.model.chat ? 'Start a sentence' : 'Ask anything'; }
 /** What you write is a scene, until it is turned off. */
 function mode3d(on, still) { if (C.to3d !== on) { C.to3d = on; $('to3d').setAttribute('aria-pressed', on); if (on) Eye.open(); if (!still) paintThread(); } placeholder(); }
 $('to3d').onclick = () => { mode3d(!C.to3d); $('say').focus(); };
@@ -233,19 +244,19 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.ke
 
 // ---------- lessons: what it got wrong becomes what it knows ----------
 const lessons = () => C.chat ? C.chat.messages.filter(m => m.role === 'assistant' && m.alts.length && alt(m).lesson) : [];
+/** Those the model that is open has not learned: what was taught once is not offered again. */
+const fresh = () => S.model ? lessons().filter(m => alt(m).learned !== S.model.name) : [];
+/** A version nobody gave a name to yet. */
+const unnamed = () => !!S.model && !!S.model.title && S.model.title.startsWith('My ' + short(S.model.name));
 function lessonBar() {
-  const n = lessons().length, b = $('lessonBar'), el = $('thread'), near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  const n = C.learned ? 1 : fresh().length, b = $('lessonBar'), el = $('thread'), near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   b.hidden = !(n && S.model && S.model.chat) && !C.learning; if (near) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); if (b.hidden) return;
   const L = C.learning, d = C.learned; $('lessonGo').hidden = !!L || !!d; $('lessonStop').hidden = !L; $('lessonAsk').hidden = !d; $('lessonFill').style.width = L ? Math.min(100, L.done * 100) + '%' : d ? '100%' : '0';
-  b.classList.toggle('ok', !!d);
-  $('lessonText').innerHTML = L ? `Learning ${L.n ? some(L.n, 'answer') : n === 1 ? 'your answer' : `your ${n} answers`}…${L.step ? ` <span class="num">step ${L.step}</span>` : ' <span class="num">going over what it already knows</span>'}` : d ? `Learned in ${d.secs < 90 ? Math.max(1, Math.round(d.secs)) + ' s' : Math.round(d.secs / 60) + ' min'}. You are now talking to <b>${esc(titled(d.title))}</b>.` : `<b>${n} answer${n > 1 ? 's' : ''} to learn from.</b> The model trains on ${n > 1 ? 'them' : 'it'} here, on this computer.`;
+  b.classList.toggle('ok', !!d); const ask = !!d && unnamed(); if (ask && $('lessonName').hidden) { $('lessonAs').value = ''; if (!$('say').value) setTimeout(() => $('lessonAs').focus(), 0); } $('lessonName').hidden = !ask; $('lessonAsk').classList.toggle('ghost', ask);
+  $('lessonText').innerHTML = L ? `Learning ${L.n ? some(L.n, 'answer') : n === 1 ? 'your answer' : `your ${n} answers`}…${L.step ? ` <span class="mid">and going over what it already knows</span>` : ''}` : d ? `<b>Learned in ${spell(d.secs)}.</b> ${ask ? 'What is its name?' : `You are now talking to ${esc(mineName())}.`}` : `<b>${n} answer${n > 1 ? 's' : ''} to learn from.</b> ${learns(S.model.params / 1e9) ? `It learns ${n > 1 ? 'them' : 'it'} here, on this computer.` : `Learning takes about ${Math.ceil(needs(S.model.params / 1e9))} GB of memory for this AI, and this computer has ${Math.round(holds())}: it can be very slow. ${nice(pupil()[0])} learns well here.`}`;
 }
 T.event.listen('train', e => {
-  const p = e.payload, L = C.learning; if (!L) return;
-  if (p.phase === 'step') { L.step = p.step; L.done = Math.max(L.done, Math.min(.5, p.step / 40)); }
-  // from the first loss down to the one that counts as learned, on the scale it falls on
-  if (p.phase === 'eval') { if (p.step === 0) L.from = Math.max(p.val, 0.1); L.done = Math.max(L.done, Math.log(L.from / Math.max(p.val, 0.05)) / Math.log(L.from / 0.05)); }
-  lessonBar();
+  const L = C.learning; if (!L || e.payload.phase === 'done') return; L.step = Tr.step; L.done = Tr.done; lessonBar();
 });
 $('lessonGo').onclick = async () => {
   if (C.live) return toast('Let it finish first.'); const c = C.chat, o = c.opt || C.opt; await save();
@@ -255,10 +266,12 @@ $('lessonGo').onclick = async () => {
   C.learning = { step: 0, done: 0 }; $('who').disabled = $('sendBtn').disabled = true; lessonBar();
   const d = await invoke('add_lessons', { id: c.id, name: c.title, messages }).catch(fail); if (d) showData(d);
   const r = d && await runTraining({ steps: 0, rank: 16, lr: S.model.params < 3e8 ? 5e-4 : 3e-4, seq: 512, batch: 2, resume: S.trained, lessons: true }).catch(fail);
-  C.learning = null; $('who').disabled = $('sendBtn').disabled = false; if (r && r.steps) { C.learned = r; side = 'mine'; seg('sideSeg', 's', side); }
+  C.learning = null; $('who').disabled = $('sendBtn').disabled = false; if (r && !r.stopped) for (const m of c.messages) if (m.role === 'assistant' && m.alts.length && alt(m).lesson) alt(m).learned = S.model.name;
+  if (r && r.steps) { C.learned = r; side = 'mine'; seg('sideSeg', 's', side); } if (r) { await save(); if (C.chat === c) paintThread(); }
   who(); lessonBar(); return r;
 };
 $('lessonStop').onclick = () => invoke('stop');
+$('lessonName').onsubmit = async e => { e.preventDefault(); const v = $('lessonAs').value.trim(); if (!v) return $('lessonAs').focus(); const t = await invoke('rename_run', { dir: S.model.run, title: v }).catch(fail); if (!t) return; S.model.title = t; showModel(); listModels(); who(); lessonBar(); $('say').focus(); };
 $('lessonAsk').onclick = () => {
   // the last lesson's question again, in a fresh chat: nothing in the context can give the answer away
   const ms = C.chat.messages; let q = ''; ms.forEach((m, i) => { if (m.role === 'assistant' && m.alts.length && alt(m).lesson && ms[i - 1]) q = ms[i - 1].content; });

@@ -1,12 +1,12 @@
 'use strict';
 // What the chat shows beside words: a scene in 3D, drawn by the studio in a frame of the thread, and a token.
-const CUBE = $('to3d').querySelector('svg').outerHTML;
+const CUBE = $('to3d').querySelector('svg').outerHTML, DRAWS = '<span class="draws"><span class="eyes" aria-hidden="true"><i></i><i></i></span>Drawing…</span>';
 /** The studio: one for the whole app. It sits in the thread, small, or fills the window. `at` is the scene it shows. */
 const Eye = {
   el: $('eye'), at: null, big: false, p: null, going: null, shot: 0,
   open() {
     return this.going = this.going || new Promise(ok => {
-      this.el.onload = async () => { const p = this.el.contentWindow.phidias; await p.ready; p.wheel = d => { $('thread').scrollTop += d; }; p.drawn = n => this.drawn(n); this.p = p; if (!this.at && !this.big) p.rest(true); ok(p); }; this.el.src = 'studio/index.html#in';
+      this.el.onload = async () => { const p = this.el.contentWindow.phidias; await p.ready; p.wheel = d => { $('thread').scrollTop += d; }; p.drawn = n => this.drawn(n); p.made = () => this.made(); this.p = p; if (!this.at && !this.big) p.rest(true); ok(p); }; this.el.src = 'studio/index.html#in';
     });
   },
   /** Over its place in the thread. The frame is never moved in the page: that would load it again. */
@@ -16,9 +16,14 @@ const Eye = {
   },
   /** Enough paths of light for a first picture to keep, then a finer one. */
   drawn(n) { if (!this.at || (this.shot >= 1 && n < 150) || this.shot >= 2 || n < 12) return; this.shot = n < 150 ? 1 : 2; const m = this.at; if (this.shot === 1) paintThread.fresh = 0; this.keep(m); },
-  async keep(m) { try { const pic = await this.p.still(960); if (this.at === m && pic.length > 2000) { m.pic = pic; if (m.on) coinShot(m); else save(); } } catch (e) {} },
+  async keep(m, c) { try { const pic = await this.p.still(960); if ((c || this.at === m) && pic.length > 2000) { m.pic = pic; if (m.on) coinShot(m); else save(c); } } catch (e) {} },
   /** What was done to it in the large view goes with the chat. */
-  sync() { const m = this.at; if (!m || !this.p || m.wait) return; const s = this.p.state(); if (s.text && s.text !== m.text) { Object.assign(m, s); this.shot = 0; save(); } },
+  sync() { const m = this.at; if (!m || !this.p || m.wait) return; const s = this.p.state(); if (s.text && s.text !== m.text) { Object.assign(m, s); this.shot = 0; delete m.pic; const c = C.chat; if (c && c.studio && c.messages[1] === m) c.messages[0].content = m.lines.join('\n'); save(); if (!m.on && !this.el.contentDocument.body.classList.contains('drawing')) this.keep(m, c); } },
+  /** A sentence said in the large view changes the scene it came from. Anything else that is made there starts a chat of its own, so that it is found again. */
+  async made() {
+    while (C.live || C.learning) await new Promise(r => setTimeout(r, 200)); const s = this.p.state(); if (!this.big || !s.lines.length) return; if (this.at && !this.at.on && this.at.lines[0] === s.lines[0]) return this.sync();
+    const m = { role: 'scene', ...s }, t = now(); C.chat = { id: newId(), title: s.lines[0][0].toUpperCase() + s.lines[0].slice(1, 60), created: t, updated: t, opt: { ...C.opt }, studio: true, messages: [{ role: 'user', content: s.lines.join('\n'), to: '3d' }, m] }; this.at = m; this.shot = 0; C.edit = -1; C.err = C.learned = null; mode3d(true, true); await save(); listChats();
+  },
   leave() { this.sync(); this.at = null; if (this.p && !this.big) this.p.rest(true); this.place(); },
   rest(on) { if (this.p && !this.big && this.at) this.p.rest(on); },
   /** The page changed: the studio is large on its own page, small in the chat, asleep elsewhere. */
@@ -31,7 +36,7 @@ new ResizeObserver(() => Eye.place()).observe($('flow')); new ResizeObserver(() 
 
 function sceneRow(m, i) {
   const live = Eye.at === m, last = C.chat.messages.at(-1) === m;
-  return `<div class="msg-row scene"><div class="s3${live ? ' live' : ''}"${m.ratio ? ` style="aspect-ratio:${+m.ratio}"` : ''}>${m.pic ? `<img src="${m.pic}" alt="${esc((m.lines || []).join(', '))}">` : ''}${m.wait ? eyes : ''}${live || m.wait || m.bad ? '' : '<button type="button" class="turn" data-a="wake">Turn around it</button>'}</div>${m.note ? `<p class="mid">${esc(m.note)}</p>` : ''}
+  return `<div class="msg-row scene"><div class="s3${live ? ' live' : ''}"${m.ratio ? ` style="aspect-ratio:${+m.ratio}"` : ''}>${m.pic ? `<img src="${m.pic}" alt="${esc((m.lines || []).join(', '))}">` : ''}${m.wait ? DRAWS : ''}${live || m.wait || m.bad ? '' : '<button type="button" class="turn" data-a="wake">Turn around it</button>'}</div>${m.note ? `<p class="mid">${esc(m.note)}</p>` : ''}
     ${last && m.next && m.next.length ? `<div class="ex">${m.next.slice(0, 6).map(x => `<button type="button" data-a="more">${esc(x)}</button>`).join('')}</div>` : ''}${m.wait || m.bad ? '' : '<div class="acts on"><button type="button" data-a="save">Save it</button><button type="button" data-a="big">Open it large</button></div>'}</div>`;
 }
 /** Draw what was said, going on from the last scene of this chat. */

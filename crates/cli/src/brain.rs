@@ -78,7 +78,7 @@ pub fn from_arg(a: &str) -> Choice {
 }
 
 pub fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
-    let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into()); fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    io::room_for(repo)?; let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into()); fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let from = |url: String, f: &str, need: bool| -> Res<bool> {
         let dest = out.join(f); if dest.exists() { return Ok(true) }
         // what is left of a large file that was stopped is not downloaded again
@@ -116,7 +116,7 @@ impl Open {
         if want {
             let f = c.fmt.unwrap_or_else(|| if p as f64 * 2.0 <= 3e9 { WFmt::F16 } else if p as f64 * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 });
             self.gm = Some(GpuModel::new(&mut self.m, f)?); self.device = format!("{} · {}", info.map(|i| i.name).unwrap_or_else(|| "GPU".into()), match f { WFmt::F32 => "32-bit", WFmt::F16 => "16-bit", WFmt::Q8 => "8-bit", WFmt::Q4 => "4-bit" });
-        } else { self.m.quicken()?; self.device = format!("processor · {} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)) }
+        } else { self.m.quicken()?; self.device = format!("processor · {} threads{}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1), self.m.at_hand().map_or(String::new(), |s| format!(" · {s}"))) }
         Ok(())
     }
 }

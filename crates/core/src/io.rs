@@ -18,6 +18,14 @@ pub const LIGHT: [(&str, &str); 8] = [
     ("Qwen/Qwen3-4B", "unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_0.gguf"),
     ("Qwen/Qwen3-30B-A3B-Instruct-2507", "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf"),
 ];
+/// Models that are more than a small computer can hold, with the memory it takes to run them at all, in GB.
+const LARGE: [(&str, f64); 1] = [("Qwen/Qwen3-30B-A3B-Instruct-2507", 11.0)];
+/// Is this computer large enough for a model? Asked before the download, not after.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn room_for(repo: &str) -> Res<()> {
+    let Some((_, need)) = LARGE.iter().find(|l| l.0 == repo) else { return Ok(()) };
+    match crate::shelf::memory() { Some((all, _)) if (all as f64) < need * 1e9 => Err(format!("{} is too large for this computer: it needs {need:.0} GB of memory, better 16, and there are {:.1}. Pick a smaller model", repo.rsplit('/').next().unwrap_or(repo), all as f64 / 1e9)), _ => Ok(()) }
+}
 /// Where the light weights of a model are, unless PYTHIA_FULL asks for the full ones.
 pub fn light(repo: &str) -> Option<&'static str> { if std::env::var_os("PYTHIA_FULL").is_some() { return None } LIGHT.iter().find(|l| l.0 == repo).map(|l| l.1) }
 

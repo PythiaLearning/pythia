@@ -35,9 +35,9 @@ everything happens on your computer. The first time, one button gets a model tha
 When an answer is wrong, write the right one and it learns it there. To teach it more, give it your notes, posts or chats:
 
 <p align="center">
-  <img src="docs/app-teach.webp" alt="The Pythia desktop app learning from a novel by Jane Austen, with the held-out loss falling from 4.28 to 3.54" width="100%">
+  <img src="docs/app-teach.webp" alt="The Pythia desktop app learning from a novel by Jane Austen: the text on the left, one bar and the time that is left on the right" width="100%">
 </p>
-<p align="center"><sub>Learning from 170,000 characters of Jane Austen: held-out loss from 4.28 to 3.54 in seven minutes, on two CPU cores.</sub></p>
+<p align="center"><sub>Learning from 170,000 characters of Jane Austen. Quick takes seven minutes on two CPU cores, and brings the held-out loss from 4.28 to 3.54: the curve is under Advanced.</sub></p>
 
 **Press Share, and your AI is a link.** Whoever opens it talks to it in their browser, with nothing to install, while your
 computer answers. There is no server of ours: messages are sealed between the two ends and pass through public relays
@@ -46,6 +46,14 @@ computer answers. There is no server of ours: messages are sealed between the tw
 <p align="center">
   <img src="docs/share.webp" alt="On the left the app with the link of a shared AI, on the right the browser of a friend who talks to it" width="100%">
 </p>
+
+**The network** is the list of the AIs people share, right now. Pick one and talk to it, or put yours there: one switch in
+Share, off until you turn it on. [How it works](#the-network).
+
+<p align="center">
+  <img src="docs/network.webp" alt="The network page of the Pythia desktop app: five AIs with who made them, their first words, and a button to talk to each" width="100%">
+</p>
+<p align="center"><sub>Five examples, shared for the picture.</sub></p>
 
 **In a terminal, type `pythia`.** Pick a model with the arrows, talk to it, write the answer it should have
 given, and it learns it on the spot.
@@ -71,6 +79,9 @@ pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
 # a link that anyone can open, answered from this computer; and the other end of it
 pythia share Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct --name "My club"
 pythia talk https://pythialearning.fun/#/meet/…
+# the AIs people share right now; and yours among them
+pythia network
+pythia share Qwen/Qwen2.5-0.5B-Instruct --name "My club" --network
 ```
 
 ## Teach one in 30 seconds
@@ -91,6 +102,27 @@ messages as you can, the model learns from your answers in front of you, then ta
   30 steps over 26 answers take two seconds on two cores.
 - **Can my PC train AI?** One click in the app, or `pythia pc`. A real training run of a few seconds, then the largest model
   this computer has room for, its speed, and how long it takes to learn from a book.
+
+## The network
+
+People share their AI from their own computer, and anyone can find it: in the app, on
+[pythialearning.fun/#/network](https://pythialearning.fun/#/network), or with `pythia network`.
+
+- **Off by default.** Your AI is on it once you turn it on, and off it when you turn it off, while Pythia is closed, or while
+  another AI is open.
+- **Nobody keeps the list.** Each AI says it is there about once a minute, on public Nostr relays that hand the message on.
+  Whoever looks hears them and makes the list. There is no server of ours, and no account.
+- **What is public:** its name, who made it, its first words, its model, its price. What you taught it and how you told it to
+  answer never go on it.
+- **Whoever made an AI can read what you ask it**, and the page says so. Never give a key, a password or a phrase.
+- **Free, or at a price you set** in $PYTHIA, which visitors pay straight to your wallet. Pythia takes nothing, and pays nobody.
+- **To keep it clean,** links and slurs never show, nor do names that pass for ours. You can hide any AI for yourself, and
+  [docs/network-hidden.txt](docs/network-hidden.txt) is the public list of those taken off for everyone. Their own link still
+  opens them.
+
+Tried on 28 December 2026 between two machines, through the public relays: the AI of one was on the list of the other 0.8 s
+after the page opened, answered in 0.7 s, and was gone 1.9 s after it was turned off. The code is in
+`crates/link/src/network.rs`, the same trial in `crates/link/tests/line.rs`.
 
 ## Launch a coin from your own AI
 

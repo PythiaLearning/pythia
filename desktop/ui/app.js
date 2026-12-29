@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const human = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
 const mb = x => x >= 1000 ? (x / 1000).toFixed(1) + ' GB' : x.toFixed(x < 10 ? 1 : 0) + ' MB';
+/** Seconds as people say them. */
+const span = s => s < 90 ? [Math.max(1, Math.round(s)), 'second'] : s < 5400 ? [Math.round(s / 60), 'minute'] : [Math.round(s / 3600), 'hour'], spell = s => { const [n, u] = span(s); return `${n} ${u}${n > 1 ? 's' : ''}`; };
 const S = { model: null, trained: false, data: null, busy: false };
 
 function toast(msg, err) {
@@ -20,10 +22,10 @@ const YOURS = { model: 1, teach: 1, export: 1 };
 /** Show a page. The 3D studio is the chat's own scene, made as large as the window. */
 function go(v) {
   const on = v === 'studio' ? 'chat' : v; document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + on));
-  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (YOURS[v] ? 'model' : v === 'deck' ? 'tokens' : v)));
+  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.v === (YOURS[v] ? 'model' : v === 'deck' ? 'tokens' : v === 'nettalk' ? 'net' : v)));
   $('tabs').hidden = !YOURS[v]; $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.t === v));
-  const m = document.querySelector('main'); m.classList.toggle('flush', on === 'chat'); m.scrollTop = 0; go.at = v;
-  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
+  const m = document.querySelector('main'); m.classList.toggle('flush', on === 'chat' || on === 'nettalk'); m.scrollTop = 0; go.at = v;
+  if (v === 'chat') showChat(); if (v === 'deck') loadDeck(); if (v === 'net') netLook(); if (v === 'nettalk') $('ntSay').focus(); if (v === 'teach') chart(); if (v === 'tokens') { loadTokens(); if (!K.rep) $('tkAdr').focus(); }
   Eye.page(v);
 }
 document.querySelectorAll('.step').forEach(b => b.onclick = () => go(b.dataset.v)); $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
@@ -42,7 +44,7 @@ let PC = { ram_gb: 16, vram_gb: 0, gpu: null };
 async function hardware() {
   const h = await invoke('hardware').catch(fail); if (!h) return; PC = h; const g = h.gpu && h.gpu.kind !== 'software' ? h.gpu : null, gb = x => Math.round(x) + ' GB';
   $('hw').innerHTML = (g ? `<b>${esc(g.name)}</b>${g.kind === 'discrete' ? 'graphics card' + (h.vram_gb ? ', ' + gb(h.vram_gb) + ' of its own memory' : '') : 'graphics in the processor'}` : '<b>No graphics card</b>the processor does the work')
-    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf();
+    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf(); if (!S.model && !C.chat) paintThread(); // the one to get depends on it
 }
 
 // ---------- model ----------
@@ -52,14 +54,21 @@ const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma
 /** The name of a version: the one it was given, or "My SmolLM2 135M 2". */
 const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
-const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here. It answers on the processor, with 16 GB of memory and a fast disk, and cannot be taught yet.', 18.6], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09]];
+const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here, and the slowest to arrive. It answers on the processor, from 16 GB of memory and a fast disk, and cannot be taught yet.', 18.6]];
 /** The one for this computer. */
-const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 3 : 0], size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
+const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : 0];
+/** Learning takes more room than answering: the weights in full in memory, or beside everything else on the card. The same sums as the test in Settings. */
+const needs = b => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb ? b * 1.2 + .85 : b * 5.75 + 1.9, holds = () => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb || PC.ram_gb || 16, learns = b => holds() >= needs(b);
+/** The best one that can also be taught here. */
+const pupil = () => SHELF.find(([r, , g]) => r !== 'Qwen/Qwen3-4B' && g < 10 && learns(+/([\d.]+)([BM])/.exec(r)[1] / (/\dM/.test(r) ? 1000 : 1))) || SHELF[3];
+/** The large one keeps a third of its experts in memory at the least, beside everything else that runs. */
+const fits = g => g < 10 || (PC.ram_gb || 16) >= 11;
+const size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
 const SUGG = [['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen3-0.6B', '382 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['unsloth/gemma-3-1b-it', '2.0 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button type="button" data-r="${r}">${nice(r)} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
 let have = []; function shelf() {
-  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${r === best()[0] || g > 10 && PC.ram_gb >= 15 || g > 2 && g < 10 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
+  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${!fits(g) ? ' <em>too large for this computer</em>' : r === best()[0] || g > 10 && PC.ram_gb >= 15 || g > 2 && g < 10 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : r === pupil()[0] && best() !== pupil() ? ' <em>can also be taught here</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on || !fits(g) ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
   $('shelf').querySelectorAll('button').forEach(b => b.onclick = () => getModel(b.dataset.r));
 }
 
@@ -79,16 +88,18 @@ async function listModels() {
   });
   have = l.map(m => m.name); shelf(); return all;
 }
+/** The one to open next time. */
+const last = dir => { try { localStorage.setItem('pythia-last', dir); } catch (e) {} };
 async function openModel(dir) {
   $('minfo').innerHTML = '<p class="empty">Opening…</p>';
   const m = await invoke('open_model', { dir }).catch(fail);
   if (!m) { $('minfo').innerHTML = '<p class="empty">Could not open this model.</p>'; return null; }
-  S.model = m; S.trained = m.adapter; S.secs = S.times = 0; showModel(); listModels(); refreshData(); warm(); try { localStorage.setItem('pythia-last', dir); } catch (e) {}
-  $('gYours').textContent = m.adapter ? 'Press Write.' : 'Train in step 2, then press Write.'; $('gYours').classList.add('mid'); $('cardBtn').hidden = true;
+  S.model = m; S.trained = m.adapter; S.secs = S.times = 0; showModel(); listModels(); refreshData(); warm(); last(dir);
+  $('gYours').textContent = m.adapter ? 'Press Write.' : 'Teach it something first, then press Write.'; $('gYours').classList.add('mid'); $('cardBtn').hidden = true;
   return m;
 }
 /** Put the weights where they will answer before the first question is there. */
-function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, () => {}).finally(() => { if (warming === w) warming = null; }); return w; }
+function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, e => { if (S.model === m && m.moe) fail(e); }).finally(() => { if (warming === w) warming = null; }); return w; }
 function showModel() {
   const m = S.model;
   $('modeRow').hidden = !m.chat; if (m.chat && $('prompt').value === 'The market') $('prompt').value = 'What should I check before buying a new token?';
@@ -96,7 +107,7 @@ function showModel() {
   if ($('oLr').dataset.user !== '1') $('oLr').value = 'auto';
   $('minfo').innerHTML = `<p class="mid" style="font-size:13.5px">In use</p><h1 style="font-size:28px;margin:2px 0 6px">${esc(m.title ? titled(m.title) : nice(m.name))}</h1>
     <p class="mid">${m.title ? `Taught by you, from ${esc(nice(m.name))}. ` : ''}Runs on ${esc(/^CPU/.test(m.device) ? 'the processor' : m.device.split(' · ')[0])}. ${m.chat ? 'It holds a conversation.' : 'It only continues text.'}</p>
-    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach"${m.moe ? ' hidden' : ''}>Teach it</button></div>
     <details><summary>Technical details</summary><dl class="spec" style="margin-top:8px">
       <dt>model</dt><dd>${esc(m.name)}</dd>
       <dt>architecture</dt><dd>${esc(m.arch)}, ${m.layers} layers, ${m.heads} heads${m.kv_heads !== m.heads ? ` (${m.kv_heads} key/value)` : ''}</dd>
@@ -106,45 +117,48 @@ function showModel() {
       <dt>runs on</dt><dd>${esc(m.device)}</dd>
       <dt>learning rate</dt><dd class="num">${lr} (auto)</dd>
     </dl>
-    <table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
+    ${m.moe ? `<p class="msg">A mixture of experts: each word goes through a few of them only, on the processor, straight from the file in 4 bits. What does not fit in memory is read from the disk when it is needed. It cannot be taught yet.</p></details>` : `<table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
       ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8 bits' : f === 'q4' ? '4 bits' : f === 'f16' ? '16 bits' : '32 bits'}${f === m.recommended ? ', chosen' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`;
+    <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`}`;
   $('mTalk').onclick = () => go('chat'); $('mTeach').onclick = () => go('teach');
   $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title ? titled(m.title) : 'this version';
 }
 $('openDir').onclick = async () => { const d = await T.dialog.open({ directory: true, title: 'Choose a Hugging Face model folder' }); if (d) openModel(d); };
 // one download at a time, shown on this page and in the chat of someone who has no model yet
-const D = { on: null, file: '', done: 0, total: 0, t0: 0, d0: 0, err: '' };
+const D = { on: null, want: '', open: false, file: '', done: 0, total: 0, t0: 0, d0: 0, err: '' };
 T.event.listen('download', e => {
   const p = e.payload; if (!D.on) return; if (p.file !== D.file) { D.t0 = 0; } D.file = p.file; D.done = p.done; D.total = p.total; if (!D.t0) { D.t0 = performance.now(); D.d0 = p.done; }
   paintGet();
 });
 /** "312 MB of 1.1 GB, about 4 minutes left" */
 function howFar() {
-  if (!D.on) return D.err; if (D.total < 5e6) return 'Starting…'; const s = (performance.now() - D.t0) / 1000, v = (D.done - D.d0) / Math.max(s, .1), left = v > 0 ? (D.total - D.done) / v : 0;
+  if (!D.on) return D.err; if (D.open) return 'Opening it…'; if (D.total < 5e6) return 'Starting…'; const s = (performance.now() - D.t0) / 1000, v = (D.done - D.d0) / Math.max(s, .1), left = v > 0 ? (D.total - D.done) / v : 0;
   return `${mb(D.done / 1e6)} of ${mb(D.total / 1e6)}` + (s > 2 && left > 1 ? `, about ${left < 55 ? Math.ceil(left / 5) * 5 + ' seconds' : Math.round(left / 60) < 2 ? 'a minute' : Math.round(left / 60) + ' minutes'} left` : '');
 }
 function paintGet() {
   const part = D.total > 5e6 ? D.done / D.total : 0; $('dlbar').hidden = !D.on; $('dlbar').firstElementChild.style.width = part * 100 + '%'; $('dl').disabled = !!D.on;
-  $('dlmsg').className = 'msg' + (D.err ? ' err' : ''); $('dlmsg').textContent = D.on ? nice(D.on) + ': ' + howFar() : D.err; const f = $('firstBar'); if (f) { f.style.width = part * 100 + '%'; $('firstMsg').textContent = howFar(); } const h = $('soon'); if (h) h.textContent = howFar();
+  $('dlmsg').className = 'msg' + (D.err ? ' err' : ''); $('dlmsg').textContent = D.on ? nice(D.on) + ': ' + howFar() : D.err; $('dlAgain').hidden = !again(); const f = $('firstBar'); if (f) { f.style.width = part * 100 + '%'; $('firstMsg').textContent = howFar(); } const h = $('soon'); if (h) { h.textContent = howFar(); $('soonBar').style.width = part * 100 + '%'; }
 }
+/** It did not come, and another try can bring it. */
+const again = () => !D.on && !!D.err && !/is not on Hugging Face|organisation\/model|not supported/i.test(D.err);
 /** Download a model, then put it to use. */
 async function getModel(repo) {
   repo = repo.trim(); if (!repo) { toast('Type a model id, for example Qwen/Qwen2.5-0.5B-Instruct'); return null; } if (D.on) { toast('One at a time: ' + nice(D.on) + ' is on its way.'); return null; }
-  Object.assign(D, { on: repo, file: '', done: 0, total: 0, t0: 0, err: '' }); shelf(); paintGet(); paintThread();
-  const dir = await invoke('download_model', { repo }).catch(e => { D.err = /stopped/i.test(e) ? '' : String(e); return null; }); D.on = null;
-  let m = null; if (dir) { $('dlmsg').textContent = 'Opening it…'; await listModels(); while (C.live || C.learning) await new Promise(r => setTimeout(r, 300)); m = await openModel(dir); }
+  Object.assign(D, { on: repo, want: repo, open: false, file: '', done: 0, total: 0, t0: 0, err: '' }); shelf(); paintGet(); who(); paintThread();
+  const dir = await invoke('download_model', { repo }).catch(e => { D.err = /^Download stopped/.test(e) ? '' : String(e); return null; });
+  let m = null; if (dir) { D.open = true; paintGet(); await listModels(); while (C.live || C.learning) await new Promise(r => setTimeout(r, 300)); m = await openModel(dir); if (!m) D.err = 'It is here, but it could not be opened.'; } D.on = null; if (m) D.want = '';
   shelf(); paintGet(); if (m) { $('dlmsg').className = 'msg ok'; $('dlmsg').textContent = nice(repo) + ' is here.'; } who(); paintThread(true); if (m) owed(); return m;
 }
-$('dl').onclick = () => getModel($('repo').value);
+$('dl').onclick = () => getModel($('repo').value); $('dlAgain').onclick = () => getModel(D.want);
 
 // ---------- data ----------
+const words = c => { const n = c / 5.6; return (n < 100 ? Math.max(1, Math.round(n)) : n < 1e4 ? Math.round(n / 10) * 10 : Math.round(n / 1000) * 1000).toLocaleString('en-US'); };
 function showData(d) {
   S.data = d; if (!d) return;
-  $('srcs').innerHTML = d.sources.map(([n, c, j]) => `<li><span>${esc(n)}${j ? ' · examples' : ''}</span><span>${c.toLocaleString()} chars</span></li>`).join('');
+  $('srcs').innerHTML = d.sources.map(([n, c, j]) => `<li><span>${esc(n)}${j && !/^Chat: /.test(n) ? ', examples' : ''}</span><span>${words(c)} words</span></li>`).join('');
   $('dstat').className = 'msg' + (d.sources.length ? ' ok' : '');
-  $('dstat').textContent = !d.sources.length ? 'Nothing added yet.' : d.tokens != null ? `${d.tokens.toLocaleString()} tokens ready. One tenth is kept aside to measure progress honestly.` : `${d.chars.toLocaleString()} characters. Open a model to count tokens.`;
+  $('dstat').textContent = !d.sources.length ? 'Nothing added yet.' : `About ${words(d.chars)} words to learn from.${d.sources.every(s => /^Chat: /.test(s[0])) ? '' : ' One tenth is kept aside, to see whether it really learned.'}`;
 }
 async function refreshData() { const s = await invoke('status').catch(() => null); if (s && !s.busy) showData(s.data); }
 async function addPaths(paths) { const mine = (paths || []).find(p => /\.pythia$/i.test(p)); if (mine) return openShared(mine); if (paths && paths.length) showData(await invoke('add_data', { paths, text: null }).catch(fail) || S.data); }
@@ -179,9 +193,17 @@ function chart() {
 }
 addEventListener('resize', chart);
 let t0best = null;
+/** How far a training is: by its steps when it reads a text; for a few answers, by the way their loss has gone, on the scale it falls on. */
+const Tr = { on: false, held: true, done: 0, step: 0, from: 1, left: 0 };
+T.event.listen('train', ({ payload: p }) => {
+  if (p.phase === 'start') Object.assign(Tr, { held: p.held, done: 0, step: 0, from: 1, left: 0 });
+  if (p.phase === 'step') { Tr.step = p.step; Tr.done = Tr.held ? p.step / p.steps : Math.max(Tr.done, Math.min(.5, p.step / 40)); Tr.left = Tr.held && p.step > 3 ? p.secs / p.step * (p.steps - p.step) : 0; }
+  if (p.phase === 'eval' && !Tr.held) { if (p.step === 0) Tr.from = Math.max(p.val, .1); Tr.done = Math.max(Tr.done, Math.log(Tr.from / Math.max(p.val, .05)) / Math.log(Tr.from / .05)); }
+  if (Tr.on && p.phase !== 'done') { $('tbar').firstElementChild.style.width = Math.min(100, Tr.done * 100) + '%'; $('tmsg').className = 'msg'; $('tmsg').textContent = !Tr.step ? 'Getting ready…' : `Learning…${Tr.left > 5 ? ` about ${spell(Tr.left < 90 ? Math.ceil(Tr.left / 10) * 10 : Tr.left)} left` : ''}`; }
+});
 T.event.listen('train', e => {
   const p = e.payload;
-  if (p.phase === 'start') { total = p.steps; pts = []; evs = []; $('tdev').textContent = 'on ' + p.device; $('tmsg').className = 'msg'; $('tmsg').textContent = `Training ${human(p.trainable)} adapter weights beside ${human(p.params)} frozen ones, on ${p.train_tokens.toLocaleString()} tokens.`; $('lgVal').textContent = p.held ? 'held-out loss (text it never trains on)' : 'loss on your lessons'; }
+  if (p.phase === 'start') { total = p.steps; pts = []; evs = []; $('tdev').textContent = 'on ' + p.device; $('tmore').textContent = `Training ${human(p.trainable)} adapter weights beside ${human(p.params)} frozen ones, on ${p.train_tokens.toLocaleString()} tokens.`; $('lgVal').textContent = p.held ? 'held-out loss (text it never trains on)' : 'loss on your lessons'; }
   if (p.phase === 'eval') { evs.push([p.step, p.val]); if (p.step === 0) { $('kBase').textContent = p.val.toFixed(3); t0best = p.val; } else { t0best = Math.min(t0best, p.val); $('kBest').textContent = t0best.toFixed(3); } chart(); }
   if (p.phase === 'step') { pts.push([p.step, p.ema]); $('kStep').textContent = `${p.step}/${p.steps}`; $('kSpeed').textContent = Math.round(p.tok_s).toLocaleString(); if (p.step % 2 === 0 || p.step === p.steps) chart(); }
 });
@@ -195,16 +217,17 @@ $('trainBtn').onclick = async () => {
 };
 /** Train, then make the result the version in use everywhere in the app. */
 async function runTraining(opts) {
-  $('trainBtn').disabled = true; $('stopBtn').hidden = false; $('afterTrain').hidden = true; $('kBest').textContent = '–'; $('kStep').textContent = '0'; $('kSpeed').textContent = '–';
-  let r; try { r = await invoke('train', { opts }); } finally { $('trainBtn').disabled = false; $('stopBtn').hidden = true; }
-  S.trained = true; S.secs = r.secs; S.times = r.held && !opts.resume ? Math.exp(r.base_val - r.best_val) : 0; $('cardBtn').hidden = true; S.model.adapter = true; S.model.run = r.out; S.model.title = r.title;
+  $('trainBtn').disabled = true; $('stopBtn').hidden = false; $('afterTrain').hidden = true; $('tbar').hidden = false; $('tbar').firstElementChild.style.width = 0; $('tmsg').className = 'msg'; $('tmsg').textContent = 'Getting ready…'; $('kBest').textContent = '–'; $('kStep').textContent = '0'; $('kSpeed').textContent = '–';
+  let r; Tr.on = true; try { r = await invoke('train', { opts }); } finally { Tr.on = false; $('trainBtn').disabled = false; $('stopBtn').hidden = true; $('tbar').hidden = true; }
+  S.trained = true; S.secs = r.secs; S.times = r.held && !opts.resume ? Math.exp(r.base_val - r.best_val) : 0; $('cardBtn').hidden = true; S.model.adapter = true; S.model.run = r.out; S.model.title = r.title; last(r.out);
   showModel(); listModels(); $('afterTrain').hidden = false;
-  const gain = Math.exp(r.base_val - r.best_val), pp = `(perplexity ${Math.exp(r.base_val).toFixed(1)} → ${Math.exp(r.best_val).toFixed(1)})`;
-  $('tmsg').className = 'msg ok';
-  $('tmsg').textContent = `${r.stopped ? 'Stopped' : 'Done'} after ${r.steps} steps in ${r.secs.toFixed(0)} s. ` + (r.held ? `On text it never trained on, your model is ${gain.toFixed(2)}× less surprised than ${opts.resume ? 'before' : 'the base'} ${pp}.` : `It knows your ${r.lessons === 1 ? 'answer' : r.lessons + ' answers'} now ${pp}, and went over what it already knew along the way.`) + ` Adapter saved to ${r.out}`;
+  const gain = Math.exp(r.base_val - r.best_val), better = !r.held || gain > 1.03;
+  $('tmsg').className = 'msg' + (better ? ' ok' : ''); $('tmsg').textContent = `${r.stopped ? 'Stopped after' : 'Done in'} ${spell(r.secs)}. ` + (!r.held ? `It knows your ${r.lessons === 1 ? 'answer' : r.lessons + ' answers'} now.` : better ? `On a part of your text it never saw, it guesses ${gain.toFixed(1)} times better than before.` : 'It is not better yet on the part it never saw. Give it more text, or more time.');
+  $('tmore').textContent = `${r.steps} steps, perplexity ${Math.exp(r.base_val).toFixed(1)} → ${Math.exp(r.best_val).toFixed(1)}${r.held ? ' on the held-out text' : ''}. The adapter is in ${r.out}`;
   $('kBest').textContent = r.best_val.toFixed(3); $('gYours').textContent = 'Press Write.';
   return r;
 }
+$('tAdv').ontoggle = chart;
 $('afterTrain').onclick = () => go('chat');
 $('stopBtn').onclick = () => invoke('stop');
 
@@ -267,8 +290,8 @@ async function exportTo(kind, dest) {
   hardware(); go('chat'); const l = await listModels(), st = await invoke('status').catch(() => null);
   if (st && st.model) { S.model = st.model; S.trained = st.model.adapter; showModel(); }
   else {
-    let last = null; try { last = localStorage.getItem('pythia-last'); } catch (e) {}
-    const real = l.filter(m => m.source !== 'built-in'), m = l.find(m => m.dir === last) || real.filter(m => m.source === 'trained').sort((a, b) => b.when - a.when)[0] || real[0]; if (m) await openModel(m.dir);
+    let was = null; try { was = localStorage.getItem('pythia-last'); } catch (e) {}
+    const real = l.filter(m => m.source !== 'built-in'), m = l.find(m => m.dir === was) || real.filter(m => m.source === 'trained').sort((a, b) => b.when - a.when)[0] || real[0]; if (m) await openModel(m.dir);
   }
   showData(st && st.data); who(); paintThread(); window.__ready = true;
 })();

@@ -1,21 +1,21 @@
 //! A visitor's side, for the command line and the tests. A browser does the same with its own sockets.
 use crate::{card::Card, hex, now, random, relay, seal::{Key, Line}, Res};
 use serde_json::{json, Value};
-use std::{collections::HashSet, sync::{atomic::{AtomicBool, Ordering::SeqCst}, mpsc::{channel, Receiver, Sender}, Arc}, time::{Duration, Instant}};
+use std::{collections::HashSet, sync::{atomic::{AtomicBool, Ordering::SeqCst}, mpsc::{channel, Receiver, Sender}, Arc, Mutex}, time::{Duration, Instant}};
 
-pub struct Guest { line: Arc<Line>, out: Vec<Sender<Value>>, up: Vec<Arc<AtomicBool>>, rx: Receiver<Value>, stop: Arc<AtomicBool> }
+pub struct Guest { line: Arc<Line>, out: Vec<Sender<Value>>, up: Vec<Arc<AtomicBool>>, rx: Mutex<Receiver<Value>>, stop: Arc<AtomicBool> }
 impl Guest {
     pub fn new(c: &Card) -> Res<Guest> {
         let them = c.key.ok_or("This AI is not shared from a computer.")?; let me = Key::new(&random())?; let public = hex(&me.public()); let line = Arc::new(Line::new(me, them, &c.secret, false)?);
-        let (tx, rx) = channel(); let stop: Arc<AtomicBool> = Arc::default(); let seen = Arc::new(std::sync::Mutex::new(HashSet::new())); let (mut out, mut up) = (vec![], vec![]);
+        let (tx, rx) = channel(); let stop: Arc<AtomicBool> = Arc::default(); let seen = Arc::new(Mutex::new(HashSet::new())); let (mut out, mut up) = (vec![], vec![]);
         for url in &c.relays {
             let (a, b) = channel(); let u: Arc<AtomicBool> = Arc::default(); let (tx, line, seen, stop, public, url, u2) = (tx.clone(), line.clone(), seen.clone(), stop.clone(), public.clone(), url.clone(), u.clone());
-            std::thread::spawn(move || relay::run(url, public, b, stop, u2, |e| if e.from == line.them && seen.lock().unwrap().insert(e.id) { if let Some(v) = line.open(&e).ok().and_then(|t| serde_json::from_str(&t).ok()) { let _ = tx.send(v); } })); out.push(a); up.push(u);
+            std::thread::spawn(move || relay::run(url, public, None, b, stop, u2, |e| if e.from == line.them && seen.lock().unwrap().insert(e.id) { if let Some(v) = line.open(&e).ok().and_then(|t| serde_json::from_str(&t).ok()) { let _ = tx.send(v); } })); out.push(a); up.push(u);
         }
-        Ok(Guest { line, out, up, rx, stop })
+        Ok(Guest { line, out, up, rx: Mutex::new(rx), stop })
     }
     pub fn send(&self, v: Value) -> Res<()> { let e = self.line.send(&v.to_string(), now(), &random())?; for (o, _) in self.out.iter().zip(&self.up).filter(|(_, u)| u.load(SeqCst)) { let _ = o.send(e.clone()); } Ok(()) }
-    pub fn next(&self, wait: Duration) -> Option<Value> { self.rx.recv_timeout(wait).ok() }
+    pub fn next(&self, wait: Duration) -> Option<Value> { self.rx.lock().unwrap_or_else(|e| e.into_inner()).recv_timeout(wait).ok() }
     /// Says hello on every relay until the computer answers. None when it does not: it is off, or not sharing.
     pub fn hello(&self, wait: Duration) -> Option<Value> {
         let t0 = Instant::now(); let mut said = vec![false; self.up.len()];
