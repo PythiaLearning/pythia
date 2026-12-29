@@ -9,7 +9,7 @@ said = []
 def visit(link):
     p = subprocess.run([os.path.join(b, 'pythia' + x), 'talk', link], input='What is your name?\nTell me a long story about a cat and a dog who open a shop together.\n\n', capture_output=True, text=True, encoding='utf-8', timeout=200); said.append(p.stdout + p.stderr)
 if os.path.exists(os.path.join(out, 'log.txt')): os.remove(os.path.join(out, 'log.txt'))
-app = subprocess.Popen([os.path.join(b, 'pythia-desktop' + x)], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace'); threading.Timer(480, app.kill).start(); t = None; text = ''; log = os.path.join(out, 'log.txt')
+app = subprocess.Popen([os.path.join(b, 'pythia-desktop' + x)], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace'); stop = threading.Timer(480, app.kill); stop.daemon = True; stop.start(); t = None; text = ''; log = os.path.join(out, 'log.txt')
 seen = 0
 while app.poll() is None or seen < len(text):
     try: text = open(log, encoding='utf-8', errors='replace').read()
@@ -18,6 +18,7 @@ while app.poll() is None or seen < len(text):
     seen = len(text); m = re.search(r'LINK (\S+)', text)
     if m and not t: t = threading.Thread(target=visit, args=(m.group(1),)); t.start()
     time.sleep(.3)
+text = open(log, encoding='utf-8', errors='replace').read(); print(text.splitlines()[-1]) # what it wrote while it closed
 if t: t.join()
 relay.kill(); print('the visitor saw:\n' + (said[0] if said else 'nothing')); good = 'share: PASSED' in text and said and 'Hi, I run the Trivia Club.' in said[0] and len(said[0]) > 250
 print('SHARE CHECK', 'PASSED' if good else 'FAILED'); sys.exit(0 if good else 1)

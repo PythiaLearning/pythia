@@ -1,6 +1,5 @@
 'use strict';
 // Can my PC train AI? A real training run of a few seconds, then one picture to post.
-const span = s => s < 90 ? [Math.max(1, Math.round(s)), 'second'] : s < 5400 ? [Math.round(s / 60), 'minute'] : [Math.round(s / 3600), 'hour'], spell = s => { const [n, u] = span(s); return `${n} ${u}${n > 1 ? 's' : ''}`; };
 const chip = n => (n || '').replace(/^NVIDIA (GeForce )?|^AMD (Radeon )?(?=RX|R9|Pro)|\(TM\)|\(R\)| Graphics$| \(RADV.*\)$/g, '').trim();
 /** Each square is as large as the model it stands for. */
 function pcCard(r, skin = SKIN) {

@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const human = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
 const mb = x => x >= 1000 ? (x / 1000).toFixed(1) + ' GB' : x.toFixed(x < 10 ? 1 : 0) + ' MB';
+/** Seconds as people say them. */
+const span = s => s < 90 ? [Math.max(1, Math.round(s)), 'second'] : s < 5400 ? [Math.round(s / 60), 'minute'] : [Math.round(s / 3600), 'hour'], spell = s => { const [n, u] = span(s); return `${n} ${u}${n > 1 ? 's' : ''}`; };
 const S = { model: null, trained: false, data: null, busy: false };
 
 function toast(msg, err) {
@@ -42,7 +44,7 @@ let PC = { ram_gb: 16, vram_gb: 0, gpu: null };
 async function hardware() {
   const h = await invoke('hardware').catch(fail); if (!h) return; PC = h; const g = h.gpu && h.gpu.kind !== 'software' ? h.gpu : null, gb = x => Math.round(x) + ' GB';
   $('hw').innerHTML = (g ? `<b>${esc(g.name)}</b>${g.kind === 'discrete' ? 'graphics card' + (h.vram_gb ? ', ' + gb(h.vram_gb) + ' of its own memory' : '') : 'graphics in the processor'}` : '<b>No graphics card</b>the processor does the work')
-    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf();
+    + `<b>${h.ram_gb ? gb(h.ram_gb) + ' of memory' : 'Memory'}</b>${h.threads} threads on the processor`; shelf(); if (!S.model && !C.chat) paintThread(); // the one to get depends on it
 }
 
 // ---------- model ----------

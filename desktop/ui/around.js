@@ -9,7 +9,7 @@ async function netLook() {
 function netPaint() {
   const off = netHidden(), l = (N.list || []).filter(a => !off.includes(a.key)), key = JSON.stringify([!!N.list, N.up > 0, l, X_.key, off.length]); if (netPaint.was === key) return; netPaint.was = key; const back = (N.list || []).some(a => off.includes(a.key)) ? '<button type="button" class="lnk back" data-n="all">Show the ones I hid</button>' : '';
   $('nets').innerHTML = !N.list ? `<div class="none">${eyes}<p>Listening to who is there…</p></div>` : !l.length ? `<div class="none"><p>${N.up ? back ? 'Nobody else is on the network right now.' : 'Nobody is on the network right now. Yours could be the first.' : 'No relay can be reached. Check the connection: this page keeps trying.'}</p></div>` + back
-    : l.map((a, i) => `<div class="net" data-i="${i}"><div><b>${esc(a.name)}</b><small>${esc([a.by && 'by ' + a.by, a.model].filter(Boolean).join(', '))}</small>${a.hello ? `<p>${esc(a.hello)}</p>` : ''}</div><span class="num mid">${a.price ? esc(a.price) + '<br>an answer' : 'free'}</span>${a.key === X_.key ? '<span class="mid">This is yours</span>' : `<button type="button" class="btn ghost" data-n="talk">${a.price ? 'Open in the browser' : 'Talk to it'}</button>`}<button type="button" class="lnk hide" data-n="hide" title="Do not show it to me any more">Hide</button></div>`).join('') + back;
+    : l.map((a, i) => `<div class="net" data-i="${i}"><div><b>${esc(a.name)}</b><small>${esc([a.by && 'by ' + a.by, nice(a.model)].filter(Boolean).join(', '))}</small>${a.hello ? `<p>${esc(a.hello)}</p>` : ''}</div><span class="num mid">${a.price ? esc(a.price) + '<br>an answer' : 'free'}</span>${a.key === X_.key ? '<span class="mid">This is yours</span>' : `<button type="button" class="btn ghost" data-n="talk">${a.price ? 'Open in the browser' : 'Talk to it'}</button>`}<button type="button" class="lnk hide" data-n="hide" title="Do not show it to me any more">Hide</button></div>`).join('') + back;
   N.shown = l;
 }
 $('nets').onclick = e => {
@@ -19,7 +19,7 @@ $('nets').onclick = e => {
 $('netMine').onclick = async () => { if (!S.model) { go('model'); return toast('Get your AI first.'); } go('chat'); await shOpen(); if (!X_.on && !$('sheet').hidden) { $('shNet').checked = true; $('shNet').onchange(); } };
 
 async function netTalk(a) {
-  N.at = a; N.msgs = []; N.live = null; N.state = 'look'; $('ntName').textContent = a.name; $('ntBy').textContent = [a.by && 'by ' + a.by, a.model].filter(Boolean).join(', '); $('ntSay').placeholder = `Ask ${a.name}`; go('nettalk'); ntPaint();
+  N.at = a; N.msgs = []; N.live = null; N.state = 'look'; $('ntName').textContent = a.name; $('ntBy').textContent = [a.by && 'by ' + a.by, nice(a.model)].filter(Boolean).join(', '); $('ntSay').placeholder = `Ask ${a.name}`; go('nettalk'); ntPaint();
   const c = await invoke('net_open', { link: a.link }).catch(() => null); if (N.at !== a) return; N.state = !c ? 'off' : c.price ? 'pay' : 'on'; ntPaint(); if (N.state === 'on') $('ntSay').focus(); return c;
 }
 function ntPaint() {

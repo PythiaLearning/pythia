@@ -38,7 +38,7 @@ pub fn run(url: String, me: String, also: Option<(String, Arc<AtomicBool>)>, out
         if w.send(Message::text(sub)).is_err() { nap(wait as f64); continue }
         let (mut ping, mut heard, born) = (Instant::now(), Instant::now(), Instant::now()); let (mut open, mut wide) = (false, false);
         'line: loop {
-            if stop.load(SeqCst) && queue.is_empty() { while let Ok(v) = out.try_recv() { let _ = w.send(Message::text(json!(["EVENT", v]).to_string())); } let _ = w.close(None); let _ = w.flush(); break }
+            if stop.load(SeqCst) && queue.is_empty() { while let Ok(v) = out.try_recv() { let _ = w.send(Message::text(json!(["EVENT", v]).to_string())); } break }
             loop { match out.try_recv() { Ok(v) => queue.push_back(v), Err(TryRecvError::Empty) => break, Err(TryRecvError::Disconnected) => { if queue.is_empty() && stop.load(SeqCst) { break 'line } break } } }
             while let Some(v) = queue.front() { if w.send(Message::text(json!(["EVENT", v]).to_string())).is_err() { break 'line } queue.pop_front(); }
             if let Some((to, w2)) = also.as_ref().filter(|a| open && a.1.load(SeqCst) != wide) { wide = w2.load(SeqCst); let m = if wide { json!(["REQ", "c", {"kinds": [KIND], "#p": [to], "since": crate::now().saturating_sub(5)}]) } else { json!(["CLOSE", "c"]) }; if w.send(Message::text(m.to_string())).is_err() { break } }
@@ -54,6 +54,8 @@ pub fn run(url: String, me: String, also: Option<(String, Arc<AtomicBool>)>, out
                 Err(_) => break,
             }
         }
+        // the last words are heard before the line is cut: a socket closed on something unread takes them with it
+        if stop.load(SeqCst) { let _ = w.close(None); let t = Instant::now(); while t.elapsed() < Duration::from_millis(900) { match w.read() { Err(Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {} Ok(_) => {} Err(_) => break } } }
         up.store(false, SeqCst); if born.elapsed().as_secs() > 60 { wait = 1 } nap(wait as f64 * 0.5); wait = (wait * 2).min(60);
     }
 }

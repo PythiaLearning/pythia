@@ -15,8 +15,8 @@ fn relay(lose: usize) -> (String, Arc<Mutex<Vec<String>>>) {
             loop {
                 while let Ok(v) = rx.try_recv() { if w.send(Message::text(json!(["EVENT", "p", v]).to_string())).is_err() { return } }
                 match w.read() { Ok(Message::Text(t)) => { let v: Value = serde_json::from_str(t.as_str()).unwrap();
-                        if v[0] == "REQ" { subs.lock().unwrap().push((v[2]["#p"][0].as_str().unwrap().into(), tx.clone())); w.send(Message::text(json!(["EOSE", "p"]).to_string())).unwrap(); }
-                        else if v[0] == "EVENT" { log.lock().unwrap().push(v.to_string()); let k = n.fetch_add(1, SeqCst); w.send(Message::text(json!(["OK", v[1]["id"], true, ""]).to_string())).unwrap(); if lose > 0 && k % lose == lose - 1 { continue } let to = v[1]["tags"][0][1].as_str().unwrap().to_string(); for (p, tx) in subs.lock().unwrap().iter() { if *p == to { let _ = tx.send(v[1].clone()); } } } }
+                        if v[0] == "REQ" { subs.lock().unwrap().push((v[2]["#p"][0].as_str().unwrap().into(), tx.clone())); if w.send(Message::text(json!(["EOSE", "p"]).to_string())).is_err() { return } }
+                        else if v[0] == "EVENT" { log.lock().unwrap().push(v.to_string()); let k = n.fetch_add(1, SeqCst); let _ = w.send(Message::text(json!(["OK", v[1]["id"], true, ""]).to_string())); if lose > 0 && k % lose == lose - 1 { continue } let to = v[1]["tags"][0][1].as_str().unwrap().to_string(); for (p, tx) in subs.lock().unwrap().iter() { if *p == to { let _ = tx.send(v[1].clone()); } } } }
                     Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {} Ok(_) => {} Err(_) => return }
             }
         });
