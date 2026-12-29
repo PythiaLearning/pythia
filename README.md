@@ -179,11 +179,11 @@ saying what it said, word by word (`Course` in `crates/core/src/lesson.rs`).
 | the same, in words it never saw | 0, then 24 of 25 | 0, then 24 of 25 |
 | On-chain words, as in the file | 18, then 23 of 25 | 12, then 18 of 25 |
 | the same, in words it never saw | 7, then 19 of 25 | 7, then 16 of 25 |
-| Pythia handbook, as in the file | 7, then 19 of 25 | 4, then 19 of 25 |
-| the same, in words it never saw | 5, then 13 of 25 | 2, then 13 of 25 |
+| Pythia handbook, as in the file | 7, then 21 of 25 | 4, then 19 of 25 |
+| the same, in words it never saw | 5, then 11 of 25 | 2, then 13 of 25 |
 | 5 lessons of one's own, after any of them | 5 of 5 | 5 of 5 |
 | 40 everyday questions, after any of them | 38, then 36 to 38 | 34, then 35 to 37 |
-| Time to learn one, four processor cores, no graphics card | 21 minutes (On-chain words); 29 in the app for Patient teacher, with the questions before and after | 7 to 11 minutes |
+| Time to learn one, four processor cores, no graphics card | 21 to 34 minutes | 7 to 11 minutes |
 
 Each skill was added alone to an AI that had five lessons of its own. After four skills in a row, Qwen2.5 0.5B still had its five
 lessons, 35 everyday questions of 40, and 19 to 25 of 25 in each skill as written in its file. More than four, or more than 25 lessons
@@ -191,7 +191,7 @@ in one, was not measured. Measured by `crates/gpu/examples/skills.rs`.
 
 What it does not do:
 
-- **It does not make a small model reliable.** Asked in other words, it misses a quarter to a half of the facts, and what it says then
+- **It does not make a small model reliable.** Asked in other words, it misses from a quarter to more than a half of the facts, and what it says then
   sounds just as sure.
 - **A manner is not knowledge.** On a subject that is in none of its lessons, Patient teacher keeps the manner and can lose the facts:
   asked about a volcano and a refrigerator, Qwen3 1.7B gave comparisons that were wrong, where it had them right before.
