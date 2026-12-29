@@ -12,6 +12,8 @@ fn fetch(url: &str) -> Res<Vec<u8>> {
     let r = ureq::AgentBuilder::new().redirects(0).timeout(std::time::Duration::from_secs(12)).build().get(url).call().map_err(|e| match e { ureq::Error::Status(404, _) => "There is no file at this link.".to_string(), _ => "GitHub cannot be reached. Check the connection, or open the skill from a file.".into() })?;
     if r.status() != 200 { return Err("There is no file at this link.".into()) } let mut b = vec![]; r.into_reader().take(skill::BYTES as u64 + 1).read_to_end(&mut b).map_err(|_| LOST.to_string())?; Ok(b)
 }
+/// A look at the open AI that never stands in the way of something else: nothing when it is at work.
+fn peek(st: &St) -> Option<MutexGuard<'_, Engine>> { match st.eng.try_lock() { Ok(e) => Some(e), Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()), _ => None } }
 fn book(l: &Loaded) -> Book { Book::read(l.run.as_deref().filter(|_| l.trained)) }
 
 /// The skills to pick from: those that came with this Pythia at once, then the list of the repository when it can be reached.
@@ -30,7 +32,7 @@ pub async fn skill_open(app: AppHandle, from: String, at: String) -> Res<Value> 
         };
         let s = Skill::read(&b)?; let st = app.state::<St>(); let mut has = false; let mut secs = None;
         // how long it takes here: what there is to read, by what this computer read in a second the last time it learned
-        if let Ok(_b) = Busy::take(&st.busy) { let e = st.lock(); if let Some(l) = e.cur.as_ref() { let k = book(l); has = k.skills.iter().any(|x| x.name == s.name); if let (Some(t), Ok(())) = (&l.tpl, l.m.can_learn()) {
+        if let Some(e) = peek(&st) { if let Some(l) = e.cur.as_ref() { let k = book(l); has = k.skills.iter().any(|x| x.name == s.name); if let (Some(t), Ok(())) = (&l.tpl, l.m.can_learn()) {
             let dev = resolve(&e.compute, l.m.n_params()); let c = Course::new(&l.tok, t, &s.said(), &k.said(), 512.min(l.m.cfg.max_pos))?; let (v, sure) = teach::pace(&data_dir(&app).join("pace.json"), &pace_key(l, dev), l.m.n_params(), dev != Dev::Cpu); secs = Some(json!({"secs": c.expected() as f64 / v, "sure": sure})) } } }
         Ok(json!({"skill": s.json(), "flags": s.flags(), "has": has, "time": secs}))
     }).await
@@ -95,7 +97,7 @@ pub async fn skill_remove(app: AppHandle, name: String) -> Res<Value> {
 #[tauri::command]
 pub async fn skill_mine(app: AppHandle) -> Res<Value> {
     blocking(move || {
-        let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let e = st.lock(); let Some(l) = e.cur.as_ref() else { return Ok(json!({"skills": [], "lessons": []})) }; let k = book(l);
+        let st = app.state::<St>(); let e = peek(&st).ok_or("busy")?; let Some(l) = e.cur.as_ref() else { return Ok(json!({"skills": [], "lessons": []})) }; let k = book(l);
         Ok(json!({"skills": k.skills.iter().map(|s| json!({"name": s.name, "by": s.by, "about": s.about, "lessons": s.lessons.len(), "skill": s.json(), "flags": s.flags()})).collect::<Vec<_>>(), "lessons": k.pairs(), "by": read_json(&data_dir(&app).join("shares").join("me.json")).unwrap_or_default()["by"]}))
     }).await
 }

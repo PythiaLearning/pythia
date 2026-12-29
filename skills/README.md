@@ -40,7 +40,8 @@ does the same. The file is plain JSON, and it can be written by hand:
 
 What teaches well: one fact for each answer, one or two short sentences, the subject named in the answer ("A gwei is one
 billionth of an ether", not "It is one billionth of an ether"), and lessons that do not look too much like each other. We tried 25 chess
-openings: they are so alike that Qwen3 1.7B gave the moves of one for another, and that skill is not here.
+openings: they are so alike that Qwen3 1.7B gave the moves of one for another. We also tried 25 false friends between French and
+English: asked in other words, Qwen2.5 0.5B did no better than before. Neither is here.
 
 ## What is refused, and what is said aloud
 

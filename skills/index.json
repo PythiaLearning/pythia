@@ -16,13 +16,6 @@
       "lessons": 25
     },
     {
-      "file": "french-false-friends.skill.json",
-      "name": "French false friends",
-      "by": "Pythia",
-      "about": "25 French words that look like an English word and mean something else.",
-      "lessons": 25
-    },
-    {
       "file": "pythia-handbook.skill.json",
       "name": "Pythia handbook",
       "by": "Pythia",
