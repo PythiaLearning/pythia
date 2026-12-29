@@ -4,6 +4,7 @@
   "name": "Pythia handbook",
   "by": "Pythia",
   "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
+  "kind": "facts",
   "price": null,
   "sources": [
     "The README of Pythia and the app itself, version 1.8"
@@ -221,12 +222,12 @@
     },
     {
       "q": "What is a skill in Pythia?",
-      "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
+      "a": "A skill is a small file of lessons that somebody wrote. When a question needs one of them, I read it and answer with it. I am not changed, and you can take a skill out at any time.",
       "also": [
         "How do skills work in Pythia?",
-        "What happens when I add a skill?",
+        "What happens when I add a skill in Pythia?",
         "What are skills in Pythia?",
-        "Can I undo a skill?"
+        "How do I take a skill out in Pythia?"
       ]
     },
     {
@@ -312,7 +313,7 @@
     },
     {
       "q": "What is inside a skill file in Pythia?",
-      "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
+      "a": "A skill is a small file of lessons that somebody wrote. When a question needs one of them, I read it and answer with it. I am not changed, and you can take a skill out at any time.",
       "has": [
         "lessons"
       ]

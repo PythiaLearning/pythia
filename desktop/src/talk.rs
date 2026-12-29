@@ -3,8 +3,9 @@
 //! Nothing in this file touches the network.
 
 use super::*;
-use pythia_core::{generate::{generate_in, Session}, lesson::{self, Course, Lessons}, skill::Book};
+use pythia_core::{generate::{generate_in, Session}, lesson::{self, Lessons}, skill::Book};
 use pythia_gpu::{teach::{self, Now}, GSession};
+use pythia_read::skill::{takes_a_manner, Deck, How};
 use serde_json::Value;
 
 /// The conversation the model has in mind, and whether the adapter was on when it read it.
@@ -12,7 +13,7 @@ use serde_json::Value;
 pub struct Mind { cpu: Option<Session>, gpu: Option<GSession>, adapter: bool, /** the chat whose documents were read before the question, and how far */ pub ahead: (String, usize) }
 
 #[derive(Deserialize)]
-pub struct ChatOpts { id: String, pub messages: Vec<Value>, #[serde(default)] pub system: String, pub max: usize, temperature: f32, top_p: f32, pub adapter: bool, #[serde(default)] seed: u64, /** the chat whose documents it is about, and the turn it is read from */ #[serde(default)] pub docs: String, #[serde(default)] pub from: usize }
+pub struct ChatOpts { id: String, pub messages: Vec<Value>, #[serde(default)] pub system: String, pub max: usize, temperature: f32, top_p: f32, pub adapter: bool, #[serde(default)] seed: u64, /** the chat whose documents it is about, and the turn it is read from */ #[serde(default)] pub docs: String, #[serde(default)] pub from: usize, /** the skills of this AI are read when a question needs them */ #[serde(default)] skills: bool, /** another answer to the same question */ #[serde(default)] again: bool }
 
 /// The prompt for `msgs`: the model's own chat template, or plain text for a model that only continues text.
 pub fn encode(l: &Loaded, system: &str, msgs: &[Value]) -> Res<Vec<u32>> {
@@ -65,7 +66,9 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         if opts.messages.last().map_or(true, |m| m["role"] != "user" || m["content"].as_str().map_or(true, |s| s.trim().is_empty())) { return Err("Write a message first.".into()) }
         let ad = opts.adapter && l.trained; let dev = l.ready(&e.compute)?;
         let ctx = l.context(dev);
-        let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let (ids, dropped) = fit(l, &opts.system, laid.as_ref().map_or(&opts.messages, |r| &r.1.said), ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);
+        let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let deck = if opts.skills && laid.is_none() && l.tpl.is_some() { Deck::open(l.at()) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(&opts.messages, How { own: opts.again || !opts.system.trim().is_empty(), manner: takes_a_manner(l.m.n_params()) })); let q = opts.messages.last().and_then(|m| m["content"].as_str()).unwrap_or("");
+        if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { return Ok(json!({"text": t, "doc": null, "skills": d.source(&f.used, q, t), "tokens": 0, "tok_s": 0.0, "wait": 0.0, "prompt": 0, "kept": 0, "dropped": 0, "context": ctx, "end": "done"})) }
+        let said = match (&laid, &found) { (Some(r), _) => &r.1.said, (_, Some(f)) => &f.said, _ => &opts.messages }; let (ids, dropped) = fit(l, &opts.system, said, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);
         let stops = l.stops();
         let s = Sampler { temperature: opts.temperature.max(0.0) * if laid.is_some() { 0.3 } else { 1.0 }, top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: if laid.is_some() { pythia_read::shelf::REPEAT } else { l.m.held_back() } };
 
@@ -83,7 +86,8 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         let secs = first.map_or(0.0, |f| f.elapsed().as_secs_f64()); let stopped = stop.load(Ordering::SeqCst); let text = l.tok.decode(&out, true);
         if let Some(f) = first { read::timed(&app, l, dev, ids.len() - kept, f.duration_since(t0).as_secs_f64()) }
         let doc = laid.map(|(s, r)| { let (src, from, bad) = s.source(&r.turns, &text, r.part); json!({"given": r.turns.last().map(|t| &t.given), "all": r.all, "src": src, "from": from, "bad": bad}) });
-        Ok(json!({"text": text, "doc": doc, "tokens": out.len(), "tok_s": if out.len() > 1 && secs > 0.0 { (out.len() - 1) as f64 / secs } else { 0.0 },
+        let from = deck.zip(found).map(|(d, f)| d.source(&f.used, q, &text));
+        Ok(json!({"text": text, "doc": doc, "skills": from, "tokens": out.len(), "tok_s": if out.len() > 1 && secs > 0.0 { (out.len() - 1) as f64 / secs } else { 0.0 },
             "wait": first.map_or(0.0, |f| f.duration_since(t0).as_secs_f64()), "prompt": ids.len(), "kept": kept, "dropped": dropped, "context": ctx,
             "end": if stopped { "stopped" } else if out.len() >= max { "length" } else { "done" }}))
     }).await
@@ -143,15 +147,7 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
     let tpl = l.tpl.as_ref().ok_or("This model has no chat template. Pick an Instruct model.")?;
     let resume = opts.resume && l.trained && l.m.lora_r > 0;
     let before = l.run.as_ref().filter(|_| resume).and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default();
-    let rows = lesson::rows(&before, e.data.iter().filter(|s| s.jsonl).map(|s| s.text.as_str()));
-    // an AI that has skills goes over them too, or a few answers of its own would wipe them out
-    let mut book = Book::read(l.run.as_deref().filter(|_| resume));
-    if !book.skills.is_empty() {
-        let title = next_title(l.title.as_deref(), &l.name, &e.data); let had = book.own.clone(); let (old, mut new): (Vec<Value>, Vec<Value>) = rows.iter().cloned().partition(|r| had.lines().any(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v == *r))); if new.is_empty() { new = rows.clone() }
-        let one = |r: &[Value]| Book { own: r.iter().map(|r| r.to_string() + "\n").collect(), skills: vec![] }.said(); let mut known = one(&old); known.extend(Book { own: String::new(), skills: book.skills.clone() }.said()); book.own = rows.iter().map(|r| r.to_string() + "\n").collect(); let c = e.compute.clone();
-        return study(app, st, l, &c, Study { new: one(&new), old: known, book: &book, title, part: true }).map(|r| r.unwrap_or_default());
-    }
-    let mut ls = Lessons::new(&l.tok, tpl, &rows, opts.seq.clamp(64, l.m.cfg.max_pos), false)?;
+    let rows = lesson::rows(&before, e.data.iter().filter(|s| s.jsonl).map(|s| s.text.as_str())); let mut ls = Lessons::new(&l.tok, tpl, &rows, opts.seq.clamp(64, l.m.cfg.max_pos), false)?;
     let title = next_title(if resume { l.title.as_deref() } else { None }, &l.name, &e.data);
 
     if !resume { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
@@ -175,32 +171,12 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
     let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
     let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); let n = ls.n; let secs = t0.elapsed().as_secs_f64();
     io::save_adapter_dir(&l.m, &l.name, &out)?;
-    fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok();
-    write_json(&out.join("train_log.json"), &json!({"title": title, "base": l.dir, "from": if resume { from.clone() } else { String::new() }, "device": dev_label(dev), "lessons": n, "base_val": v0, "best_val": v1, "steps": step, "secs": secs})).ok();
+    fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok(); Book::read(Path::new(&from)).write(&out).ok();
+    write_json(&out.join("train_log.json"), &json!({"title": title, "base": l.dir, "device": dev_label(dev), "lessons": n, "base_val": v0, "best_val": v1, "steps": step, "secs": secs})).ok();
     l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(title.clone()); share::opened(app, &share::id(l), resume.then_some(&from[..]));
     let r = json!({"phase": "done", "base_val": v0, "best_val": v1, "steps": step, "stopped": stopped, "held": false, "lessons": n, "title": title, "out": out, "secs": secs});
     app.emit("train", r.clone()).ok(); Ok(r)
 }
-
-/// What to learn on top of what is there, what to go over meanwhile, and what the result was taught in all.
-pub struct Study<'a> { pub new: Vec<Vec<Value>>, pub old: Vec<Vec<Value>>, pub book: &'a Book, pub title: String, /** half of it is worth keeping when it is stopped */ pub part: bool }
-/// Learn it and keep the result as a new version. None when it was stopped and nothing was kept: the AI is as it was.
-pub fn study(app: &AppHandle, st: &St, l: &mut Loaded, compute: &Compute, s: Study) -> Res<Option<Value>> {
-    l.m.can_learn()?; let t0 = Instant::now(); let mut c = Course::new(&l.tok, l.tpl.as_ref().ok_or("This model has no chat template. Pick an Instruct model.")?, &s.new, &s.old, 512.min(l.m.cfg.max_pos))?; let from = share::id(l); let on_top = l.trained && l.m.lora_r > 0;
-    if !on_top { l.m.remove_lora(); l.m.add_lora(16, 32.0, &TARGETS, 0) } l.off_gpu(); let dev = resolve(compute, l.m.n_params()); if dev == Dev::Cpu { l.m.materialize()? } let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
-    app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": 0, "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": c.tokens, "held": false})).ok(); l.m.lora_on = true;
-    let lr = teach::rate(l.m.n_params()); let r = teach::study(&mut l.m, &mut gm, &mut c, lr, |step, done, secs| {
-        app.emit("train", json!({"phase": "step", "step": step, "steps": step, "loss": 0.0, "ema": 0.0, "done": done, "secs": secs, "left": if done > 0.08 && secs > 5.0 { secs / done as f64 * (1.0 - done as f64) } else { 0.0 }, "tok_s": 0.0})).ok(); !st.stop.load(Ordering::SeqCst)
-    });
-    if r.stopped && !(s.part && r.steps > 0) { drop(gm); l.m.remove_lora(); if let Some(d) = l.run.as_ref().filter(|_| on_top) { io::load_adapter_dir(&mut l.m, d)? } return Ok(None) }
-    if !r.stopped { teach::paced(&data_dir(app).join("pace.json"), &pace_key(l, dev), r.tokens as f64 / r.secs.max(0.1)) }
-    let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
-    let out = runs_dir(app).join(format!("{}-{}", slug.trim_matches('-'), stamp())); io::save_adapter_dir(&l.m, &l.name, &out)?; s.book.write(&out)?; let (first, last) = c.level(); let known = c.count().0; let secs = t0.elapsed().as_secs_f64();
-    write_json(&out.join("train_log.json"), &json!({"title": s.title, "base": l.dir, "from": if on_top { from.clone() } else { String::new() }, "device": dev_label(dev), "lessons": s.new.len(), "base_val": first, "best_val": last, "steps": r.steps, "secs": secs}))?;
-    l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(s.title.clone()); share::opened(app, &share::id(l), on_top.then_some(&from[..]));
-    let r = json!({"phase": "done", "base_val": first, "best_val": last, "steps": r.steps, "stopped": r.stopped, "held": false, "lessons": s.new.len(), "known": known, "old": s.old.len(), "lost": c.lost(), "title": s.title, "out": out, "secs": secs}); app.emit("train", r.clone()).ok(); Ok(Some(r))
-}
-pub fn pace_key(l: &Loaded, d: Dev) -> String { format!("{} {}", l.name, if d == Dev::Cpu { "processor" } else { "card" }) }
 
 // ---------- versions trained here ----------
 

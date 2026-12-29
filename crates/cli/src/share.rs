@@ -3,17 +3,19 @@ use crate::*;
 use pythia_core::generate::Session;
 use pythia_gpu::GSession;
 use pythia_link::{card::{self, Card}, guest::Guest, host::{self, Host, Limits, Maker}, network, pay::{self, Pay}, seal::Key, watch::Watch, RELAYS};
+use pythia_read::skill::{takes_a_manner, Deck, How};
 use serde_json::{json, Value};
 use std::{sync::{Arc, Mutex}, time::Duration};
 
 struct Mine { tok: Tokenizer, m: Model, gm: Option<GpuModel>, se: Session, gs: Option<GSession> }
-struct Shared { x: Mutex<Mine>, tpl: ChatTemplate, stop: Vec<u32>, max_pos: usize, held: f32, max: usize, temp: f32, card: Card, pay: Option<Arc<Mutex<Pay>>> }
+struct Shared { x: Mutex<Mine>, /** its skills are public files, and it answers with them */ deck: Option<Arc<Deck>>, tpl: ChatTemplate, stop: Vec<u32>, max_pos: usize, held: f32, max: usize, temp: f32, card: Card, pay: Option<Arc<Mutex<Pay>>> }
 
 impl Maker for Shared {
     fn hello(&self) -> Option<Value> { let c = &self.card; Some(json!({"name": c.name, "by": c.by, "hello": c.hello, "model": c.model, "price": self.pay.as_ref().map(|p| pay::lock(p).terms())})) }
     fn may(&self, guest: &str, m: &Value, take: bool) -> Option<Value> { pay::gate(self.pay.as_deref()?, guest, m, take) }
     fn answer(&self, turns: &[Value], on: &mut dyn FnMut(&str) -> bool) -> Result<Value, String> {
         let mut x = self.x.lock().unwrap_or_else(|e| e.into_inner()); let Mine { tok, m, gm, se, gs } = &mut *x; let mut from = 0;
+        let found = self.deck.as_ref().and_then(|d| d.lay(turns, How { own: !self.card.system.is_empty(), manner: takes_a_manner(m.n_params()) })); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) } let turns = found.as_ref().map_or(turns, |f| &f.said);
         let ids = loop {
             let mut v: Vec<Value> = turns[from..].to_vec(); if !self.card.system.is_empty() { v.insert(0, json!({"role": "system", "content": self.card.system})) }
             let ids = tok.encode(&self.tpl.render(&Value::Array(v), None, true)?, false); if ids.len() + 64 < self.max_pos { break ids }
@@ -52,7 +54,7 @@ pub fn share(a: &Args) {
     if let Some(p) = &pay { println!("Each answer costs {}, paid to {}.", pay::lock(p).price_text(), a.s("pay-to").unwrap()) }
     let open = a.has("network"); if open { if let Err(e) = network::fit(&card.name, &card.by, &card.hello) { die(&e) } println!("It is on the network: anyone can find it, at pythialearning.fun/#/network or with  pythia network , and what they ask is answered here.") }
     println!("It answers while this window is open. Ctrl+C stops it.");
-    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), tpl, stop, max_pos, held, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
+    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), deck: Deck::open(a.s("adapter").map_or(dir.as_path(), Path::new)), tpl, stop, max_pos, held, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
     loop { std::thread::sleep(Duration::from_secs(1)); let s = h.stats(); let now = format!("{} relays · {} visitors · {} questions{}", s.relays, s.visitors, s.questions, if s.waiting > 0 { format!(" · {} waiting", s.waiting) } else { String::new() }); if now != last { eprintln!("{now}"); last = now } }
 }
 

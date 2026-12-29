@@ -3254,6 +3254,7 @@ dependencies = [
  "bytemuck",
  "pollster",
  "pythia-core",
+ "pythia-read",
  "serde_json",
  "wgpu",
 ]

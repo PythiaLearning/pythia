@@ -10,6 +10,7 @@ use pythia_core::{
     generate::{generate, Sampler},
     model::{Grads, Model, Ws, TARGETS},
     safetensors::Dt,
+    skill::Book,
     train::{evaluate_data, lr_at, sample_data, AdamW, Data},
     util::Rng,
     Tokenizer,
@@ -43,6 +44,8 @@ type Res<T> = Result<T, String>;
 
 struct Loaded { dir: PathBuf, name: String, m: Model, tok: Tokenizer, tpl: Option<ChatTemplate>, gpu: Option<GpuModel>, run: Option<PathBuf>, trained: bool, title: Option<String>, mind: Mind, /** what visitors of a shared AI are saying to it */ visitor: Mind }
 impl Loaded {
+    /// The folder of this AI: the version it is, or the model as it was downloaded.
+    fn at(&self) -> &Path { self.run.as_ref().unwrap_or(&self.dir) }
     /// Forget the copy on the graphics card, and the conversation that was read with it.
     fn off_gpu(&mut self) { self.gpu = None; self.mind = Mind::default(); self.visitor = Mind::default() }
     /// The tokens that end an answer.
@@ -396,7 +399,7 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
         if data.val.len() < 2 { return Err("Not enough text to keep a held-out part for measuring progress. Add a little more.".into()) }
 
         let title = next_title(if opts.resume && l.trained { l.title.as_deref() } else { None }, &l.name, &e.data);
-        let from = share::id(l); let on_top = opts.resume && l.trained; let known = pythia_core::skill::Book::read(l.run.take().as_deref().filter(|_| on_top));
+        let from = share::id(l); let known = l.run.take().filter(|_| opts.resume && l.trained).and_then(|r| fs::read(r.join("lessons.jsonl")).ok());
         if !(opts.resume && l.trained && l.m.lora_r > 0) { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
         l.off_gpu(); l.trained = false; l.title = None;
         let dev = resolve(&e.compute, l.m.n_params());
@@ -441,8 +444,9 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
         match best_p { Some(bp) => { for (k, &i) in trainable.iter().enumerate() { l.m.p[i] = bp[k].clone() } if let Some(gg) = gm.as_ref() { gg.upload_trainable(&l.m) } }
             None => if let Some(gg) = gm.as_ref() { gg.download_trainable(&mut l.m) } }
         io::save_adapter_dir(&l.m, &l.name, &out)?;
-        known.write(&out).ok(); // what its chats and its skills taught it stays on the list
-        fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": l.dir, "from": if on_top { from.clone() } else { String::new() }, "device": dev_label(dev), "base_val": v0, "best_val": best, "log": log})).unwrap()).ok();
+        if let Some(b) = known { fs::write(out.join("lessons.jsonl"), b).ok(); } // what its chats taught it stays on the list, and its skills stay with it
+        Book::read(Path::new(&from)).write(&out).ok();
+        fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": l.dir, "device": dev_label(dev), "base_val": v0, "best_val": best, "log": log})).unwrap()).ok();
         l.gpu = gm; l.trained = true; l.run = Some(out.clone()); l.title = Some(title.clone()); share::opened(&app, &share::id(l), opts.resume.then_some(&from[..]));
         let r = json!({"phase": "done", "base_val": v0, "best_val": best, "steps": step, "stopped": stopped, "held": true, "title": title, "out": out, "secs": t0.elapsed().as_secs_f64()});
         app.emit("train", r.clone()).ok(); Ok(r)
@@ -636,9 +640,9 @@ fn main() {
         // while Pyth is on the screen, closing the window leaves him there: he opens it again, or is switched off
         .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e { if w.label() == "main" && w.app_handle().get_webview_window("pyth").is_some() { w.hide().ok(); api.prevent_close(); } } else if let tauri::WindowEvent::Moved(p) = e { if w.label() == "pyth" { pyth::moved(w.app_handle(), p.x, p.y) } });
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_network, around::net_list, around::net_open, around::net_ask, around::net_halt, around::net_close, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run, read::read_add, read::read_drop, read::read_show, read::read_ahead, skill::skill_shelf, skill::skill_open, skill::skill_add, skill::skill_back, skill::skill_remove, skill::skill_mine, skill::skill_save]).setup(|app| { pyth::start(app.handle()); Ok(()) });
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_network, around::net_list, around::net_open, around::net_ask, around::net_halt, around::net_close, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run, read::read_add, read::read_drop, read::read_show, read::read_ahead, skill::skill_shelf, skill::skill_open, skill::skill_add, skill::skill_remove, skill::skill_mine, skill::skill_try, skill::skill_save]).setup(|app| { pyth::start(app.handle()); Ok(()) });
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_network, around::net_list, around::net_open, around::net_ask, around::net_halt, around::net_close, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run, read::read_add, read::read_drop, read::read_show, read::read_ahead, skill::skill_shelf, skill::skill_open, skill::skill_add, skill::skill_back, skill::skill_remove, skill::skill_mine, skill::skill_save,
+    let b = b.invoke_handler(tauri::generate_handler![hardware, set_compute, list_models, open_model, warm, download_model, download_stop, add_data, clear_data, train, stop, generate_text, export_model, save_card, save_film, studio_save, pc_test, post_on_x, share::share_ready, share::share_start, share::share_stop, share::share_state, share::share_network, around::net_list, around::net_open, around::net_ask, around::net_halt, around::net_close, share::share_read, share::share_file, share::share_open, share::open_page, coin::coin_wanted, coin::coin_names, coin::coin_key, coin::coin_check, coin::coin_launch, coin::coin_at, pyth::skin_get, pyth::skin_wallet, pyth::skin_set, status, talk::chat, talk::chats, talk::chat_get, talk::chat_put, talk::chat_delete, talk::add_lessons, tokens::tokens, tokens::token_check, tokens::token_open, tokens::token_forget, tokens::token_rule, tokens::token_call, tokens::token_key, pyth::pyth_get, pyth::pyth_set, pyth::pyth_size, pyth::pyth_open, pyth::pyth_copied, pyth::deck, pyth::deck_make, pyth::deck_call, talk::rename_run, read::read_add, read::read_drop, read::read_show, read::read_ahead, skill::skill_shelf, skill::skill_open, skill::skill_add, skill::skill_remove, skill::skill_mine, skill::skill_try, skill::skill_save,
         selftest::selftest_log, selftest::selftest_eval, selftest::selftest_copy, selftest::selftest_pyth, selftest::selftest_env, selftest::selftest_text, selftest::selftest_dir, selftest::selftest_shot, selftest::selftest_done])
         .setup(|app| { pyth::start(app.handle()); selftest::start(app); Ok(()) });
     b.run(tauri::generate_context!()).expect("could not start Pythia");

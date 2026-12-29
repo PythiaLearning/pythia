@@ -1,6 +1,7 @@
 //! `pythia` on its own: the whole thing in a terminal. Pick a model, talk to it, correct it, and it learns.
 //! What has been said scrolls up like any terminal output; only the last few lines (what is being written,
 //! the box, the hints) are redrawn. The model runs on its own thread, see `brain`.
+use pythia_read::skill::Deck;
 use crate::brain::{self, Ask, Card, Choice, Compute, Kind, Tell};
 use crossterm::{cursor, event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, queue, terminal};
 use pythia_agent::{chain::{self, Report}, judge};
@@ -322,12 +323,12 @@ impl App {
             Tell::CheckFailed(e) => { self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; self.note(&e, HOT) }
             Tell::Token { text, tokens, rate } => { self.text = text; self.tokens = tokens; self.rate = rate; self.flow(false) }
             Tell::Said { text, rate, used, dropped, cut, stopped, doc } => {
-                if doc.is_object() { self.from = dropped; if let Some(q) = self.msgs.last_mut() { q.given = doc["given"].clone() } }
+                let skill = doc["skill"].clone(); let doc = if skill.is_object() { Value::Null } else { doc }; if doc.is_object() { self.from = dropped; if let Some(q) = self.msgs.last_mut() { q.given = doc["given"].clone() } }
                 self.text = text; self.rate = rate; self.flow(true); self.used = used; let by = if self.base { self.card.base.clone() } else { self.card.name.clone() };
-                let mut n = format!("    {:.0} tokens a second", rate); if self.base { n.push_str(" · before training") } if cut { n.push_str(" · cut at the length limit") } if stopped { n.push_str(" · stopped") } if dropped > 0 { n.push_str(" · the oldest messages no longer fit") }
-                let w = self.width() - 4; if let Some(t) = doc["src"].as_str().filter(|t| !t.is_empty()) { for (i, x) in wrap(t, w).into_iter().enumerate() { let l = self.sc.p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(FAINT), false), (&x, Some(DIM), false)]); self.say(l) } }
+                let mut n = if rate > 0.0 { format!("    {rate:.0} tokens a second") } else { "    ".into() }; if self.base { n.push_str(" · before training") } if cut { n.push_str(" · cut at the length limit") } if stopped { n.push_str(" · stopped") } if dropped > 0 { n.push_str(" · the oldest messages no longer fit") }
+                let w = self.width() - 4; let from = if skill.is_object() { Some(Deck::line(&skill)) } else { doc["src"].as_str().filter(|t| !t.is_empty()).map(String::from) }; if let Some(t) = &from { for (i, x) in wrap(t, w).into_iter().enumerate() { let l = self.sc.p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(FAINT), false), (&x, Some(DIM), false)]); self.say(l) } }
                 if let Some(b) = doc["bad"].as_array().filter(|b| !b.is_empty()) { let b: Vec<&str> = b.iter().filter_map(|x| x.as_str()).collect(); let t = format!("Not in what it read: {}. The model came up with {}.", b.join(", "), if b.len() > 1 { "these numbers" } else { "this number" }); for x in wrap(&t, w) { let l = self.sc.p.line(&[("    ", None, false), (&x, Some(HOT), false)]); self.say(l) } }
-                let l = self.sc.p.line(&[(&n, Some(FAINT), false)]); self.say(l); self.say(Line::default()); let text = self.text.trim().to_string(); let mut a = json!({"content": text, "by": by, "base": self.base, "tok_s": rate, "end": if stopped { "stopped" } else if cut { "cut" } else { "done" }}); if doc.is_object() { for k in ["src", "from", "bad"] { a[k] = doc[k].clone() } } self.msgs.push(Msg { user: false, text, alts: vec![a], at: 0, done: false, given: Value::Null }); self.mode = Mode::Idle; self.store(); if std::mem::take(&mut self.queued) { self.enter() }
+                let l = self.sc.p.line(&[(&n, Some(FAINT), false)]); self.say(l); self.say(Line::default()); let text = self.text.trim().to_string(); let mut a = json!({"content": text, "by": by, "base": self.base, "tok_s": rate, "end": if stopped { "stopped" } else if cut { "cut" } else { "done" }}); if doc.is_object() { for k in ["src", "from", "bad"] { a[k] = doc[k].clone() } } if skill.is_object() { a["skill"] = skill } self.msgs.push(Msg { user: false, text, alts: vec![a], at: 0, done: false, given: Value::Null }); self.mode = Mode::Idle; self.store(); if std::mem::take(&mut self.queued) { self.enter() }
             }
             Tell::Opened(d) => {
                 self.mode = Mode::Idle; self.docs.retain(|x| x["n"] != d["n"]); let s = |k: &str| d[k].as_str().unwrap_or("").to_string(); let t = format!("**{}**, {}. Ask about it{}{}", s("name"), s("size"), if self.card.chat { ", or try: sum it up in five lines." } else { "." }, if s("note").is_empty() { String::new() } else { format!("\n{}", s("note")) }); self.note(&t, GREEN); self.docs.push(d); self.store();

@@ -1,17 +1,17 @@
 //! Optimizer, data preparation and the training loop.
 use crate::{model::*, tokenizer::Tokenizer, util::Rng};
 
-pub struct AdamW { pub m: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub t: u32, pub b1: f32, pub b2: f32, pub eps: f32, pub wd: f32, pub clip: f32, /** how many passes were added up in the gradients: their mean counts */ pub of: f32 }
+pub struct AdamW { pub m: Vec<Vec<f32>>, pub v: Vec<Vec<f32>>, pub t: u32, pub b1: f32, pub b2: f32, pub eps: f32, pub wd: f32, pub clip: f32 }
 impl AdamW {
     pub fn new(m: &Model, wd: f32) -> AdamW {
         let z = |_: ()| m.p.iter().zip(&m.train).map(|(p, &t)| if t { vec![0.0; p.len()] } else { vec![] }).collect::<Vec<_>>();
-        AdamW { m: z(()), v: z(()), t: 0, b1: 0.9, b2: 0.999, eps: 1e-8, wd, clip: 1.0, of: 1.0 }
+        AdamW { m: z(()), v: z(()), t: 0, b1: 0.9, b2: 0.999, eps: 1e-8, wd, clip: 1.0 }
     }
     /// Returns the gradient norm before clipping.
     pub fn step(&mut self, model: &mut Model, g: &Grads, lr: f32) -> f32 {
         self.t += 1;
         let mut ss = 0f64; for x in &g.g { for v in x { ss += (*v as f64) * (*v as f64) } }
-        let norm = ss.sqrt() as f32; let cl = if self.clip > 0.0 && norm > self.clip * self.of { self.clip / norm } else { 1.0 / self.of };
+        let norm = ss.sqrt() as f32; let cl = if self.clip > 0.0 && norm > self.clip { self.clip / norm } else { 1.0 };
         let (c1, c2) = (1.0 / (1.0 - self.b1.powi(self.t as i32)), 1.0 / (1.0 - self.b2.powi(self.t as i32)));
         for i in 0..model.p.len() {
             if !model.train[i] { continue; }
@@ -128,12 +128,6 @@ pub fn likeliest(logits: &[f32], k: usize) -> Vec<(u32, f32)> {
     i.into_iter().zip(e).map(|(t, x)| (t, x / z)).collect()
 }
 
-/// The `k` highest scores as (token, share of the whole vocabulary): what the others share is what is missing to 1.
-pub fn shares(logits: &[f32], k: usize) -> Vec<(u32, f32)> {
-    let mx = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max); let z: f64 = logits.iter().map(|x| ((x - mx) as f64).exp()).sum(); let k = k.clamp(1, logits.len()); let mut i: Vec<u32> = (0..logits.len() as u32).collect();
-    if k < i.len() { i.select_nth_unstable_by(k - 1, |a, b| logits[*b as usize].total_cmp(&logits[*a as usize])); i.truncate(k) } i.into_iter().map(|t| (t, (((logits[t as usize] - mx) as f64).exp() / z) as f32)).collect()
-}
-
 /// Everyday conversations a model goes over while it learns a few lessons, so that the rest of what it
 /// knows stays where it is. Nothing in their text is learned: before the lessons, the model says what it
 /// would answer at every step of them, and each training step asks it to still say that. The targets are
@@ -228,30 +222,5 @@ mod tests {
         let (mut x, mut y, mut rng, mut seen) = (vec![], vec![], Rng::new(5), vec![0usize; 50]); let mut n = 0;
         for _ in 0..4000 { x.clear(); y.clear(); r.add(1, 14, &mut rng, &mut x, &mut y); assert_eq!((x.len(), y.len()), (14, 14)); assert!(y[12] == -1 && y[0] == -1); if x[0] == 0 { n += 1; seen[y[4] as usize] += 1 } }
         for (t, p) in &was[4][..5] { assert!((seen[*t as usize] as f32 / n as f32 - p).abs() < 0.03) }
-    }
-    #[test]
-    fn a_whole_answer_pulls_back_to_what_the_model_said() {
-        let cfg = Cfg::from_json(r#"{"hidden_size":64,"intermediate_size":128,"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"vocab_size":300,"max_position_embeddings":128}"#).unwrap();
-        let mut m = Model::random(cfg, 3); m.add_lora(4, 8.0, &TARGETS, 1); let mut ws = Ws::new(); let ids: Vec<u32> = (0..12).map(|i| i * 7 % 300).collect(); let y: Vec<i32> = (0..12).map(|i| if i % 3 == 0 { -1 } else { 0 }).collect();
-        let was = m.after(&ids, 1, 12, &mut ws, |r| shares(r, 64)); assert!(was.iter().all(|q| { let s: f32 = q.iter().map(|x| x.1).sum(); q.len() == 64 && s > 0.2 && s < 0.999 }));
-        let mut g = Grads::new(&m); let ask = |m: &Model, ws: &mut Ws, g: Option<&mut Grads>| m.texts(&[Text { x: &ids, y: &y, soft: Some(&was), counts: 1.0 }], ws, g)[0] as f64; let size = |g: &Grads| g.g.iter().flatten().map(|x| x * x).sum::<f32>().sqrt();
-        // nothing moves where it still says the same
-        let l = ask(&m, &mut ws, Some(&mut g)); assert!(l.abs() < 1e-5 && size(&g) < 1e-5, "{l} {}", size(&g));
-        // it says something else now: the loss is the distance to what it said, and the gradient is its slope
-        for i in 0..m.p.len() { if m.train[i] && m.names[i].contains("lora_B") { for (k, x) in m.p[i].iter_mut().enumerate() { *x = ((k * 37 % 11) as f32 - 5.0) * 0.02 } } } g.zero(); let l = ask(&m, &mut ws, Some(&mut g)); assert!(l > 1e-3, "{l}");
-        for i in (0..m.p.len()).filter(|&i| m.train[i]).step_by(5) { let k = (0..m.p[i].len()).max_by(|a, b| g.g[i][*a].abs().total_cmp(&g.g[i][*b].abs())).unwrap(); let (x, h) = (m.p[i][k], 1e-2); m.p[i][k] = x + h; let a = ask(&m, &mut ws, None); m.p[i][k] = x - h; let b = ask(&m, &mut ws, None); m.p[i][k] = x; let slope = ((a - b) / (2.0 * h as f64)) as f32; assert!((slope - g.g[i][k]).abs() < 0.05 * slope.abs().max(1e-3), "{}: {slope} {}", m.names[i], g.g[i][k]) }
-        // steps go back to it
-        let mut opt = AdamW::new(&m, 0.0); for _ in 0..60 { g.zero(); ask(&m, &mut ws, Some(&mut g)); opt.step(&mut m, &g, 3e-3); } assert!(ask(&m, &mut ws, None) < l * 0.2);
-    }
-    #[test]
-    fn texts_of_any_length_go_together() {
-        let cfg = Cfg::from_json(r#"{"hidden_size":64,"intermediate_size":128,"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"vocab_size":300,"max_position_embeddings":128}"#).unwrap();
-        let mut m = Model::random(cfg, 3); m.add_lora(4, 8.0, &TARGETS, 1); for i in 0..m.p.len() { if m.train[i] && m.names[i].contains("lora_B") { for (k, x) in m.p[i].iter_mut().enumerate() { *x = ((k * 37 % 11) as f32 - 5.0) * 0.02 } } } let mut ws = Ws::new();
-        let ids = |n: usize| -> Vec<u32> { (0..n).map(|i| (i * 7 + n) as u32 % 300).collect() }; let y = |n: usize| -> Vec<i32> { (0..n).map(|i| if i % 3 == 0 { -1 } else { (i * 5 % 300) as i32 }).collect() }; let (a, b, c) = (ids(9), ids(30), ids(17)); let (ya, yb, yc) = (y(9), y(30), y(17)); let was: Vec<_> = (0..30).map(|i| vec![(i, 0.5), (i + 40, 0.3)]).collect();
-        let v = [Text { x: &a, y: &ya, soft: None, counts: 1.0 }, Text { x: &b, y: &yb, soft: Some(&was), counts: 3.0 }, Text { x: &c, y: &yc, soft: None, counts: 1.0 }]; let (mut g, mut h) = (Grads::new(&m), Grads::new(&m));
-        let l = m.texts(&v, &mut ws, Some(&mut g)); let one: Vec<f32> = v.iter().map(|t| m.texts(&[*t], &mut ws, Some(&mut h))[0]).collect(); for (x, y) in l.iter().zip(&one) { assert!((x - y).abs() < 1e-4, "{l:?} {one:?}") } for (a, b) in g.g.iter().flatten().zip(h.g.iter().flatten()) { assert!((a - b).abs() < 1e-4) }
-        // and a text alone is an ordinary pass
-        let mut k = Grads::new(&m); let (s, n) = m.forward_backward(&a, &ya, 1, 9, &mut ws, Some(&mut k)); assert!((s / n as f64 - l[0] as f64).abs() < 1e-4); h.zero(); m.texts(&v[..1], &mut ws, Some(&mut h)); for (a, b) in k.g.iter().flatten().zip(h.g.iter().flatten()) { assert!((a - b).abs() < 1e-5) }
-        assert_eq!(Model::batches(&[150, 70, 66, 65, 60, 45]), [0..1, 1..6]); assert_eq!(Model::batches(&[60, 58]), [0..2]); assert!(Model::batches(&[]).is_empty());
     }
 }

@@ -4,6 +4,7 @@
   "name": "On-chain words",
   "by": "Pythia",
   "about": "25 words of on-chain finance, each in one plain sentence. No advice, only what the words mean.",
+  "kind": "facts",
   "price": null,
   "sources": [
     "Definitions: the glossary of ethereum.org (MIT)",

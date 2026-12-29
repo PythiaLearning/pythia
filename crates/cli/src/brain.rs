@@ -1,9 +1,9 @@
 //! The model on its own thread, for the terminal app: opening, answering, learning, exporting. It shares
 //! its folders with the desktop app, so models, trained versions and chats are the same in both.
-use pythia_core::{chat::ChatTemplate, generate::{generate_in, Sampler, Session}, gguf, io, lesson::{self, Course, Lessons}, model::*, skill::Book, tokenizer::Tokenizer, Res};
+use pythia_core::{chat::ChatTemplate, generate::{generate_in, Sampler, Session}, gguf, io, lesson::{self, Lessons}, model::*, skill::Book, tokenizer::Tokenizer, Res};
 use pythia_agent::{chain::{self, Report, Rules}, judge::Desk};
 use pythia_gpu::{teach::{self, Now}, GSession, GpuModel, WFmt};
-use pythia_read::shelf::{self, Room, Shelf};
+use pythia_read::{shelf::{self, Room, Shelf}, skill::{takes_a_manner, Deck, How}};
 use serde_json::{json, Value};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, mpsc::{Receiver, Sender}, Arc}, time::{Instant, SystemTime, UNIX_EPOCH}};
 
@@ -24,7 +24,7 @@ pub fn home() -> PathBuf {
     let d = if cfg!(windows) { v("APPDATA").unwrap_or_else(|| h.join("AppData").join("Roaming")) } else if cfg!(target_os = "macos") { h.join("Library").join("Application Support") } else { v("XDG_DATA_HOME").unwrap_or_else(|| h.join(".local").join("share")) };
     d.join("ai.pythia.desktop")
 }
-pub fn read_json(p: &Path) -> Value { fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null) }
+fn read_json(p: &Path) -> Value { fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null) }
 fn mb(d: &Path) -> f64 { fs::read_dir(d).map(|it| it.flatten().filter_map(|e| fs::metadata(e.path()).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum::<u64>() as f64 / 1e6).unwrap_or(0.0) }
 pub fn size(mb: f64) -> String { if mb >= 1000.0 { format!("{:.1} GB", mb / 1000.0) } else { format!("{mb:.0} MB") } }
 fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
@@ -107,11 +107,11 @@ pub fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) 
 
 /// `None` leaves the choice to the size of the model and the graphics card.
 #[derive(Clone, Copy)] pub struct Compute { pub gpu: Option<bool>, pub fmt: Option<WFmt> }
-pub struct Open { pub dir: PathBuf, pub name: String, pub title: Option<String>, pub m: Model, pub tok: Tokenizer, pub tpl: Option<ChatTemplate>, pub gm: Option<GpuModel>, pub run: Option<PathBuf>, se: Option<Session>, gs: Option<GSession>, base: bool, device: String }
+struct Open { dir: PathBuf, name: String, title: Option<String>, m: Model, tok: Tokenizer, tpl: Option<ChatTemplate>, gm: Option<GpuModel>, run: Option<PathBuf>, se: Option<Session>, gs: Option<GSession>, base: bool, device: String }
 impl Open {
-    pub fn card(&self) -> Card { Card { name: self.title.clone().unwrap_or_else(|| short(&self.name)), base: short(&self.name), params: self.m.n_params(), context: self.gm.as_ref().map_or(self.m.cfg.max_pos, |g| g.context()), device: self.device.clone(), trained: self.run.is_some(), chat: self.tpl.is_some(), layers: self.m.cfg.layers, dir: self.run.clone().unwrap_or_else(|| self.dir.clone()) } }
+    fn card(&self) -> Card { Card { name: self.title.clone().unwrap_or_else(|| short(&self.name)), base: short(&self.name), params: self.m.n_params(), context: self.gm.as_ref().map_or(self.m.cfg.max_pos, |g| g.context()), device: self.device.clone(), trained: self.run.is_some(), chat: self.tpl.is_some(), layers: self.m.cfg.layers, dir: self.run.clone().unwrap_or_else(|| self.dir.clone()) } }
     /// Put the weights where they will be used, adapter included.
-    pub fn place(&mut self, c: Compute) -> Res<()> {
+    fn place(&mut self, c: Compute) -> Res<()> {
         self.gm = None; self.se = None; self.gs = None; let p = self.m.n_params(); let info = if c.gpu == Some(false) { None } else { pythia_gpu::probe().ok() };
         let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && self.m.cfg.moe.is_none() && info.as_ref().map_or(false, |i| i.kind != "software") };
         if want {
@@ -121,7 +121,7 @@ impl Open {
         Ok(())
     }
 }
-pub fn open(c: &Choice, comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<Open> {
+fn open(c: &Choice, comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<Open> {
     if c.kind == Kind::Get { download(&c.name, &c.dir, stop, tell)? }
     tell.send(Tell::Opening).ok(); let run = if c.kind == Kind::Trained { Some(c.dir.clone()) } else { None }; let dir = match &run { Some(r) => match &c.on { Some(d) => d.clone(), None => base_of(r)? }, None => c.dir.clone() };
     if !dir.join("config.json").exists() { return Err(format!("{}: no model here", dir.display())) }
@@ -152,7 +152,9 @@ fn prompt(o: &Open, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res
 fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: bool, seed: u64, docs: Option<&Path>, from: usize, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
     let ctx = o.card().context; let (pace, key) = (home().join("reading.json"), format!("{} {}", o.name, if o.gm.is_some() { "card" } else { "processor" }));
     let shelf = docs.and_then(Shelf::open); let laid = shelf.as_ref().map(|s| { let v = shelf::speed(&pace, &key).unwrap_or_else(|| Room::guess(o.m.n_params(), o.gm.is_some(), std::thread::available_parallelism().map_or(4, |n| n.get()))); s.ready(msgs, from, Room::of(v, ctx, max.min(ctx / 4), o.m.n_params()), (ctx - max.min(ctx / 4) - 8).min(if o.gm.is_some() { ctx } else { 8000 }), &|t| o.tok.encode(t, false).len(), &|v| prompt(o, system, v, usize::MAX, max).map_or(0, |p| p.0.len())) });
-    let msgs = laid.as_ref().map_or(msgs, |r| &r.said[..]); let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.from); let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
+    let deck = if laid.is_none() && !base && o.tpl.is_some() { Deck::open(o.run.as_ref().unwrap_or(&o.dir)) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(msgs, How { own: !system.trim().is_empty(), manner: takes_a_manner(o.m.n_params()) })); let q = msgs.last().and_then(|m| m["content"].as_str()).unwrap_or("");
+    if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { tell.send(Tell::Said { text: t.clone(), doc: json!({"skill": d.source(&f.used, q, t)}), rate: 0.0, used: 0, dropped: 0, cut: false, stopped: false }).ok(); return Ok(()) }
+    let msgs = match (&laid, &found) { (Some(r), _) => &r.said[..], (_, Some(f)) => &f.said[..], _ => msgs }; let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.from); let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
     if o.base != base { o.base = base; o.se = None; o.gs = None }
     let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: if laid.is_some() { temp * 0.3 } else { temp }, top_k: 50, top_p: 0.95, repeat_penalty: if laid.is_some() { shelf::REPEAT } else { o.m.held_back() } };
     let (tok, mut acc, mut first, mut last) = (&o.tok, vec![], None, Instant::now()); let rate = |n: usize, f: Option<Instant>| f.map_or(0.0, |f| { let d = f.elapsed().as_secs_f64(); if n > 1 && d > 0.0 { (n - 1) as f64 / d } else { 0.0 } });
@@ -166,42 +168,16 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
         None => { let k = o.m.lora_on; o.m.lora_on = on_ad; let mut se = o.se.take().unwrap_or_else(|| Session::new(&o.m)); let r = generate_in(&mut o.m, &mut se, &ids, max, &s, seed, &stops, &mut on); o.se = Some(se); o.m.lora_on = k; r }
     };
     if let Some(f) = first { shelf::timed(&pace, &key, ids.len() - kept, f.duration_since(t0).as_secs_f64()) } let text = o.tok.decode(&out, true);
-    let doc = match (&shelf, &laid) { (Some(s), Some(r)) => { let (src, from, bad) = s.source(&r.turns, &text, r.part); json!({"given": r.turns.last().map(|t| &t.given), "src": src, "from": from, "bad": bad}) } _ => Value::Null };
+    let doc = match (&shelf, &laid) { (Some(s), Some(r)) => { let (src, from, bad) = s.source(&r.turns, &text, r.part); json!({"given": r.turns.last().map(|t| &t.given), "src": src, "from": from, "bad": bad}) } _ => match (&deck, &found) { (Some(d), Some(f)) => { let s = d.source(&f.used, q, &text); if s.is_null() { s } else { json!({"skill": s}) } } _ => Value::Null } };
     let stopped = stop.load(Ordering::SeqCst); tell.send(Tell::Said { text, doc, rate: rate(out.len(), first), used: ids.len() + out.len(), dropped, cut: !stopped && out.len() >= max, stopped }).ok(); Ok(())
 }
 
-/// What to call the next version.
-pub fn next(o: &Open) -> String { match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } } }
-pub fn new_run(name: &str) -> PathBuf { let mut slug: String = name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") } home().join("runs").join(format!("{}-{:x}", slug.trim_matches('-'), now())) }
-pub fn pace(o: &Open) -> (PathBuf, String) { (home().join("pace.json"), format!("{} {}", o.name, if o.gm.is_some() { "card" } else { "processor" })) }
-pub struct Learned { pub steps: usize, pub secs: f64, pub stopped: bool, pub known: usize, pub lost: usize }
-/// Learn `new` on top of what is there, go over `old` meanwhile, and keep the result as a version. None when it was stopped and `part`
-/// of it is not worth keeping: the AI is then as it was.
-#[allow(clippy::too_many_arguments)]
-pub fn study(o: &mut Open, new: &[Vec<Value>], old: &[Vec<Value>], book: &Book, title: String, part: bool, comp: Compute, on: &mut dyn FnMut(usize, f32, f64) -> bool) -> Res<Option<Learned>> {
-    o.m.can_learn()?; let mut c = Course::new(&o.tok, o.tpl.as_ref().ok_or("This model only continues text. Pick an Instruct model to teach it answers")?, new, old, 512.min(o.m.cfg.max_pos))?; let from = o.run.as_ref().map(|r| r.to_string_lossy().to_string()).unwrap_or_default(); let gpu = o.gm.is_some();
-    if o.run.is_none() || o.m.lora_r == 0 { o.m.remove_lora(); o.m.add_lora(16, 32.0, &TARGETS, 0); if gpu { o.place(comp)? } } else if let Some(g) = o.gm.as_mut() { g.lora_on = true } if o.gm.is_none() { o.m.materialize()? }
-    o.m.lora_on = true; o.se = None; o.gs = None; o.base = false; let lr = teach::rate(o.m.n_params()); let r = teach::study(&mut o.m, &mut o.gm, &mut c, lr, |a, b, c| on(a, b, c)); if o.m.is_quick() { o.m.release() }
-    if r.stopped && !(part && r.steps > 0) { o.m.remove_lora(); if let Some(d) = &o.run { io::load_adapter_dir(&mut o.m, d)? } if gpu { o.place(comp)? } return Ok(None) }
-    if !r.stopped { let (p, k) = pace(o); teach::paced(&p, &k, r.tokens as f64 / r.secs.max(0.1)) } let out = new_run(&o.name); io::save_adapter_dir(&o.m, &o.name, &out)?; book.write(&out)?; let ((first, last), known) = (c.level(), c.count().0);
-    fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": fs::canonicalize(&o.dir).unwrap_or(o.dir.clone()), "from": from, "device": o.device, "lessons": new.len(), "base_val": first, "best_val": last, "steps": r.steps, "secs": r.secs})).unwrap()).map_err(|e| e.to_string())?;
-    o.run = Some(out); o.title = Some(title); Ok(Some(Learned { steps: r.steps, secs: r.secs, stopped: r.stopped, known, lost: c.lost() }))
-}
-
 fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
+    let was = o.run.clone().unwrap_or(o.dir.clone());
     o.m.can_learn()?; let tpl = o.tpl.as_ref().ok_or("This model only continues text. Pick an Instruct model to teach it answers")?;
     let before = o.run.as_ref().and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default(); let texts: Vec<String> = now_rows.iter().map(|r| r.to_string()).collect();
-    let rows = lesson::rows(&before, texts.iter().map(|s| s.as_str()));
-    // an AI that has skills goes over them too, or a few answers of its own would wipe them out
-    let mut book = Book::read(o.run.as_deref());
-    if !book.skills.is_empty() {
-        let had: Vec<Value> = book.own.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(); let (old, mut new): (Vec<Value>, Vec<Value>) = rows.iter().cloned().partition(|r| had.contains(r)); if new.is_empty() { new = rows.clone() } let one = |r: &[Value]| Book { own: r.iter().map(|r| r.to_string() + "\n").collect(), skills: vec![] }.said();
-        let mut known = one(&old); known.extend(Book { own: String::new(), skills: book.skills.clone() }.said()); book.own = rows.iter().map(|r| r.to_string() + "\n").collect(); let title = next(o);
-        let r = study(o, &one(&new), &known, &book, title, true, comp, &mut |step, done, secs| { tell.send(Tell::Learning { step, done, read: step == 0, secs, moved: vec![] }).ok(); !stop.load(Ordering::SeqCst) })?.ok_or("Stopped before it learned anything")?;
-        tell.send(Tell::Taught { card: o.card(), steps: r.steps, secs: r.secs, stopped: r.stopped, known: r.known == new.len() }).ok(); return Ok(())
-    }
-    let mut ls = Lessons::new(&o.tok, tpl, &rows, 512.min(o.m.cfg.max_pos), false)?;
-    let title = next(o); let from = o.run.as_ref().map(|r| r.to_string_lossy().to_string()).unwrap_or_default();
+    let rows = lesson::rows(&before, texts.iter().map(|s| s.as_str())); let mut ls = Lessons::new(&o.tok, tpl, &rows, 512.min(o.m.cfg.max_pos), false)?;
+    let title = match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } };
     let gpu = o.gm.is_some(); if o.m.lora_r == 0 { o.m.add_lora(16, 32.0, &TARGETS, 0); if gpu { o.place(comp)? } } else if let Some(g) = o.gm.as_mut() { g.lora_on = true }
     if o.gm.is_none() { o.m.materialize()? } // learning reads the weights in full
     o.m.lora_on = true; o.se = None; o.gs = None; let lr = if o.m.n_params() < 300_000_000 { 5e-4 } else { 3e-4 };
@@ -216,9 +192,10 @@ fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tel
     });
     if o.m.is_quick() { o.m.release() }
     if r.steps == 0 && r.stopped { return Err("Stopped before it learned anything".into()) }
-    let out = new_run(&o.name); io::save_adapter_dir(&o.m, &o.name, &out)?;
-    fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok();
-    fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": fs::canonicalize(&o.dir).unwrap_or(o.dir.clone()), "from": from, "device": o.device, "lessons": ls.n, "base_val": r.first, "best_val": r.last, "steps": r.steps, "secs": r.secs})).unwrap()).ok();
+    let mut slug: String = o.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect(); while slug.contains("--") { slug = slug.replace("--", "-") }
+    let out = home().join("runs").join(format!("{}-{:x}", slug.trim_matches('-'), now())); io::save_adapter_dir(&o.m, &o.name, &out)?;
+    fs::write(out.join("lessons.jsonl"), rows.iter().map(|r| r.to_string() + "\n").collect::<String>()).ok(); Book::read(&was).write(&out).ok(); // its skills stay with it
+    fs::write(out.join("train_log.json"), serde_json::to_string_pretty(&json!({"title": title, "base": fs::canonicalize(&o.dir).unwrap_or(o.dir.clone()), "device": o.device, "lessons": ls.n, "base_val": r.first, "best_val": r.last, "steps": r.steps, "secs": r.secs})).unwrap()).ok();
     o.run = Some(out); o.title = Some(title); o.base = false; tell.send(Tell::Taught { card: o.card(), steps: r.steps, secs: r.secs, stopped: r.stopped, known: r.last < lesson::LEARNED }).ok(); Ok(())
 }
 

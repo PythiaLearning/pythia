@@ -11,6 +11,7 @@ mod office;
 mod page;
 mod pdf;
 pub mod shelf;
+pub mod skill;
 mod tags;
 mod text;
 mod zip;

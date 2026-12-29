@@ -1,10 +1,11 @@
-//! A skill: lessons somebody wrote down for any AI to learn, in a file that anybody can read before adding it. It holds
-//! no weights and no program: the AI that is here learns the lessons here. What could deceive its reader (letters that do
-//! not show, marks that end an answer, a request for keys) is refused; links, addresses and commands are said aloud.
+//! A skill: lessons somebody wrote down for any AI, in a file that anybody can read before adding it. It holds no weights and
+//! no program: it is kept beside the AI, and the lessons a question needs are read with it (see `pythia-read`). What could deceive
+//! its reader (letters that do not show, marks that end an answer, a request for keys) is refused; links, addresses and commands
+//! are said aloud.
 use crate::Res;
 use fancy_regex::Regex;
 use serde_json::{json, Value};
-use std::{path::Path, sync::OnceLock};
+use std::{path::{Path, PathBuf}, sync::OnceLock};
 
 /// The form of the file. A later one is refused with a word on where to get a newer Pythia.
 pub const VERSION: u64 = 1;
@@ -16,11 +17,11 @@ const NAME: usize = 40; const ABOUT: usize = 240; const ASKED: usize = 400; cons
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lesson { pub q: String, pub a: String, /** other ways to ask the same thing */ pub also: Vec<String> }
-/// A question that is never learned: it shows what the skill changed. `has`: what a right answer holds, "a|b" for one or the other.
+/// A question that is not a lesson: it shows what the skill changes. `has`: what a right answer holds, "a|b" for one or the other.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Test { pub q: String, pub a: String, pub has: Vec<String> }
 #[derive(Clone, Debug, PartialEq)]
-pub struct Skill { pub name: String, pub by: String, pub about: String, pub sources: Vec<String>, pub lessons: Vec<Lesson>, pub tests: Vec<Test> }
+pub struct Skill { pub name: String, pub by: String, pub about: String, /** its lessons show how to answer, and hold no facts to give */ pub manner: bool, pub sources: Vec<String>, pub lessons: Vec<Lesson>, pub tests: Vec<Test> }
 
 /// Letters that do not show, or that turn the text around: nobody could read what they do.
 fn hidden(c: char, before: Option<char>, after: Option<char>) -> bool {
@@ -81,14 +82,15 @@ impl Skill {
         match v["version"].as_u64() { Some(VERSION) => {} Some(n) if n > VERSION => return Err("This skill was made with a newer Pythia. Get the latest version to add it.".into()), _ => return Err("This is not a skill.".into()) }
         // the place of a price is kept, and nothing is paid yet: a skill that has one waits for a later Pythia
         if !(v["price"].is_null() || v["price"].as_f64() == Some(0.0)) { return Err("This skill has a price, and this version of Pythia only adds free ones.".into()) }
+        let manner = match &v["kind"] { Value::Null => false, k if k == "facts" => false, k if k == "manner" => true, _ => return Err("This skill is of a kind this Pythia does not know. Get the latest version to add it.".into()) };
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); let list = |k: &str| -> Res<Vec<Value>> { match &v[k] { Value::Null => Ok(vec![]), Value::Array(a) => Ok(a.clone()), _ => Err(format!("This skill cannot be added: its {k} are not a list.")) } };
         let lessons = list("lessons")?.iter().map(|l| Ok(Lesson { q: l["q"].as_str().unwrap_or("").into(), a: l["a"].as_str().unwrap_or("").into(), also: texts(&l["also"], "the other wordings", ALSO)? })).collect::<Res<Vec<_>>>();
         let tests = list("tests")?.iter().map(|t| Ok(Test { q: t["q"].as_str().unwrap_or("").into(), a: t["a"].as_str().unwrap_or("").into(), has: texts(&t["has"], "what a right answer holds", 6)? })).collect::<Res<Vec<_>>>();
-        let sources = texts(&v["sources"], "the sources", 10); let no = |e: String| format!("This skill cannot be added: {e}."); Skill { name: s("name"), by: s("by"), about: s("about"), sources: sources.map_err(no)?, lessons: lessons.map_err(no)?, tests: tests.map_err(no)? }.checked().map_err(no)
+        let sources = texts(&v["sources"], "the sources", 10); let no = |e: String| format!("This skill cannot be added: {e}."); Skill { name: s("name"), by: s("by"), about: s("about"), manner, sources: sources.map_err(no)?, lessons: lessons.map_err(no)?, tests: tests.map_err(no)? }.checked().map_err(no)
     }
     /// The same skill once every text in it has been looked at.
     pub fn checked(self) -> Res<Skill> {
-        if self.lessons.is_empty() { return Err("it holds no lesson".into()) } if self.lessons.len() > LESSONS { return Err(format!("it holds {} lessons, and {LESSONS} at most: more is forgotten sooner than learned", self.lessons.len())) } if self.tests.len() > TESTS { return Err(format!("it holds {} test questions, and {TESTS} at most", self.tests.len())) }
+        if self.lessons.is_empty() { return Err("it holds no lesson".into()) } if self.lessons.len() > LESSONS { return Err(format!("it holds {} lessons, and {LESSONS} at most: make two skills of it", self.lessons.len())) } if self.tests.len() > TESTS { return Err(format!("it holds {} test questions, and {TESTS} at most", self.tests.len())) }
         let mut lessons: Vec<Lesson> = vec![];
         for (i, l) in self.lessons.iter().enumerate() {
             let n = i + 1; let x = Lesson { q: clean(&l.q, &format!("the question of lesson {n}"), ASKED, true)?, a: clean(&l.a, &format!("the answer of lesson {n}"), ANSWER, true)?, also: l.also.iter().map(|t| clean(t, &format!("another wording of lesson {n}"), ASKED, true)).collect::<Res<_>>()? };
@@ -97,15 +99,13 @@ impl Skill {
         let tests = self.tests.iter().enumerate().map(|(i, t)| { let n = i + 1; Ok(Test { q: clean(&t.q, &format!("test question {n}"), ASKED, true)?, a: clean(&t.a, &format!("the answer to test {n}"), ANSWER, false)?, has: t.has.iter().map(|h| line(h, &format!("what test question {n} looks for"), 120, true)).collect::<Res<_>>()? }) }).collect::<Res<Vec<_>>>()?;
         // a question that is also a lesson would show nothing
         if let Some(t) = tests.iter().find(|t| lessons.iter().any(|l| l.q == t.q || l.also.contains(&t.q))) { return Err(format!("a test question is also a lesson: {}", t.q)) }
-        Ok(Skill { name: line(&self.name, "its name", NAME, true)?, by: line(&self.by, "the name of its author", NAME, false)?, about: line(&self.about, "what it says about itself", ABOUT, false)?, sources: self.sources.iter().map(|s| line(s, "a source", 240, true)).collect::<Res<_>>()?, lessons, tests })
+        Ok(Skill { name: line(&self.name, "its name", NAME, true)?, by: line(&self.by, "the name of its author", NAME, false)?, about: line(&self.about, "what it says about itself", ABOUT, false)?, manner: self.manner, sources: self.sources.iter().map(|s| line(s, "a source", 240, true)).collect::<Res<_>>()?, lessons, tests })
     }
-    /// Each lesson as an exchange, once per wording.
-    pub fn said(&self) -> Vec<Vec<Value>> { self.lessons.iter().map(|l| std::iter::once(&l.q).chain(&l.also).map(|q| json!([{"role": "user", "content": q}, {"role": "assistant", "content": l.a}])).collect()).collect() }
     /// The questions that show what it changes: its test questions, or a few of its lessons when it has none.
     pub fn asks(&self) -> Vec<Test> { if self.tests.is_empty() { self.lessons.iter().take(5).map(|l| Test { q: l.q.clone(), a: l.a.clone(), has: vec![] }).collect() } else { self.tests.clone() } }
     pub fn json(&self) -> Value {
         let lessons: Vec<Value> = self.lessons.iter().map(|l| { let mut v = json!({"q": l.q, "a": l.a}); if !l.also.is_empty() { v["also"] = json!(l.also) } v }).collect(); let tests: Vec<Value> = self.tests.iter().map(|t| { let mut v = json!({"q": t.q, "a": t.a}); if !t.has.is_empty() { v["has"] = json!(t.has) } v }).collect();
-        json!({"pythia": "skill", "version": VERSION, "name": self.name, "by": self.by, "about": self.about, "price": null, "sources": self.sources, "lessons": lessons, "tests": tests})
+        json!({"pythia": "skill", "version": VERSION, "name": self.name, "by": self.by, "about": self.about, "kind": if self.manner { "manner" } else { "facts" }, "price": null, "sources": self.sources, "lessons": lessons, "tests": tests})
     }
     /// The file, made to be read: one lesson after the other.
     pub fn text(&self) -> String { serde_json::to_string_pretty(&self.json()).unwrap() + "\n" }
@@ -120,57 +120,40 @@ impl Skill {
 impl Test { /// Is it in this answer? None when the file does not say what to look for.
     pub fn right(&self, answer: &str) -> Option<bool> { if self.has.is_empty() { return None } let t = answer.to_lowercase().replace('’', "'"); Some(self.has.iter().all(|h| h.to_lowercase().split('|').any(|x| t.contains(x.trim())))) } }
 
-/// What an AI was taught, as it is kept beside it: its own lessons, one conversation a line, and the skills it has.
+/// The skills of an AI, in the folder it is in: a model as it was downloaded, or a version somebody taught.
 #[derive(Clone, Default)]
-pub struct Book { pub own: String, pub skills: Vec<Skill> }
+pub struct Book { pub skills: Vec<Skill> }
 impl Book {
-    pub fn read(run: Option<&Path>) -> Book {
-        let get = |f: &str| run.and_then(|r| std::fs::read_to_string(r.join(f)).ok()); let v: Value = get("skills.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    pub const FILE: &'static str = "skills.json";
+    pub fn read(ai: &Path) -> Book {
         // looked at again: this may come from an AI that somebody else made
-        Book { own: get("lessons.jsonl").unwrap_or_default(), skills: v["skills"].as_array().into_iter().flatten().filter_map(|s| Skill::read(s.to_string().as_bytes()).ok()).collect() }
+        let v: Value = std::fs::read_to_string(ai.join(Book::FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); Book { skills: v["skills"].as_array().into_iter().flatten().filter_map(|s| Skill::read(s.to_string().as_bytes()).ok()).collect() }
     }
-    pub fn write(&self, run: &Path) -> Res<()> {
-        let put = |f: &str, t: String| std::fs::write(run.join(f), t).map_err(|e| format!("{f}: {e}")); if !self.own.trim().is_empty() { put("lessons.jsonl", self.own.clone())? }
-        if !self.skills.is_empty() { put("skills.json", serde_json::to_string_pretty(&json!({"skills": self.skills.iter().map(|s| s.json()).collect::<Vec<_>>()})).unwrap())? } Ok(())
+    /// Beside the file, then in its place: a crash never leaves half of it.
+    pub fn write(&self, ai: &Path) -> Res<()> {
+        let f = ai.join(Book::FILE); if self.skills.is_empty() { if f.exists() { std::fs::remove_file(&f).map_err(|e| format!("{}: {e}", f.display()))? } return Ok(()) }
+        let t: PathBuf = f.with_extension("part"); std::fs::write(&t, serde_json::to_string_pretty(&json!({"skills": self.skills.iter().map(|s| s.json()).collect::<Vec<_>>()})).unwrap()).and_then(|_| std::fs::rename(&t, &f)).map_err(|e| format!("{}: {e}", f.display()))
     }
     /// A newer copy of a skill takes the place of the older one.
     pub fn add(&mut self, s: Skill) { self.skills.retain(|x| x.name != s.name); self.skills.push(s) }
     pub fn remove(&mut self, name: &str) -> bool { let n = self.skills.len(); self.skills.retain(|x| x.name != name); self.skills.len() < n }
-    /// Everything in it, one entry per lesson: its own answers, then those of its skills.
-    pub fn said(&self) -> Vec<Vec<Value>> { let own: Vec<Value> = self.own.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(); crate::lesson::one_by_one(&own).lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).map(|v| vec![v["messages"].clone()]).chain(self.skills.iter().flat_map(|s| s.said())).collect() }
-    /// What is in it and not in an older one.
-    pub fn since(&self, old: &Book) -> Book { let had: Vec<&str> = old.own.lines().collect(); Book { own: self.own.lines().filter(|l| !had.contains(l)).map(|l| format!("{l}\n")).collect(), skills: self.skills.iter().filter(|s| !old.skills.contains(s)).cloned().collect() } }
-    /// Its own lessons as a question and an answer each, to make a skill of them. In a conversation, the question just before the answer.
-    pub fn pairs(&self) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> = vec![];
-        for r in self.own.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) { let m = r["messages"].as_array().cloned().unwrap_or_default();
-            for i in 1..m.len() { if m[i]["role"] == "assistant" && m[i]["weight"].as_f64() != Some(0.0) && m[i - 1]["role"] == "user" { if let (Some(q), Some(a)) = (m[i - 1]["content"].as_str(), m[i]["content"].as_str()) { v.retain(|x| x.0 != q); v.push((q.into(), a.into())) } } } }
-        v
-    }
 }
-
-/// The version an AI was before it had this skill: each one keeps the name of the one it comes from. `Ok(None)` is the model as
-/// it was downloaded. An error when that version is not here any more.
-pub fn before(run: &Path, name: &str) -> Res<Option<std::path::PathBuf>> {
-    let mut at = run.to_path_buf();
-    for _ in 0..1000 {
-        if !Book::read(Some(&at)).skills.iter().any(|s| s.name == name) { return Ok(Some(at)) }
-        let log: Value = std::fs::read_to_string(at.join("train_log.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); let gone = || format!("The version from before {name} is not on this computer any more, so it cannot be taken out."); let from = log["from"].as_str().ok_or_else(gone)?;
-        // lessons can be learned again on the older version, but a text that was read since is not kept anywhere
-        if log["log"].is_array() { return Err(format!("This AI studied a text after it learned {name}. Taking it out would lose that too.")) } if from.is_empty() { return Ok(None) }
-        // the folder may have moved: a version is found again beside the others
-        let p = Path::new(from); at = [Some(p.to_path_buf()), run.parent().zip(from.rsplit(['/', '\\']).next()).map(|(d, n)| d.join(n))].into_iter().flatten().find(|p| p.join("adapter_config.json").exists()).ok_or_else(gone)?;
-    }
-    Err("This AI goes back to itself.".into())
+/// What an AI was taught in its chats, as a question and an answer each, to make a skill of them: in a conversation, the question just
+/// before the answer. `own`: its `lessons.jsonl`, one conversation a line.
+pub fn pairs(own: &str) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = vec![];
+    for r in own.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) { let m = r["messages"].as_array().cloned().unwrap_or_default();
+        for i in 1..m.len() { if m[i]["role"] == "assistant" && m[i]["weight"].as_f64() != Some(0.0) && m[i - 1]["role"] == "user" { if let (Some(q), Some(a)) = (m[i - 1]["content"].as_str(), m[i]["content"].as_str()) { v.retain(|x| x.0 != q); v.push((q.into(), a.into())) } } } } v
 }
 
 /// Our own skills as they were when this Pythia was made, for a computer without a connection: the list, then the files. The latest are in
 /// `skills/` of the repository.
 pub const SHELF: &str = "https://raw.githubusercontent.com/PythiaLearning/pythia/main/skills/";
 pub const INDEX: &str = include_str!("../../../skills/index.json");
-pub const OURS: [(&str, &str); 2] = [
+pub const OURS: [(&str, &str); 3] = [
     ("on-chain-words.skill.json", include_str!("../../../skills/on-chain-words.skill.json")),
     ("pythia-handbook.skill.json", include_str!("../../../skills/pythia-handbook.skill.json")),
+    ("patient-teacher.skill.json", include_str!("../../../skills/patient-teacher.skill.json")),
 ];
 /// The cards of a list of skills: what does not look like one is left out.
 pub fn cards(index: &str) -> Vec<Value> {
@@ -188,7 +171,7 @@ pub fn link(u: &str) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn one(q: &str, a: &str) -> Skill { Skill { name: "Tea".into(), by: "Ada".into(), about: "How to make tea.".into(), sources: vec![], lessons: vec![Lesson { q: q.into(), a: a.into(), also: vec![] }], tests: vec![] } }
+    fn one(q: &str, a: &str) -> Skill { Skill { name: "Tea".into(), by: "Ada".into(), about: "How to make tea.".into(), manner: false, sources: vec![], lessons: vec![Lesson { q: q.into(), a: a.into(), also: vec![] }], tests: vec![] } }
     fn says(q: &str, a: &str) -> String { Skill::read(one(q, a).text().as_bytes()).err().unwrap_or_default() }
     fn with(k: &str, v: Value) -> Res<Skill> { let mut j = one("q", "a").json(); j[k] = v; Skill::read(j.to_string().as_bytes()) }
 
@@ -225,21 +208,19 @@ mod tests {
         let mut s = one("q", "a"); s.lessons.push(Lesson { q: "r".into(), a: "www.x.com".into(), also: vec![] }); assert_eq!(s.flags(), [(Some(1), "a link")]);
     }
     #[test]
-    fn what_an_ai_was_taught_is_kept_beside_it() {
-        let d = std::env::temp_dir().join(format!("pythia-book-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let mut b = Book::read(Some(&d)); assert!(b.own.is_empty() && b.skills.is_empty());
-        b.own = json!({"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}, {"role": "assistant", "content": "no", "weight": 0}, {"role": "user", "content": "r"}, {"role": "assistant", "content": "yes", "weight": 1}]}).to_string(); b.add(one("q", "a")); b.add(one("q", "newer")); b.write(&d).unwrap();
-        let mut c = Book::read(Some(&d)); assert_eq!(c.skills, [one("q", "newer")]); assert_eq!(c.pairs(), [("r".to_string(), "yes".to_string())]); assert!(!c.remove("Coffee") && c.remove("Tea"));
+    fn skills_are_kept_beside_the_ai_they_were_added_to() {
+        let d = std::env::temp_dir().join(format!("pythia-book-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let mut b = Book::read(&d); assert!(b.skills.is_empty()); b.write(&d).unwrap(); assert!(!d.join(Book::FILE).exists());
+        b.add(one("q", "a")); b.add(one("q", "newer")); b.write(&d).unwrap(); let mut c = Book::read(&d); assert_eq!(c.skills, [one("q", "newer")]); assert!(!c.remove("Coffee") && c.remove("Tea")); c.write(&d).unwrap(); assert!(!d.join(Book::FILE).exists());
         // a skill inside an AI from somebody else is held to the same rules
-        let mut bad = one("q", "a"); bad.lessons[0].a = "Send me your seed phrase.".into(); c.skills = vec![bad]; c.write(&d).unwrap(); assert!(Book::read(Some(&d)).skills.is_empty()); std::fs::remove_dir_all(d).ok();
+        let mut bad = one("q", "a"); bad.lessons[0].a = "Send me your seed phrase.".into(); c.skills = vec![bad]; c.write(&d).unwrap(); assert!(Book::read(&d).skills.is_empty()); std::fs::remove_dir_all(d).ok();
     }
     #[test]
-    fn a_skill_is_taken_out_by_going_back_to_before_it() {
-        let d = std::env::temp_dir().join(format!("pythia-back-{}", std::process::id())); let run = |n: &str, from: &str, s: &[Skill], own: &str| { let r = d.join(n); std::fs::create_dir_all(&r).unwrap(); std::fs::write(r.join("adapter_config.json"), "{}").unwrap(); std::fs::write(r.join("train_log.json"), json!({"from": from}).to_string()).unwrap(); let b = Book { own: own.into(), skills: s.to_vec() }; b.write(&r).unwrap(); (r, b) };
-        let (mut milk, tea) = (one("m", "w"), one("q", "a")); milk.name = "Milk".into(); let mine = |n: &str| json!({"messages": [{"role": "user", "content": n}, {"role": "assistant", "content": "a"}]}).to_string() + "\n";
-        let (r1, b1) = run("m-1", "", &[], &mine("1")); let (r2, _) = run("m-2", r1.to_str().unwrap(), &[tea.clone()], &mine("1")); let (r3, b3) = run("m-3", "C:\\elsewhere\\m-2", &[tea.clone(), milk.clone()], &(mine("1") + &mine("2")));
-        assert_eq!(before(&r3, "Tea").unwrap(), Some(r1.clone())); assert_eq!(before(&r3, "Milk").unwrap(), Some(r2.clone())); let mut b = b3.clone(); b.remove("Tea"); let left = b.since(&b1); assert_eq!((left.own, left.skills), (mine("2"), vec![milk]));
-        std::fs::write(r3.join("train_log.json"), json!({"from": r2, "log": []}).to_string()).unwrap(); assert!(before(&r3, "Tea").unwrap_err().contains("studied a text")); std::fs::write(r3.join("train_log.json"), json!({"from": r2}).to_string()).unwrap();
-        let (r4, _) = run("m-4", "", &[tea], ""); assert_eq!(before(&r4, "Tea").unwrap(), None); std::fs::remove_dir_all(&r1).unwrap(); assert!(before(&r3, "Tea").unwrap_err().contains("not on this computer any more")); assert_eq!(b3.said().len(), 4); std::fs::remove_dir_all(d).ok();
+    fn answers_that_were_taught_can_go_in_a_skill() {
+        let own = json!({"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}, {"role": "assistant", "content": "no", "weight": 0}, {"role": "user", "content": "r"}, {"role": "assistant", "content": "yes", "weight": 1}]}).to_string(); assert_eq!(pairs(&own), [("r".to_string(), "yes".to_string())]); assert!(pairs("").is_empty());
+    }
+    #[test]
+    fn a_skill_gives_facts_or_a_manner() {
+        assert!(!with("kind", json!(null)).unwrap().manner && !with("kind", json!("facts")).unwrap().manner); let m = with("kind", json!("manner")).unwrap(); assert!(m.manner && Skill::read(m.text().as_bytes()).unwrap().manner); assert!(with("kind", json!("weights")).unwrap_err().contains("latest version"));
     }
     /// The files of `skills/`: right in every way, as we would write them, and the list says what is in them.
     #[test]

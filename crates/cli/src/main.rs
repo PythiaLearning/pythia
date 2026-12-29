@@ -7,6 +7,7 @@ mod launch;
 mod ask;
 mod skill;
 use pythia_link::pay;
+use pythia_read::skill::{takes_a_manner, Deck, How};
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
 
@@ -28,7 +29,7 @@ USAGE
   pythia network                       the shared AIs that are there right now; talk to one of them
   pythia talk <link>                   talk to an AI somebody shared
   pythia skill list [AI] | show <skill> | add <AI> <skill> | remove <AI> <name> | make <AI> <file.json> --name N [--by YOU] [--about TEXT] [--only 1,3]
-                                       lessons somebody wrote down, for any AI: yours learns them here. <skill> is one of ours, a file, or its link on
+                                       lessons somebody wrote down: yours reads the ones a question needs, and is not changed. <skill> is one of ours, a file, or its link on
                                        GitHub; <AI> is a model, or a version you taught, by its name
   pythia agent <model> [--adapter DIR] [--data FILE] [--memory FILE] [--save FILE] [--ask TEXT]   the research agent
   pythia check <token> [--rule wallet=3,top=25] [--block N] [--json]   read a token on Robinhood Chain and check it against your rules
@@ -183,21 +184,24 @@ fn main() {
             let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", m.held_back() as f64) as f32 };
             let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
             let (mut se, mut gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); // each turn only reads what is new
-            let mut msgs: Vec<serde_json::Value> = vec![];
+            let deck = Deck::open(a.s("adapter").map_or(dir.as_path(), Path::new)); let mut msgs: Vec<serde_json::Value> = vec![];
             if let Some(sy) = a.s("system") { msgs.push(serde_json::json!({"role": "system", "content": sy})) }
             eprintln!("chatting with {} · empty line to quit", dir.display());
             loop {
                 eprint!("\n> "); let mut line = String::new();
                 if std::io::stdin().read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() { break }
                 msgs.push(serde_json::json!({"role": "user", "content": line.trim_end()}));
-                let ids = tok.encode(&ok(tpl.render(&serde_json::Value::Array(msgs.clone()), None, true)), false);
+                let found = deck.as_ref().and_then(|d| d.lay(&msgs, How { own: a.s("system").is_some(), manner: takes_a_manner(m.n_params()) }));
+                if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { println!("{t}"); eprintln!("[{}]", Deck::line(&d.source(&f.used, line.trim_end(), t))); msgs.push(serde_json::json!({"role": "assistant", "content": t})); continue }
+                let ids = tok.encode(&ok(tpl.render(&serde_json::Value::Array(found.as_ref().map_or(&msgs, |f| &f.said).clone()), None, true)), false);
                 if ids.len() + 8 >= m.cfg.max_pos { eprintln!("(the conversation is longer than the model's context; start again)"); break }
                 let mut acc: Vec<u32> = vec![]; let mut shown = 0usize;
                 let mut show = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true);
                     if !txt.ends_with('\u{FFFD}') { print!("{}", &txt[shown.min(txt.len())..]); shown = txt.len(); std::io::stdout().flush().ok(); } true };
                 let max = a.u("max", 400).min(m.cfg.max_pos - ids.len() - 1);
                 let out = match (gm.as_mut(), gs.as_mut()) { (Some(g), Some(q)) => g.generate_in(q, &ids, max, &s, msgs.len() as u64, &stop, &mut show).0, _ => generate_in(&mut m, &mut se, &ids, max, &s, msgs.len() as u64, &stop, &mut show).0 };
-                println!(); msgs.push(serde_json::json!({"role": "assistant", "content": tok.decode(&out, true)}));
+                println!(); let text = tok.decode(&out, true); if let (Some(d), Some(f)) = (&deck, &found) { let s = d.source(&f.used, line.trim_end(), &text); if s.is_object() { eprintln!("[{}]", Deck::line(&s)) } }
+                msgs.push(serde_json::json!({"role": "assistant", "content": text}));
             }
         }
         "serve" => {

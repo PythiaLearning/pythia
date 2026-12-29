@@ -1,0 +1,133 @@
+//! Skills are read, not learned: the lessons that match a question are put before it, and the weights are not touched. A question
+//! that no lesson matches reaches the model exactly as it would without any skill, so a skill takes nothing away.
+use crate::find::{dull, fold, spans, stem, tongue, ASK};
+use pythia_core::skill::{Book, Lesson, Skill};
+use serde_json::{json, Value};
+use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{Arc, Mutex}};
+
+/// Verbs and small words that say little of what is asked, beside those of `ASK`.
+const VAGUE: &str = " work works working worked simply simple short sentence please help understand know does something somebody anybody everybody nobody one two different difference between stand stands word words also really just right today better want wants let lets able around there show sure ok example idea point purpose name called see try teach made make explain ";
+/// Among those, what one does with a thing: "how do I make a sandwich" is not "what is a sandwich attack".
+const ACTS: &str = " make makes made put take give keep bring fix ";
+fn vague(w: &str) -> bool { let w = format!(" {w} "); ASK.contains(&w) || VAGUE.contains(&w) }
+
+/// How well a lesson must match to be given, and how well when the question names what the skill is about. Chosen on one half of the
+/// questions of `tests/data/skills.json`, counted on the other.
+const ENOUGH: f32 = 0.5; const NAMED: f32 = 0.4; const SURE: f32 = 0.6;
+/// How many answers show a manner.
+const SHOWN: usize = 3;
+
+/// A lesson that was found for a question.
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct Found { pub skill: usize, pub lesson: usize, pub score: f32 }
+/// How a question and a lesson go together: how much of the question the lesson speaks of, how much of one of its wordings the
+/// question holds, and how close it is to what all the wordings have in common.
+#[derive(Clone, Copy, Debug, Default)] pub struct Fit { pub cover: f32, pub worded: f32, pub heart: f32, /** what is left of it for what speaks against it */ pub but: f32, /** the question names what the whole skill is about */ pub named: bool, /** the lesson is all that is asked */ pub all: bool, /** something is asked that the lesson does not say: its history, the best one, a translation */ pub further: bool }
+impl Fit { pub fn score(&self) -> f32 { (0.25 * self.cover + 0.3 * self.worded + 0.45 * self.heart) * self.but } }
+
+/// The small words every sentence has. "Document" and "file" are among them where a document is read, and mean something here.
+fn small(w: &str) -> bool { dull(w) && !["document", "documents", "file", "files", "text", "pdf", "page", "pages"].contains(&w) }
+/// What asks for more than the lesson, however common the word: "the best DEX" is not "what is a DEX".
+const MORE: &str = " best better worst good bad first last new old example examples number numbers cost costs price long many amount total name names reason reasons type types kind kinds write wrote written explain find buy make made create created build invent invented history risk risks advantage advantages disadvantage disadvantages pros cons choose compare translate summarize rewrite draft list code ";
+/// A word that counts: its stem, how it is written without capitals, whether it has several, and whether it is a name in the middle of a sentence.
+struct Word { stem: String, word: String, capital: bool, name: bool }
+/// The words that count in a text, each once.
+fn words(t: &str) -> Vec<Word> { let mut o: Vec<Word> = vec![]; for (a, b, w) in spans(t) { let s = stem(&w); if !small(&w) && !o.iter().any(|x| x.stem == s) { let up = t[a..b].chars().filter(|c| c.is_uppercase()).count(); let start = t[..a].trim_end().is_empty() || t[..a].trim_end().ends_with(['.', '!', '?', ':']); o.push(Word { stem: s.into(), capital: up > 1, name: up > 0 && !start, word: w }) } } o }
+struct One { asked: Vec<Vec<Word>>, /** the wordings with their small words too: "what can I export" is not "how do I export" */ plain: Vec<Vec<String>>, said: HashSet<String>, heart: HashMap<String, f32>, long: f32, /** how many of its wordings name what the skill is about */ named: f32 }
+/// One skill, its words counted once. Each is counted on its own: what is found in one does not depend on the others.
+struct Index { all: Vec<One>, seen: HashMap<String, f32>, /** words in the questions of nearly half of the lessons: "Pythia" in the handbook of Pythia */ about: HashSet<String>, stems: HashSet<String> }
+impl Index {
+    fn new(s: &Skill) -> Index {
+        let n = s.lessons.len(); let mut all: Vec<One> = s.lessons.iter().map(|l| One { asked: std::iter::once(&l.q).chain(&l.also).map(|t| words(t)).collect(), plain: std::iter::once(&l.q).chain(&l.also).map(|t| fold(t)).collect(), said: words(&l.a).into_iter().map(|w| w.stem).collect(), heart: HashMap::new(), long: 0.0, named: 0.0 }).collect();
+        let (mut seen, mut asked, mut form): (HashMap<String, f32>, HashMap<String, usize>, HashMap<String, String>) = Default::default();
+        for l in &all { let q: HashSet<&String> = l.asked.iter().flatten().map(|w| &w.word).collect(); for w in q { *asked.entry(w.clone()).or_default() += 1 } let q: HashSet<&String> = l.asked.iter().flatten().map(|w| &w.stem).chain(&l.said).collect(); for w in q { *seen.entry(w.clone()).or_default() += 1.0 } for w in l.asked.iter().flatten() { form.insert(w.word.clone(), w.stem.clone()); } }
+        let about: HashSet<String> = asked.into_iter().filter(|(w, k)| n >= 5 && k * 5 >= n * 2 && !vague(w)).map(|x| x.0).collect(); let stems = about.iter().filter_map(|w| form.get(w).cloned()).collect(); let mut x = Index { all: vec![], seen, about, stems };
+        for l in &mut all {
+            for t in &l.asked { for w in t { *l.heart.entry(w.stem.clone()).or_default() += x.weight(w, n) / l.asked.len() as f32 } l.named += t.iter().any(|w| x.about.contains(&w.word)) as u8 as f32 / l.asked.len() as f32 } l.long = l.heart.values().map(|v| v * v).sum::<f32>().sqrt().max(1e-6)
+        } x.all = all; x
+    }
+    /// From 0 to 1: the rarer in the skill, the more a word says, and one that is nowhere in it says most.
+    fn weight(&self, w: &Word, n: usize) -> f32 { let (n, k) = (n as f32, self.seen.get(&w.stem).copied().unwrap_or(0.0)); (1.0 + (n - k + 0.5) / (k + 0.5)).ln() / (1.0 + (n + 0.5) / 0.5).ln() * if vague(&w.word) { 0.25 } else { 1.0 } }
+    fn fits(&self, q: &[Word], all: &[String], yes_no: bool) -> Vec<Fit> {
+        let n = self.all.len(); let w: Vec<f32> = q.iter().map(|x| self.weight(x, n)).collect(); let named = q.iter().any(|x| self.about.contains(&x.word)); let extra = if named { 1.5 } else { 0.0 }; let sum = (w.iter().sum::<f32>() + extra).max(1e-6); let long = w.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+        let plain = |x: &Word| if vague(&x.word) { 0.3 } else { 1.0 };
+        self.all.iter().map(|l| {
+            let has = |x: &Word| l.heart.contains_key(&x.stem); let cover = (extra + q.iter().zip(&w).map(|(x, w)| w * if has(x) { 1.0 } else if l.said.contains(&x.stem) { 0.8 } else { 0.0 }).sum::<f32>()) / sum;
+            let worded = l.asked.iter().map(|t| {
+                // a wording that only names the subject, "What is Pythia?", is held by any question about it
+                let bare = t.iter().all(|x| vague(&x.word) || self.stems.contains(&x.stem)); let rest = q.iter().filter(|x| !vague(&x.word)).count().max(1) as f32;
+                t.iter().filter(|x| q.iter().any(|y| y.stem == x.stem && (y.word == x.word || !self.stems.contains(&x.stem)))).map(plain).sum::<f32>() / t.iter().map(plain).sum::<f32>().max(1e-6) * if bare { t.iter().filter(|x| !vague(&x.word)).count() as f32 / rest } else { 1.0 }
+            }).fold(0.0, |a, b| f32::max(a, b.min(1.0)));
+            // one word in common says little when the question has another that the lesson never uses: "a bridge loan" is no bridge, and nobody
+            // makes a sandwich attack for lunch. Letters that stand for words, like DAO, mean one thing
+            let known = |x: &Word| has(x) || l.said.contains(&x.stem); let real: Vec<&Word> = q.iter().filter(|x| !vague(&x.word)).collect(); let mut same = real.iter().filter(|x| known(x));
+            let two = match (same.next(), same.next()) { (Some(x), None) => !x.capital && q.iter().any(|x| !known(x) && (!vague(&x.word) || ACTS.contains(&format!(" {} ", x.word)))), _ => false };
+            // a word the lesson never uses asks for more than it says. A question that wants yes or no is different: the lesson is a better answer
+            // than the "yes" a small model gives to everything, as long as it is about nothing else, "is Uniswap a DEX"
+            let more: Vec<&Word> = q.iter().filter(|x| !known(x) && !self.about.contains(&x.word) && (!vague(&x.word) || MORE.contains(&format!(" {} ", x.word)))).collect(); let whole = more.is_empty() || yes_no && more.len() <= 2 && !more.iter().any(|x| x.name);
+            let but = if two && !named { 0.65 } else { 1.0 } * if named { 1.0 } else { 1.0 - 0.5 * l.named };
+            if l.asked.iter().any(|t| t.len() == q.len() && !t.is_empty() && t.iter().all(|x| q.iter().any(|y| y.word == x.word))) { let but = if l.plain.iter().any(|t| t == all) { 1.0 } else { 0.99 }; return Fit { cover: 1.0, worded: 1.0, heart: 1.0, but, named, all: true, further: false } }
+            Fit { cover, worded, heart: q.iter().zip(&w).map(|(x, w)| w * l.heart.get(&x.stem).unwrap_or(&0.0)).sum::<f32>() / long / l.long, but, named, all: whole, further: more.iter().any(|x| x.name || MORE.contains(&format!(" {} ", x.word))) }
+        }).collect()
+    }
+}
+/// How to answer. `own`: in the words of the model, because it was told how to answer, or was asked for another answer. `manner`: this model
+/// can take a manner; see `takes_a_manner`.
+#[derive(Clone, Copy, Default)] pub struct How { pub own: bool, pub manner: bool }
+/// What a question gets from the skills: the conversation as the model hears it, and the lessons that are in it.
+pub struct Laid { pub said: Vec<Value>, pub used: Vec<Found>, /** the lesson is the answer, word for word: a small model asked to repeat it changes it, and says yes to what it forbids */ pub word: Option<String> }
+/// A model under a billion weights shown three answers does not take their manner, and loses facts.
+pub fn takes_a_manner(params: usize) -> bool { params >= 1_000_000_000 }
+/// The skills of an AI.
+pub struct Deck { pub skills: Vec<Skill>, at: Vec<Index> }
+impl Deck {
+    pub fn new(skills: Vec<Skill>) -> Deck { Deck { at: skills.iter().map(Index::new).collect(), skills } }
+    /// Those kept in the folder of an AI, read again when the file changes. None when it has none.
+    pub fn open(ai: &Path) -> Option<Arc<Deck>> {
+        type Seen = Option<(PathBuf, std::time::SystemTime, u64, Arc<Deck>)>; static LAST: Mutex<Seen> = Mutex::new(None); let f = ai.join(Book::FILE); let m = f.metadata().ok()?; let t = m.modified().ok()?;
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((p, u, n, d)) = &*last { if *p == f && *u == t && *n == m.len() { return Some(d.clone()) } }
+        let b = Book::read(ai); if b.skills.is_empty() { return None } let d = Arc::new(Deck::new(b.skills)); *last = Some((f, t, m.len(), d.clone())); Some(d)
+    }
+    fn lesson(&self, f: &Found) -> &Lesson { &self.skills[f.skill].lessons[f.lesson] }
+    /// Every lesson beside a question, the best first.
+    pub fn look(&self, q: &str) -> Vec<(Found, Fit)> {
+        let (yes_no, all) = (wants_yes_or_no(q), fold(q)); let q = words(q); let mut o: Vec<(Found, Fit)> = self.at.iter().enumerate().filter(|x| !self.skills[x.0].manner).flat_map(|(k, x)| x.fits(&q, &all, yes_no).into_iter().enumerate().map(move |(i, f)| (Found { skill: k, lesson: i, score: f.score() }, f))).collect(); o.sort_by(|a, b| b.0.score.total_cmp(&a.0.score)); o
+    }
+    /// The lessons that match a question, one, or up to three when they are close, and how the first one fits. None is the usual case.
+    pub fn find(&self, q: &str) -> Option<(Vec<Found>, Fit)> {
+        let l = self.look(q); let (top, fit) = *l.first()?; if top.score < if fit.named { NAMED } else { ENOUGH } { return None }
+        Some((l.iter().take(3).map(|x| x.0).filter(|f| f.skill == top.skill && f.score >= top.score * if fit.named { 0.5 } else { 0.7 }).collect(), Fit { all: fit.all && top.score >= SURE, ..fit }))
+    }
+    /// What the last question of a conversation needs: the lesson itself when that is what is asked, the lessons that match it when it goes
+    /// further, or for something to be explained, a few answers in the manner of a skill. None when the model should hear the conversation as
+    /// it is, which is nearly always. What went with an earlier question is not said again: its answer is in the conversation.
+    pub fn lay(&self, msgs: &[Value], how: How) -> Option<Laid> {
+        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let mut said = old.to_vec(); let user = |t: &str| json!({"role": "user", "content": t});
+        if let Some((used, fit)) = self.find(q) {
+            let l = self.lesson(&used[0]); let same = match (tongue(q), tongue(&l.a)) { (Some(a), Some(b)) => a == b, _ => true }; let notes = |f: &dyn Fn(&Lesson) -> String| used.iter().map(|x| f(self.lesson(x))).collect::<String>();
+            said.push(user(&if fit.further { format!("You know this:\n{}\n{q}", notes(&|l| format!("- {} {}\n", l.q, l.a))) } else { format!("Notes from {}:\n\n{}Answer the question below with what the notes say.\n\n{q}", self.skills[used[0].skill].name, notes(&|l| format!("{}\n{}\n\n", l.q, l.a))) }));
+            return Some(Laid { said, word: (fit.all && same && !how.own).then(|| l.a.clone()), used })
+        }
+        let k = self.skills.iter().position(|s| s.manner).filter(|_| how.manner && explains(q))?; let asked = words(q); let mut near: Vec<(usize, f32)> = self.at[k].fits(&asked, &fold(q), false).iter().map(|f| f.score()).enumerate().collect(); near.sort_by(|a, b| (b.1 >= ENOUGH).cmp(&(a.1 >= ENOUGH)).then(a.0.cmp(&b.0)));
+        // the one that is asked, if it is one of them, comes last: it is the closest to the question
+        let used: Vec<Found> = near.iter().take(SHOWN).rev().map(|(i, s)| Found { skill: k, lesson: *i, score: *s }).collect(); for l in used.iter().map(|f| self.lesson(f)) { said.push(user(&l.q)); said.push(json!({"role": "assistant", "content": l.a})) } said.push(user(&format!("{q}\n\nAnswer in the same manner and length as your answers above, with true facts."))); Some(Laid { said, used, word: None })
+    }
+    /// The lesson an answer rests on, for a line under it: nothing when the model did not use what it was given.
+    pub fn source(&self, given: &[Found], question: &str, answer: &str) -> Value {
+        let Some(top) = given.first() else { return Value::Null }; let s = &self.skills[top.skill]; let row = |f: &Found| { let l = self.lesson(f); json!({"n": f.lesson, "q": l.q, "a": l.a}) }; if s.manner { return json!({"name": s.name, "manner": true, "lessons": given.iter().map(row).collect::<Vec<_>>()}) }
+        let stems = |t: &str| words(t).into_iter().filter(|w| !vague(&w.word)).map(|w| w.stem).collect::<HashSet<_>>(); let (q, a) = (stems(question), stems(answer));
+        let used = |f: &Found| { let l = stems(&self.lesson(f).a); let new: Vec<&String> = l.iter().filter(|w| !q.contains(*w)).collect(); new.iter().filter(|w| a.contains(**w)).count() as f32 / new.len().max(1) as f32 };
+        let mut v: Vec<(f32, &Found)> = given.iter().map(|f| (used(f), f)).filter(|x| x.0 >= 0.25).collect(); v.sort_by(|a, b| b.0.total_cmp(&a.0)); match v.first() { Some((_, f)) => json!({"name": s.name, "manner": false, "lessons": [row(f)]}), None => Value::Null }
+    }
+    /// "From the skill On-chain words", in the terminal with the question of the lesson.
+    pub fn line(source: &Value) -> String { let n = source["name"].as_str().unwrap_or(""); if source["manner"] == true { format!("In the manner of the skill {n}") } else { format!("From the skill {n}: {}", source["lessons"][0]["q"].as_str().unwrap_or("")) } }
+}
+/// "Can I give my seed phrase to support?", in one of its sentences.
+fn wants_yes_or_no(q: &str) -> bool { q.split(['.', '!', '?', ':', '\n']).filter_map(|s| fold(s).into_iter().next()).any(|w| ["can", "could", "do", "does", "did", "should", "will", "would", "is", "are", "was", "were", "must", "may", "has", "have"].contains(&&w[..])) }
+/// Does it ask for something to be explained? A manner is for those questions: "what is the capital of France" wants one word.
+pub fn explains(q: &str) -> bool {
+    let w = fold(q); let t = format!(" {} ", w.join(" ")); let n = |i: usize| w.get(i).map_or("", |w| &w[..]); let starts = |v: &[&str]| v.iter().any(|x| t[1..].starts_with(&format!("{x} "))); if w.len() > 24 || w.iter().any(|x| x.starts_with(|c: char| c.is_ascii_digit())) { return false }
+    if w.iter().any(|x| ["explain", "expliqu", "explica", "erklar", "spieg"].iter().any(|s| x.starts_with(s))) || ["help me understand", "teach me", "tell me about", "in simple words"].iter().any(|x| t.contains(&format!(" {x} "))) { return true }
+    if starts(&["why", "how does", "what causes", "what makes", "what keeps", "what happens", "pourquoi", "comment fonctionne", "comment marche", "qu est ce que", "qu est ce qu", "c est quoi", "por que", "como funciona", "que es", "warum", "wie funktioniert", "perche", "come funziona", "porque", "o que e"]) { return true }
+    if n(0) == "how" && n(1) == "do" || n(0) == "where" && t.ends_with(" come from ") { return !["i", "you", "we", "my"].contains(&n(2)) }
+    n(0) == "what" && ["is", "are", "was", "were"].contains(&n(1)) && match n(2) { "a" | "an" => true, "the" => w.len() <= 5 && !t.contains(" of "), x => w.len() <= 5 && !dull(x) } && !t.contains(" called ")
+}

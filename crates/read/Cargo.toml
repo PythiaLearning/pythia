@@ -11,9 +11,11 @@ miniz_oxide = "0.8"
 # the keys of the .pdf files that open without a password and are locked against printing
 sha2 = "0.10"
 unicode-normalization = "0.1"
+# what a skill is
+pythia-core = { path = "../core", features = ["chat"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [dev-dependencies]
-# to ask a real model: examples/answers.rs
+# to ask a real model: examples/
 pythia-core = { path = "../core", features = ["parallel", "chat"] }

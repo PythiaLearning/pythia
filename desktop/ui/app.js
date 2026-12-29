@@ -1,7 +1,7 @@
 'use strict';
 const T = window.__TAURI__;
 /** The model getting ready in the background: what needs it waits for its turn. */
-let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open read_ahead skill_open skill_add skill_back skill_remove skill_mine'.split(' '));
+let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open read_ahead skill_try'.split(' '));
 const invoke = async (c, a) => { while (warming && NEEDS.has(c)) await warming; return T.core.invoke(c, a); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -198,7 +198,7 @@ let t0best = null;
 const Tr = { on: false, held: true, done: 0, step: 0, from: 1, left: 0 };
 T.event.listen('train', ({ payload: p }) => {
   if (p.phase === 'start') Object.assign(Tr, { held: p.held, done: 0, step: 0, from: 1, left: 0 });
-  if (p.phase === 'step') { Tr.step = p.step; Tr.done = p.done != null ? p.done : Tr.held ? p.step / p.steps : Math.max(Tr.done, Math.min(.5, p.step / 40)); Tr.left = p.done != null ? p.left : Tr.held && p.step > 3 ? p.secs / p.step * (p.steps - p.step) : 0; }
+  if (p.phase === 'step') { Tr.step = p.step; Tr.done = Tr.held ? p.step / p.steps : Math.max(Tr.done, Math.min(.5, p.step / 40)); Tr.left = Tr.held && p.step > 3 ? p.secs / p.step * (p.steps - p.step) : 0; }
   if (p.phase === 'eval' && !Tr.held) { if (p.step === 0) Tr.from = Math.max(p.val, .1); Tr.done = Math.max(Tr.done, Math.log(Tr.from / Math.max(p.val, .05)) / Math.log(Tr.from / .05)); }
   if (Tr.on && p.phase !== 'done') { $('tbar').firstElementChild.style.width = Math.min(100, Tr.done * 100) + '%'; $('tmsg').className = 'msg'; $('tmsg').textContent = !Tr.step ? 'Getting ready…' : `Learning…${Tr.left > 5 ? ` about ${spell(Tr.left < 90 ? Math.ceil(Tr.left / 10) * 10 : Tr.left)} left` : ''}`; }
 });

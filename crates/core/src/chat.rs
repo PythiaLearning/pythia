@@ -174,8 +174,6 @@ impl Data {
 
 /// Short everyday conversations for a `Rehearsal`: greetings, facts, sums, code, advice, other languages.
 pub const EVERYDAY: &str = include_str!("everyday.jsonl");
-/// Longer ones for a `Course`: a story, a plan, a letter, code, French and Spanish.
-pub const LONGER: &str = include_str!("longer.jsonl");
 
 /// True if a JSONL dataset is in the conversation format.
 pub fn is_chat_jsonl(text: &str) -> bool {

@@ -14,6 +14,13 @@
       "by": "Pythia",
       "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
       "lessons": 25
+    },
+    {
+      "file": "patient-teacher.skill.json",
+      "name": "Patient teacher",
+      "by": "Pythia",
+      "about": "Explains things the way a patient teacher does: a picture from daily life, then the idea in short words, then one question to see if it is clear.",
+      "lessons": 25
     }
   ]
 }
