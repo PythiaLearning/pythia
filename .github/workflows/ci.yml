@@ -58,6 +58,10 @@ jobs:
       - run: python desktop/tests/read_check.py app-check/read
         env:
           PYTHONIOENCODING: utf-8
+      # skills are read, refused, learned, undone and made; the day after, one is taken out
+      - run: python desktop/tests/skill_check.py app-check/skill
+        env:
+          PYTHONIOENCODING: utf-8
       # an AI is shared from the app and visited from the command line, through a relay on this machine
       - run: cargo build --release --locked -p pythia-cli
       - run: cargo build --release --locked -p pythia-link --features net --example relay
@@ -78,7 +82,7 @@ jobs:
           name: app-check
           path: app-check
 
-  # the same document in the same app, on Linux, in a window nobody sees
+  # the same document and the same skills in the same app, on Linux, in a window nobody sees
   read:
     runs-on: ubuntu-latest
     steps:
@@ -91,6 +95,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: xvfb-run -a -s "-screen 0 1280x860x24" python desktop/tests/read_check.py read-check
+      - run: xvfb-run -a -s "-screen 0 1280x860x24" python desktop/tests/skill_check.py read-check/skill
       - uses: actions/upload-artifact@v4
         if: always()
         with:

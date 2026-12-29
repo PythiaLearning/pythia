@@ -80,7 +80,7 @@ impl Course {
         if new.is_empty() { return Err("there is nothing to learn".into()) }
         let texts = new.iter().chain(old).map(|l| l.iter().map(|m| Text::new(tok, tpl, m, seq)).collect::<Res<Vec<_>>>()).collect::<Res<Vec<_>>>()?;
         let day = EVERYDAY.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).map(|v| Text::new(tok, tpl, &v["messages"], 96)).collect::<Res<Vec<_>>>()?; let n = texts.len();
-        Ok(Course { tokens: texts[..new.len()].iter().map(|t| t[0].ids.len()).sum(), texts, new: new.len(), loss: (0..n).map(|k| if k < new.len() { f32::INFINITY } else { 0.5 }).collect(), first: vec![0.0; n], open: vec![], back: false, day, was: vec![], rng: Rng::new(1), round: 0, step: (3, 1, 2), rounds: 12, enough: LEARNED, whole: false })
+        Ok(Course { tokens: texts[..new.len()].iter().map(|t| t[0].ids.len()).sum(), texts, new: new.len(), loss: (0..n).map(|k| if k < new.len() { f32::INFINITY } else { 0.5 }).collect(), first: vec![0.0; n], open: vec![], back: false, day, was: vec![], rng: Rng::new(1), round: 0, step: (3, 1, 2), rounds: 12.max(120usize.div_ceil(new.len())), enough: LEARNED, whole: false })
     }
     /// The everyday conversations, one at a time: the model says what it would answer in each before anything is learned.
     pub fn everyday(&self) -> impl Iterator<Item = &[u32]> { self.day.iter().map(|t| &t.ids[..t.ids.len() - 1]) }
@@ -131,5 +131,21 @@ mod tests {
         let mut l = Lessons::new(&tok, &t, &r, 512, false).unwrap(); assert_eq!((l.n, l.everyday.rows), (6, 24)); assert!(!l.known());
         assert_eq!(l.measure(|_, y, w| { assert_eq!(y.len(), w); (y.iter().filter(|y| **y >= 0).count() as f64 * 0.01, y.iter().filter(|y| **y >= 0).count()) }), 0.01); assert!(l.known());
         l.everyday.remember(vec![vec![(7, 1.0)]; l.everyday.ids().len()]); let (x, y) = l.batch(); assert_eq!((x.len(), y.len()), (l.w * (KEEP + 1), l.w * (KEEP + 1)));
+    }
+    #[test]
+    fn a_course_goes_over_what_was_known_and_learns_again_what_is_gone() {
+        let tok = crate::io::load_tokenizer(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../learn/base-3m")).unwrap(); let t = ChatTemplate::new("{% for m in messages %}<|{{ m.role }}|>{{ m.content }}</s>{% endfor %}{% if add_generation_prompt %}<|assistant|>{% endif %}", "", "</s>").unwrap();
+        let l = |n: usize, w: usize| -> Vec<Value> { (0..w).map(|j| json!([{"role": "user", "content": format!("question {n} wording {j}")}, {"role": "assistant", "content": format!("answer {n}")}])).collect() }; let new: Vec<_> = (0..6).map(|n| l(n, 3)).collect(); let old: Vec<_> = (10..14).map(|n| l(n, 1)).collect();
+        assert!(Course::new(&tok, &t, &[], &old, 512).is_err()); let mut c = Course::new(&tok, &t, &new, &old, 512).unwrap(); let n = c.everyday().map(|x| x.len()).collect::<Vec<_>>(); assert_eq!(n.len(), 24); c.remember(n.iter().map(|&n| vec![vec![(7, 1.0)]; n]).collect());
+        // a learner that halves what it does not know each time it hears it, and that forgets lesson 9 for good until it is learned again
+        let mut left = [2.0f32; 10]; for x in &mut left[6..] { *x = 0.01 } left[9] = 1.0; let (mut steps, mut wordings) = (0, std::collections::HashSet::new());
+        loop {
+            let Some(rows) = c.next() else { for r in c.old() { let k = r.of.unwrap(); c.heard(&r, left[k]) } if c.again() { assert_eq!(c.count(), (6, 3)); left[9] = 0.9; continue } break };
+            steps += 1; assert!(rows.iter().filter(|r| r.of.is_none()).count() == 2 && rows.iter().filter(|r| r.of.is_some_and(|k| k >= 6)).count() >= 1);
+            for r in &rows { assert!(r.x.len() == r.y.len() && r.y.iter().any(|y| *y >= 0)); if let Some(k) = r.of { let text = tok.decode(&r.x, false); assert!(k >= 6 || text.contains(&format!("answer {k}")), "{text}"); wordings.insert(text); c.heard(r, left[k]); if k < 6 || c.back { left[k] *= 0.5 } } else { assert!(r.y.iter().all(|y| *y == -1 || *y == 7)) } } assert!(steps < 200);
+        }
+        assert_eq!(c.count(), (6, 4)); assert_eq!(c.done(), 1.0); assert!(wordings.len() > 12, "every wording is heard"); assert!(c.expected() > c.tokens);
+        // a very long answer keeps its end
+        let long = vec![vec![json!([{"role": "user", "content": "q"}, {"role": "assistant", "content": "word ".repeat(300) + "end"}])]]; let mut c = Course::new(&tok, &t, &long, &[], 64).unwrap(); let n: Vec<usize> = c.everyday().map(|x| x.len()).collect(); c.remember(n.iter().map(|&n| vec![vec![(7, 1.0)]; n]).collect()); let r = c.next().unwrap(); assert!(r[0].x.len() < 64 && tok.decode(&r[0].x, false).contains("end")); assert!(c.old().is_empty() && !c.again());
     }
 }
