@@ -31,7 +31,7 @@ fn ago(t: u64) -> String { let s = now().saturating_sub(t); match s { 0..=89 => 
 fn short(n: &str) -> String { n.rsplit('/').next().unwrap_or(n).to_string() }
 fn when(d: &Path) -> u64 { d.file_name().and_then(|n| n.to_string_lossy().rsplit_once('-').and_then(|x| u64::from_str_radix(x.1, 16).ok())).unwrap_or(0) }
 
-const GET: [(&str, &str); 7] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "18.6 GB, by far the best one: 16 GB of memory and a fast disk")];
+const GET: [(&str, &str); 7] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "18.6 GB, the best by far, needs 16 GB of memory")];
 
 /// The rules a token is checked against, kept beside the models.
 pub fn desk() -> Desk { Desk::open(&home()) }
