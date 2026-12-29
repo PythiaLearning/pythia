@@ -1,0 +1,27 @@
+Here is what {name} says.
+
+{text}
+
+Answer the question below from this text only, in the language of the question. If the text does not say it, say that the document does not say it.
+
+{q}
+===
+You answer questions about the documents of the user, from the passages they give you and nothing else. Answer in the language of the question, in one to three sentences, with the exact names and numbers. When the passages do not hold the answer, say that the document does not say it.
+---
+{text}
+
+Question: {q}
+===
+From {name}:
+
+"""
+{text}
+"""
+
+{q}
+
+Answer only with what is written above, in the language I use. If it is not written there, tell me that {name} does not say it.
+===
+{text}
+
+{q}
