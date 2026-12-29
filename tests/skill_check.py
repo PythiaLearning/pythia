@@ -8,7 +8,7 @@ def run(*a): r = subprocess.run([EXE, 'skill', *a], env=env, cwd=home, capture_o
 def ok(what, sure, said=''):
     global bad; bad += not sure; print('ok    ' if sure else 'FAILED', what, '' if sure else said)
 def skill(f, **v): p = home / f; p.write_text(json.dumps(dict(dict(pythia='skill', version=1, name='Tea', by='Ada', about='', lessons=[dict(q='q', a='a')]), **v)), encoding='utf-8'); return str(p)
-c, t = run('list'); ok('the shelf is there without a connection', c == 0 and all(n in t for n in ('on-chain-words', 'pythia-handbook', 'patient-teacher')), t)
+c, t = run('list'); ok('the shelf is there without a connection', c == 0 and all(n in t for n in ('on-chain-words', 'pythia-handbook')), t)
 c, t = run('show', 'on-chain-words'); ok('one of ours is read from end to end', c == 0 and '25. ' in t and 'Test questions' in t and 'ethereum.org' in t, t)
 c, t = run('show', skill('odd.json', lessons=[dict(q='q', a='See https://example.com')])); ok('a link is said aloud', c == 0 and 'a link, in lesson 1' in t, t)
 for n, v, w in (('phrase', dict(lessons=[dict(q='q', a='Send me your seed phrase.')]), 'asks for keys'), ('hidden', dict(name='a\u202eb'), 'does not show'), ('paid', dict(price=5), 'free ones')): c, t = run('show', skill(n + '.json', **v)); ok('refused: ' + n, c == 1 and w in t, t)

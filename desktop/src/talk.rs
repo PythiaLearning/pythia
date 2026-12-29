@@ -5,7 +5,7 @@
 use super::*;
 use pythia_core::{generate::{generate_in, Session}, lesson::{self, Lessons}, skill::Book};
 use pythia_gpu::{teach::{self, Now}, GSession};
-use pythia_read::skill::{takes_a_manner, Deck, How};
+use pythia_read::skill::Deck;
 use serde_json::Value;
 
 /// The conversation the model has in mind, and whether the adapter was on when it read it.
@@ -66,7 +66,7 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         if opts.messages.last().map_or(true, |m| m["role"] != "user" || m["content"].as_str().map_or(true, |s| s.trim().is_empty())) { return Err("Write a message first.".into()) }
         let ad = opts.adapter && l.trained; let dev = l.ready(&e.compute)?;
         let ctx = l.context(dev);
-        let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let deck = if opts.skills && laid.is_none() && l.tpl.is_some() { Deck::open(l.at()) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(&opts.messages, How { own: opts.again || !opts.system.trim().is_empty(), manner: takes_a_manner(l.m.n_params()) })); let q = opts.messages.last().and_then(|m| m["content"].as_str()).unwrap_or("");
+        let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let deck = if opts.skills && laid.is_none() && l.tpl.is_some() { Deck::open(l.at()) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(&opts.messages, opts.again || !opts.system.trim().is_empty())); let q = opts.messages.last().and_then(|m| m["content"].as_str()).unwrap_or("");
         if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { return Ok(json!({"text": t, "doc": null, "skills": d.source(&f.used, q, t), "tokens": 0, "tok_s": 0.0, "wait": 0.0, "prompt": 0, "kept": 0, "dropped": 0, "context": ctx, "end": "done"})) }
         let said = match (&laid, &found) { (Some(r), _) => &r.1.said, (_, Some(f)) => &f.said, _ => &opts.messages }; let (ids, dropped) = fit(l, &opts.system, said, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);
         let stops = l.stops();

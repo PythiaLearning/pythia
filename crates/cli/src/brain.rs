@@ -3,7 +3,7 @@
 use pythia_core::{chat::ChatTemplate, generate::{generate_in, Sampler, Session}, gguf, io, lesson::{self, Lessons}, model::*, skill::Book, tokenizer::Tokenizer, Res};
 use pythia_agent::{chain::{self, Report, Rules}, judge::Desk};
 use pythia_gpu::{teach::{self, Now}, GSession, GpuModel, WFmt};
-use pythia_read::{shelf::{self, Room, Shelf}, skill::{takes_a_manner, Deck, How}};
+use pythia_read::{shelf::{self, Room, Shelf}, skill::Deck};
 use serde_json::{json, Value};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, mpsc::{Receiver, Sender}, Arc}, time::{Instant, SystemTime, UNIX_EPOCH}};
 
@@ -152,7 +152,7 @@ fn prompt(o: &Open, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res
 fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: bool, seed: u64, docs: Option<&Path>, from: usize, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
     let ctx = o.card().context; let (pace, key) = (home().join("reading.json"), format!("{} {}", o.name, if o.gm.is_some() { "card" } else { "processor" }));
     let shelf = docs.and_then(Shelf::open); let laid = shelf.as_ref().map(|s| { let v = shelf::speed(&pace, &key).unwrap_or_else(|| Room::guess(o.m.n_params(), o.gm.is_some(), std::thread::available_parallelism().map_or(4, |n| n.get()))); s.ready(msgs, from, Room::of(v, ctx, max.min(ctx / 4), o.m.n_params()), (ctx - max.min(ctx / 4) - 8).min(if o.gm.is_some() { ctx } else { 8000 }), &|t| o.tok.encode(t, false).len(), &|v| prompt(o, system, v, usize::MAX, max).map_or(0, |p| p.0.len())) });
-    let deck = if laid.is_none() && !base && o.tpl.is_some() { Deck::open(o.run.as_ref().unwrap_or(&o.dir)) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(msgs, How { own: !system.trim().is_empty(), manner: takes_a_manner(o.m.n_params()) })); let q = msgs.last().and_then(|m| m["content"].as_str()).unwrap_or("");
+    let deck = if laid.is_none() && !base && o.tpl.is_some() { Deck::open(o.run.as_ref().unwrap_or(&o.dir)) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(msgs, !system.trim().is_empty())); let q = msgs.last().and_then(|m| m["content"].as_str()).unwrap_or("");
     if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { tell.send(Tell::Said { text: t.clone(), doc: json!({"skill": d.source(&f.used, q, t)}), rate: 0.0, used: 0, dropped: 0, cut: false, stopped: false }).ok(); return Ok(()) }
     let msgs = match (&laid, &found) { (Some(r), _) => &r.said[..], (_, Some(f)) => &f.said[..], _ => msgs }; let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.from); let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
     if o.base != base { o.base = base; o.se = None; o.gs = None }

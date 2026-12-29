@@ -3,7 +3,7 @@
 use super::*;
 use crate::talk::{encode_turns, speak};
 use pythia_link::{card::{self, Card}, hex, host::{self, Host, Limits, Maker}, network, pay::{self, Pay}, random, seal::Key, unhex, RELAYS};
-use pythia_read::skill::{takes_a_manner, Deck, How};
+use pythia_read::skill::Deck;
 use serde_json::Value;
 use std::{sync::{atomic::AtomicUsize, Arc}, time::Duration};
 
@@ -57,7 +57,7 @@ impl Maker for Sharer {
             if *hold(&OPEN) != *hold(&self.what) { return Err("Its maker is using another AI right now.".into()) }
             let mut g = st.lock(); let e = &mut *g; let l = e.cur.as_mut().ok_or("It is not open right now.")?; let dev = l.ready(&e.compute)?; let ctx = l.context(dev).min(4096);
             // its skills are public files, and it answers with them; the documents of its maker stay out of reach
-            let found = Deck::open(l.at()).and_then(|d| d.lay(turns, How { own: !system.trim().is_empty(), manner: takes_a_manner(l.m.n_params()) })); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()).filter(|_| said.is_empty()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) }
+            let found = Deck::open(l.at()).and_then(|d| d.lay(turns, !system.trim().is_empty())); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()).filter(|_| said.is_empty()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) }
             let (mut ids, _) = encode_turns(l, &system, found.as_ref().map_or(turns, |f| &f.said), ctx, MAX)?; let start = ids.len(); ids.extend(&said); let max = MAX.saturating_sub(said.len()).min(ctx - start - 1); let (t0, before) = (Instant::now(), said.len()); let mut paused = false;
             let stops = l.stops(); let Loaded { m, tok, gpu, visitor, trained, .. } = l; let s = Sampler { temperature: self.temp, top_k: 50, top_p: 0.95, repeat_penalty: m.held_back() };
             speak(m, gpu, visitor, dev, &ids, *trained, max, &s, u64::from_le_bytes(random()), &stops, &mut |t| { said.push(t); alive = on(tok.decode(&said, true).trim_end_matches('\u{FFFD}')); paused = WANT.load(Ordering::SeqCst) > 0; alive && !paused });

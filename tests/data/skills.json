@@ -1,5 +1,5 @@
 {
- "about": "Questions asked with and without a skill. crates/gpu/examples/skills.rs asks a real model; crates/read/tests/skills.rs only looks at which lessons are found. `has`: what a right answer holds, `of`: the lesson it is about. Those under `fresh` were written after everything was tuned, and nothing was changed for them.",
+ "about": "Questions asked with and without a skill. crates/gpu/examples/skills.rs asks a real model; crates/read/tests/skills.rs only looks at which lessons are found. `written`: the questions of the file. `again`: the same in other words, `of` a lesson. `near`: close to the lessons and not in them. `traps`: a word of a lesson that means something else. `beyond`: about the subject of a lesson, which does not say it. `far` and `day`: other subjects. `has`: what a right answer holds, \"a|b\" for one or the other. Those under `fresh` were written once everything was tuned.",
  "skills": [
   {
    "file": "on-chain-words",
@@ -1654,7 +1654,7 @@
    ]
   }
  ],
- "manner": [
+ "far": [
   {
    "q": "Explain what a glacier is.",
    "has": [

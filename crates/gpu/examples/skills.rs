@@ -6,7 +6,7 @@
 //! skill changed is printed, because the words a right answer must hold do not tell nonsense from sense.
 use pythia_core::{chat::ChatTemplate, generate::{generate, Sampler}, io, lesson::Lessons, model::{Model, TARGETS}, skill::Skill, Tokenizer};
 use pythia_gpu::teach;
-use pythia_read::skill::{takes_a_manner, Deck, How};
+use pythia_read::skill::Deck;
 use serde_json::{json, Value};
 use std::{collections::HashMap, path::Path, time::Instant};
 
@@ -18,8 +18,8 @@ impl Lab {
     }
     /// The answer, what the skills did for it, and the lesson it is said to come from.
     fn ask(&mut self, d: &Deck, q: &str) -> (String, &'static str, f64, usize, String) {
-        let v = [json!({"role": "user", "content": q})]; let Some(l) = d.lay(&v, How { own: false, manner: takes_a_manner(self.m.n_params()) }) else { let (a, t, n) = self.write(&v); return (a, "as it is", t, n, String::new()) };
-        let (a, t, n) = match &l.word { Some(w) => (w.clone(), 0.0, 0), None => self.write(&l.said) }; let s = d.source(&l.used, q, &a); (a, if l.word.is_some() { "the lesson" } else if d.skills[l.used[0].skill].manner { "manner" } else { "notes" }, t, n, if s.is_null() { String::new() } else { Deck::line(&s) })
+        let v = [json!({"role": "user", "content": q})]; let Some(l) = d.lay(&v, false) else { let (a, t, n) = self.write(&v); return (a, "as it is", t, n, String::new()) };
+        let (a, t, n) = match &l.word { Some(w) => (w.clone(), 0.0, 0), None => self.write(&l.said) }; let s = d.source(&l.used, q, &a); (a, if l.word.is_some() { "the lesson" } else { "notes" }, t, n, if s.is_null() { String::new() } else { Deck::line(&s) })
     }
 }
 fn right(a: &str, has: &Value) -> bool { let a = a.to_lowercase().replace('’', "'"); has.as_array().unwrap().iter().all(|h| h.as_str().unwrap().to_lowercase().split('|').any(|x| a.contains(x))) }
@@ -30,18 +30,17 @@ fn main() {
     let a: Vec<String> = std::env::args().collect(); let kv: HashMap<&str, &str> = a[3..].iter().filter_map(|x| x.split_once('=')).collect(); let dir = Path::new(&a[1]); let (m, tok) = io::load_dir_lazy(dir).unwrap(); let tpl = ChatTemplate::from_dir(dir).unwrap().unwrap(); let stops = tpl.stop_tokens(&tok, &m.cfg.eos);
     let mut lab = Lab { m, tok, tpl, stops, said: HashMap::new() }; let d: Value = serde_json::from_slice(&std::fs::read(&a[2]).unwrap()).unwrap(); let show = kv.get("show").map_or(300, |s| s.parse().unwrap()); let (part, of) = kv.get("part").map_or((0, 1), |p| { let (a, b) = p.split_once('/').unwrap(); (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap()) });
     let more = kv.get("more").copied().unwrap_or("skills"); let load = |f: &str| { let p = format!("skills/{f}.skill.json"); let p = if Path::new(&p).exists() { p } else { format!("{more}/{f}.skill.json") }; Skill::read(&std::fs::read(&p).unwrap()).unwrap_or_else(|e| panic!("{p}: {e}")) };
-    let mut all: Vec<String> = ["skills", more].iter().flat_map(|d| std::fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())).filter_map(|f| f.strip_suffix(".skill.json").map(String::from)).collect(); all.sort(); all.dedup(); let every = || Deck::new(all.iter().map(|f| load(f)).collect()); let none = Deck::new(vec![]);
+    let mut all: Vec<String> = ["skills", more].iter().flat_map(|d| std::fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())).filter_map(|f| f.strip_suffix(".skill.json").map(String::from)).collect(); all.sort(); all.dedup(); let every = || Deck::new(all.iter().map(|f| load(f)).collect()); let mine = || Deck::beside(all.iter().map(|f| load(f)).collect(), d["own"].as_array().unwrap().iter().map(|l| (l["q"].as_str().unwrap().into(), l["a"].as_str().unwrap().into())).collect()); let none = Deck::new(vec![]);
     let mut sets: Vec<(String, Deck, Asks)> = vec![];
     if kv.contains_key("own") {
         let rows: Vec<Value> = d["own"].as_array().unwrap().iter().map(|l| json!({"messages": [{"role": "user", "content": l["q"]}, {"role": "assistant", "content": l["a"]}]})).collect(); let mut ls = Lessons::new(&lab.tok, &lab.tpl, &rows, 512, false).unwrap(); lab.m.add_lora(16, 32.0, &TARGETS, 0); lab.m.materialize().unwrap(); lab.m.lora_on = true;
         let r = teach::teach(&mut lab.m, &mut None, &mut ls, 3e-4, false, |_, _| true); println!("taught {} lessons in {:.0} s, {} steps", rows.len(), r.secs, r.steps);
-        sets.push(("own lessons, as taught".into(), every(), list(&d["own"]))); sets.push(("own lessons, in other words".into(), every(), d["own"].as_array().unwrap().iter().map(|l| (l["again"].as_str().unwrap().into(), l["has"].clone())).collect())); sets.push(("everyday questions, taught AI".into(), every(), list(&d["day"]))); for s in d["skills"].as_array().unwrap() { sets.push((format!("{} in other words, taught AI", s["file"].as_str().unwrap()), every(), list(&s["again"]))) }
+        sets.push(("own lessons, as taught".into(), mine(), list(&d["own"]))); sets.push(("own lessons, in other words".into(), mine(), d["own"].as_array().unwrap().iter().map(|l| (l["again"].as_str().unwrap().into(), l["has"].clone())).collect())); sets.push(("everyday questions, taught AI".into(), mine(), list(&d["day"]))); for s in d["skills"].as_array().unwrap() { sets.push((format!("{} in other words, taught AI", s["file"].as_str().unwrap()), mine(), list(&s["again"]))) }
     } else {
         let one = |v: &Value, tag: &str, sets: &mut Vec<(String, Deck, Asks)>| for s in v["skills"].as_array().into_iter().flatten() { let f = s["file"].as_str().unwrap();
             for (n, l) in [("as written", s["written"].as_object().into_iter().flatten().map(|(q, h)| (q.clone(), h.clone())).collect::<Asks>()), ("in other words", list(&s["again"])), ("neighbours", list(&s["near"]))] { if l.is_empty() { continue } sets.push((format!("{f}, {tag}{n}"), Deck::new(vec![load(f)]), l.clone())); sets.push((format!("{f}, {tag}{n}, with every skill"), every(), l)) } };
         one(&d, "", &mut sets); one(&d["fresh"], "fresh ", &mut sets);
-        for (n, v) in [("traps", &d["traps"]), ("beyond the lesson", &d["beyond"]), ("everyday questions", &d["day"]), ("fresh traps", &d["fresh"]["traps"]), ("fresh beyond the lesson", &d["fresh"]["beyond"])] { let l = list(v); if !l.is_empty() { sets.push((n.into(), Deck::new(vec![load("on-chain-words"), load("pythia-handbook")]), l.clone())); sets.push((format!("{n}, with every skill"), every(), l)) } }
-        if d["manner"].is_array() { for (n, k) in [("to be explained", "manner"), ("everyday questions", "day")] { sets.push((format!("{n}, patient teacher"), Deck::new(vec![load("patient-teacher")]), list(&d[k]))) } }
+        for (n, v) in [("traps", &d["traps"]), ("beyond the lesson", &d["beyond"]), ("everyday questions", &d["day"]), ("other subjects", &d["far"]), ("fresh traps", &d["fresh"]["traps"]), ("fresh beyond the lesson", &d["fresh"]["beyond"])] { let l = list(v); if !l.is_empty() { sets.push((n.into(), Deck::new(vec![load("on-chain-words"), load("pythia-handbook")]), l.clone())); sets.push((format!("{n}, with every skill"), every(), l)) } }
     }
     lab.m.quicken().unwrap(); println!("== {} {:?}, {} threads, every skill: {}", a[1], kv, std::thread::available_parallelism().unwrap(), all.join(", ")); let mut waits: HashMap<&str, (f64, usize, usize)> = HashMap::new();
     for (name, deck, asks) in sets {

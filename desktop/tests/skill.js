@@ -7,7 +7,7 @@
     while (!window.__ready) await wait(100);
     if (await invoke('selftest_env', { name: 'AGAIN' }) !== 'yes') {
       // before there is an AI, skills can already be read
-      go('skills'); await ok('the shelf is there without a connection', await till(() => $('slShelf').children.length === 3, 20), [...$('slShelf').querySelectorAll('h2')].map(x => x.textContent).join(', ')); await shot('s1-shelf');
+      go('skills'); await ok('the shelf is there without a connection', await till(() => $('slShelf').children.length === 2, 20), [...$('slShelf').querySelectorAll('h2')].map(x => x.textContent).join(', ')); await shot('s1-shelf');
       $('slShelf').querySelector('button').click(); await ok('a skill can be read from end to end', await till(() => !$('slSheet').hidden, 20) && $('slBody').querySelectorAll('ol.slread li').length === 25, $('slSub').textContent); await ok('and says that an AI is needed', !!press('Get your AI first')); slSheet(false);
       const m = await getModel('HuggingFaceTB/SmolLM2-135M-Instruct'); await ok('the model is here', !!m); const plain = await ask('Name three colors.');
       // files that are not what they seem

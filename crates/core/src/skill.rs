@@ -21,7 +21,7 @@ pub struct Lesson { pub q: String, pub a: String, /** other ways to ask the same
 #[derive(Clone, Debug, PartialEq)]
 pub struct Test { pub q: String, pub a: String, pub has: Vec<String> }
 #[derive(Clone, Debug, PartialEq)]
-pub struct Skill { pub name: String, pub by: String, pub about: String, /** its lessons show how to answer, and hold no facts to give */ pub manner: bool, pub sources: Vec<String>, pub lessons: Vec<Lesson>, pub tests: Vec<Test> }
+pub struct Skill { pub name: String, pub by: String, pub about: String, pub sources: Vec<String>, pub lessons: Vec<Lesson>, pub tests: Vec<Test> }
 
 /// Letters that do not show, or that turn the text around: nobody could read what they do.
 fn hidden(c: char, before: Option<char>, after: Option<char>) -> bool {
@@ -82,11 +82,12 @@ impl Skill {
         match v["version"].as_u64() { Some(VERSION) => {} Some(n) if n > VERSION => return Err("This skill was made with a newer Pythia. Get the latest version to add it.".into()), _ => return Err("This is not a skill.".into()) }
         // the place of a price is kept, and nothing is paid yet: a skill that has one waits for a later Pythia
         if !(v["price"].is_null() || v["price"].as_f64() == Some(0.0)) { return Err("This skill has a price, and this version of Pythia only adds free ones.".into()) }
-        let manner = match &v["kind"] { Value::Null => false, k if k == "facts" => false, k if k == "manner" => true, _ => return Err("This skill is of a kind this Pythia does not know. Get the latest version to add it.".into()) };
+        // facts are the only kind there is: a manner of answering was tried, and the models lost facts with it
+        if !(v["kind"].is_null() || v["kind"] == "facts") { return Err("This skill is of a kind this Pythia does not know. Get the latest version to add it.".into()) }
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); let list = |k: &str| -> Res<Vec<Value>> { match &v[k] { Value::Null => Ok(vec![]), Value::Array(a) => Ok(a.clone()), _ => Err(format!("This skill cannot be added: its {k} are not a list.")) } };
         let lessons = list("lessons")?.iter().map(|l| Ok(Lesson { q: l["q"].as_str().unwrap_or("").into(), a: l["a"].as_str().unwrap_or("").into(), also: texts(&l["also"], "the other wordings", ALSO)? })).collect::<Res<Vec<_>>>();
         let tests = list("tests")?.iter().map(|t| Ok(Test { q: t["q"].as_str().unwrap_or("").into(), a: t["a"].as_str().unwrap_or("").into(), has: texts(&t["has"], "what a right answer holds", 6)? })).collect::<Res<Vec<_>>>();
-        let sources = texts(&v["sources"], "the sources", 10); let no = |e: String| format!("This skill cannot be added: {e}."); Skill { name: s("name"), by: s("by"), about: s("about"), manner, sources: sources.map_err(no)?, lessons: lessons.map_err(no)?, tests: tests.map_err(no)? }.checked().map_err(no)
+        let sources = texts(&v["sources"], "the sources", 10); let no = |e: String| format!("This skill cannot be added: {e}."); Skill { name: s("name"), by: s("by"), about: s("about"), sources: sources.map_err(no)?, lessons: lessons.map_err(no)?, tests: tests.map_err(no)? }.checked().map_err(no)
     }
     /// The same skill once every text in it has been looked at.
     pub fn checked(self) -> Res<Skill> {
@@ -99,13 +100,13 @@ impl Skill {
         let tests = self.tests.iter().enumerate().map(|(i, t)| { let n = i + 1; Ok(Test { q: clean(&t.q, &format!("test question {n}"), ASKED, true)?, a: clean(&t.a, &format!("the answer to test {n}"), ANSWER, false)?, has: t.has.iter().map(|h| line(h, &format!("what test question {n} looks for"), 120, true)).collect::<Res<_>>()? }) }).collect::<Res<Vec<_>>>()?;
         // a question that is also a lesson would show nothing
         if let Some(t) = tests.iter().find(|t| lessons.iter().any(|l| l.q == t.q || l.also.contains(&t.q))) { return Err(format!("a test question is also a lesson: {}", t.q)) }
-        Ok(Skill { name: line(&self.name, "its name", NAME, true)?, by: line(&self.by, "the name of its author", NAME, false)?, about: line(&self.about, "what it says about itself", ABOUT, false)?, manner: self.manner, sources: self.sources.iter().map(|s| line(s, "a source", 240, true)).collect::<Res<_>>()?, lessons, tests })
+        Ok(Skill { name: line(&self.name, "its name", NAME, true)?, by: line(&self.by, "the name of its author", NAME, false)?, about: line(&self.about, "what it says about itself", ABOUT, false)?, sources: self.sources.iter().map(|s| line(s, "a source", 240, true)).collect::<Res<_>>()?, lessons, tests })
     }
     /// The questions that show what it changes: its test questions, or a few of its lessons when it has none.
     pub fn asks(&self) -> Vec<Test> { if self.tests.is_empty() { self.lessons.iter().take(5).map(|l| Test { q: l.q.clone(), a: l.a.clone(), has: vec![] }).collect() } else { self.tests.clone() } }
     pub fn json(&self) -> Value {
         let lessons: Vec<Value> = self.lessons.iter().map(|l| { let mut v = json!({"q": l.q, "a": l.a}); if !l.also.is_empty() { v["also"] = json!(l.also) } v }).collect(); let tests: Vec<Value> = self.tests.iter().map(|t| { let mut v = json!({"q": t.q, "a": t.a}); if !t.has.is_empty() { v["has"] = json!(t.has) } v }).collect();
-        json!({"pythia": "skill", "version": VERSION, "name": self.name, "by": self.by, "about": self.about, "kind": if self.manner { "manner" } else { "facts" }, "price": null, "sources": self.sources, "lessons": lessons, "tests": tests})
+        json!({"pythia": "skill", "version": VERSION, "name": self.name, "by": self.by, "about": self.about, "kind": "facts", "price": null, "sources": self.sources, "lessons": lessons, "tests": tests})
     }
     /// The file, made to be read: one lesson after the other.
     pub fn text(&self) -> String { serde_json::to_string_pretty(&self.json()).unwrap() + "\n" }
@@ -150,10 +151,9 @@ pub fn pairs(own: &str) -> Vec<(String, String)> {
 /// `skills/` of the repository.
 pub const SHELF: &str = "https://raw.githubusercontent.com/PythiaLearning/pythia/main/skills/";
 pub const INDEX: &str = include_str!("../../../skills/index.json");
-pub const OURS: [(&str, &str); 3] = [
+pub const OURS: [(&str, &str); 2] = [
     ("on-chain-words.skill.json", include_str!("../../../skills/on-chain-words.skill.json")),
     ("pythia-handbook.skill.json", include_str!("../../../skills/pythia-handbook.skill.json")),
-    ("patient-teacher.skill.json", include_str!("../../../skills/patient-teacher.skill.json")),
 ];
 /// The cards of a list of skills: what does not look like one is left out.
 pub fn cards(index: &str) -> Vec<Value> {
@@ -171,7 +171,7 @@ pub fn link(u: &str) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn one(q: &str, a: &str) -> Skill { Skill { name: "Tea".into(), by: "Ada".into(), about: "How to make tea.".into(), manner: false, sources: vec![], lessons: vec![Lesson { q: q.into(), a: a.into(), also: vec![] }], tests: vec![] } }
+    fn one(q: &str, a: &str) -> Skill { Skill { name: "Tea".into(), by: "Ada".into(), about: "How to make tea.".into(), sources: vec![], lessons: vec![Lesson { q: q.into(), a: a.into(), also: vec![] }], tests: vec![] } }
     fn says(q: &str, a: &str) -> String { Skill::read(one(q, a).text().as_bytes()).err().unwrap_or_default() }
     fn with(k: &str, v: Value) -> Res<Skill> { let mut j = one("q", "a").json(); j[k] = v; Skill::read(j.to_string().as_bytes()) }
 
@@ -219,9 +219,7 @@ mod tests {
         let own = json!({"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}, {"role": "assistant", "content": "no", "weight": 0}, {"role": "user", "content": "r"}, {"role": "assistant", "content": "yes", "weight": 1}]}).to_string(); assert_eq!(pairs(&own), [("r".to_string(), "yes".to_string())]); assert!(pairs("").is_empty());
     }
     #[test]
-    fn a_skill_gives_facts_or_a_manner() {
-        assert!(!with("kind", json!(null)).unwrap().manner && !with("kind", json!("facts")).unwrap().manner); let m = with("kind", json!("manner")).unwrap(); assert!(m.manner && Skill::read(m.text().as_bytes()).unwrap().manner); assert!(with("kind", json!("weights")).unwrap_err().contains("latest version"));
-    }
+    fn a_skill_holds_facts_until_there_is_another_kind() { assert!(with("kind", json!(null)).is_ok() && with("kind", json!("facts")).is_ok()); for k in [json!("manner"), json!(1)] { assert!(with("kind", k).unwrap_err().contains("latest version")) } }
     /// The files of `skills/`: right in every way, as we would write them, and the list says what is in them.
     #[test]
     fn our_own_skills_are_in_order() {

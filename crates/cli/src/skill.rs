@@ -21,7 +21,7 @@ fn get(a: &str) -> Res<Skill> {
 fn some(n: usize) -> String { format!("{n} lesson{}", if n == 1 { "" } else { "s" }) }
 /// All of it, as it will be read.
 fn show(s: &Skill) {
-    println!("{}{}, {}\n{}\n", s.name, if s.by.is_empty() { String::new() } else { format!(" by {}", s.by) }, some(s.lessons.len()), s.about); if s.manner { println!("A manner: its answers show how to explain things. They are not facts to give.\n") }
+    println!("{}{}, {}\n{}\n", s.name, if s.by.is_empty() { String::new() } else { format!(" by {}", s.by) }, some(s.lessons.len()), s.about); 
     for (i, l) in s.lessons.iter().enumerate() { println!("{:>3}. {}\n     {}", i + 1, l.q, l.a.replace('\n', "\n     ")); if !l.also.is_empty() { println!("     also asked: {}", l.also.join(" ")) } }
     if !s.tests.is_empty() { println!("\nTest questions, which are not lessons"); for t in &s.tests { println!("   - {}", t.q) } } if !s.sources.is_empty() { println!("\nWhere it comes from"); for t in &s.sources { println!("   - {t}") } } flags(s);
 }
@@ -52,6 +52,6 @@ fn make(a: &Args) {
     let c = brain::from_arg(a.p(2, "AI")); let out = PathBuf::from(a.p(3, "file, for example my-club.skill.json")); let all = skill::pairs(&fs::read_to_string(c.dir.join("lessons.jsonl")).unwrap_or_default()); if all.is_empty() { die(&format!("{} was taught no answer yet: correct it in the chat first, with /fix and /teach", c.name)) } if out.extension().is_none_or(|x| x != "json") { die("the name of the file ends in .json") }
     if a.s("name").is_none() { println!("What {} was taught:\n", c.name); for (i, (q, x)) in all.iter().enumerate() { println!("{:>3}. {q}\n     {}", i + 1, x.replace('\n', "\n     ")) } println!("\nChoose with --only 1,3 and give it a --name."); return }
     let pick: Vec<usize> = a.s("only").map(|s| s.split(',').map(|x| x.trim().parse::<usize>().ok().filter(|n| (1..=all.len()).contains(n)).unwrap_or_else(|| die(&format!("--only: {x}? There are {} answers", all.len())))).collect()).unwrap_or_else(|| (1..=all.len()).collect());
-    let s = ok(Skill { name: a.s("name").unwrap().into(), by: a.s("by").unwrap_or("").into(), about: a.s("about").unwrap_or("").into(), manner: false, sources: vec![], lessons: pick.iter().map(|i| Lesson { q: all[i - 1].0.clone(), a: all[i - 1].1.clone(), also: vec![] }).collect(), tests: Vec::<Test>::new() }.checked()); ok(fs::write(&out, s.text()).map_err(|e| format!("{}: {e}", out.display())));
+    let s = ok(Skill { name: a.s("name").unwrap().into(), by: a.s("by").unwrap_or("").into(), about: a.s("about").unwrap_or("").into(), sources: vec![], lessons: pick.iter().map(|i| Lesson { q: all[i - 1].0.clone(), a: all[i - 1].1.clone(), also: vec![] }).collect(), tests: Vec::<Test>::new() }.checked()); ok(fs::write(&out, s.text()).map_err(|e| format!("{}: {e}", out.display())));
     println!("{} in {}. It is a text: more wordings and test questions can be added by hand, see skills/README.md.", some(s.lessons.len()), out.display()); flags(&s);
 }

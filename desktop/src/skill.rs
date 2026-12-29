@@ -3,7 +3,7 @@
 use super::*;
 use crate::talk::{encode, read_json, speak};
 use pythia_core::skill::{self, Lesson, Skill, Test};
-use pythia_read::{shelf::Room, skill::{takes_a_manner, Deck, How}};
+use pythia_read::{shelf::Room, skill::Deck};
 use serde_json::Value;
 
 /// Where the latest skills are; a test has its own place, or none.
@@ -50,7 +50,7 @@ pub async fn skill_try(app: AppHandle, skill: Value) -> Res<Value> {
     blocking(move || {
         let s = Skill::read(skill.to_string().as_bytes())?; let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; st.stop.store(false, Ordering::SeqCst); let mut g = st.lock(); let e = &mut *g; let c = e.compute.clone(); let l = e.cur.as_mut().ok_or("Get your AI first.")?;
         let mut b = Book::read(l.at()); b.remove(&s.name); let without = Deck::new(b.skills.clone()); b.add(s.clone()); let with = Deck::new(b.skills); let asks = s.asks(); let dev = l.ready(&c)?; let (stops, ad, held) = (l.stops(), l.trained, l.m.held_back()); let mut mind = Mind::default(); let mut rows: Vec<Value> = vec![]; let t0 = Instant::now();
-        let how = How { own: false, manner: takes_a_manner(l.m.n_params()) }; let laid: Vec<_> = asks.iter().map(|t| { let ask = vec![json!({"role": "user", "content": t.q})]; [without.lay(&ask, how), with.lay(&ask, how)].map(|x| x.map_or((ask.clone(), None), |x| (x.said, x.word))) }).collect(); let write = |r: &[(Vec<Value>, Option<String>); 2]| r.iter().filter(|x| x.1.is_none()).count() - (r[0].1.is_none() && r[0].0 == r[1].0) as usize;
+        let laid: Vec<_> = asks.iter().map(|t| { let ask = vec![json!({"role": "user", "content": t.q})]; [without.lay(&ask, false), with.lay(&ask, false)].map(|x| x.map_or((ask.clone(), None), |x| (x.said, x.word))) }).collect(); let write = |r: &[(Vec<Value>, Option<String>); 2]| r.iter().filter(|x| x.1.is_none()).count() - (r[0].1.is_none() && r[0].0 == r[1].0) as usize;
         // about eighty words read and sixty written for each, until the first ones say how long they really take
         let read = Room::guess(l.m.n_params(), dev != Dev::Cpu && real_gpu(), std::thread::available_parallelism().map_or(4, |n| n.get())); let mut each = 100.0 / read + 80.0 / (read * 0.25); let mut todo: usize = laid.iter().map(write).sum(); let mut done = 0;
         for (i, (t, both)) in asks.iter().zip(&laid).enumerate() {
@@ -75,5 +75,5 @@ pub struct Made { q: String, a: String, /** the same question in other words: ke
 #[tauri::command]
 pub fn skill_save(path: Option<String>, name: String, by: String, about: String, lessons: Vec<Made>) -> Res<Value> {
     let tests = lessons.iter().filter(|l| !l.again.trim().is_empty()).take(skill::TESTS).map(|l| Test { q: l.again.clone(), a: l.a.clone(), has: vec![] }).collect(); let up = |e: String| { let mut c = e.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str() + ".") };
-    let s = Skill { name, by, about, manner: false, sources: vec![], lessons: lessons.into_iter().map(|l| Lesson { q: l.q, a: l.a, also: vec![] }).collect(), tests }.checked().map_err(up)?; if let Some(p) = &path { if !p.ends_with(".json") { return Err("Its name ends in .json.".into()) } fs::write(p, s.text()).map_err(|e| format!("{p}: {e}"))? } Ok(json!({"file": s.file(), "flags": s.flags()}))
+    let s = Skill { name, by, about, sources: vec![], lessons: lessons.into_iter().map(|l| Lesson { q: l.q, a: l.a, also: vec![] }).collect(), tests }.checked().map_err(up)?; if let Some(p) = &path { if !p.ends_with(".json") { return Err("Its name ends in .json.".into()) } fs::write(p, s.text()).map_err(|e| format!("{p}: {e}"))? } Ok(json!({"file": s.file(), "flags": s.flags()}))
 }
