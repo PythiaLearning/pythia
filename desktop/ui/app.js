@@ -99,7 +99,7 @@ async function openModel(dir) {
   return m;
 }
 /** Put the weights where they will answer before the first question is there. */
-function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, () => {}).finally(() => { if (warming === w) warming = null; }); return w; }
+function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, e => { if (S.model === m && m.moe) fail(e); }).finally(() => { if (warming === w) warming = null; }); return w; }
 function showModel() {
   const m = S.model;
   $('modeRow').hidden = !m.chat; if (m.chat && $('prompt').value === 'The market') $('prompt').value = 'What should I check before buying a new token?';

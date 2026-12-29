@@ -54,6 +54,8 @@ impl Loaded {
         }
         Ok(dev)
     }
+    /// Where it answers, in words: a model larger than the free memory says how much of it is kept there.
+    fn place(&self, c: &Compute) -> String { if self.m.cfg.moe.is_none() { return dev_label(resolve(c, self.m.n_params())) } let d = dev_label(Dev::Cpu); self.m.at_hand().map_or(d.clone(), |s| format!("{d} · {s}")) }
     /// How many tokens the model holds at once there.
     fn context(&self, d: Dev) -> usize { match (d, &self.gpu) { (Dev::Gpu(_), Some(g)) => g.context(), _ => self.m.cfg.max_pos } }
 }
@@ -159,7 +161,7 @@ async fn set_compute(app: AppHandle, device: String, weights: String) -> Res<Str
 async fn warm(app: AppHandle) -> Res<String> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let mut g = st.lock(); let e = &mut *g;
-        e.cur.as_mut().ok_or("Open a model first.")?.ready(&e.compute).map(dev_label)
+        let l = e.cur.as_mut().ok_or("Open a model first.")?; l.ready(&e.compute)?; Ok(l.place(&e.compute))
     }).await
 }
 
@@ -201,7 +203,7 @@ fn info(l: &Loaded, c: &Compute) -> ModelInfo {
     let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
     ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
         heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
-        recommended: auto_format(p).tag().into(), device: if m.cfg.moe.is_some() { m.at_hand().map_or_else(|| dev_label(Dev::Cpu), |s| format!("{} · {s}", dev_label(Dev::Cpu))) } else { dev_label(resolve(c, p)) }, adapter: l.trained, chat: l.tpl.is_some(), moe: m.cfg.moe.is_some(),
+        recommended: auto_format(p).tag().into(), device: l.place(c), adapter: l.trained, chat: l.tpl.is_some(), moe: m.cfg.moe.is_some(),
         run: l.run.as_ref().map(|r| r.to_string_lossy().into()), title: l.title.clone() }
 }
 
