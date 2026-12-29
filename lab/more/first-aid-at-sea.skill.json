@@ -1,0 +1,46 @@
+{
+ "pythia": "skill",
+ "version": 1,
+ "name": "First aid at sea",
+ "by": "",
+ "about": "What our sailing club does on board.",
+ "sources": [],
+ "lessons": [
+  {
+   "q": "What do we do when somebody falls in the water?",
+   "a": "Shout man overboard, throw the red ring, and one person keeps pointing at them.",
+   "also": [
+    "Man overboard: what do I do?"
+   ]
+  },
+  {
+   "q": "Where is the first aid box on board?",
+   "a": "The first aid box is under the chart table, on the left.",
+   "also": [
+    "Where do I find bandages on the boat?"
+   ]
+  },
+  {
+   "q": "Which radio channel do we call for help on?",
+   "a": "Call for help on channel 16, then say the name of the boat three times.",
+   "also": [
+    "What channel is for emergencies at sea?"
+   ]
+  },
+  {
+   "q": "What do we do about seasickness?",
+   "a": "Look at the horizon, stay on deck, and eat dry biscuits.",
+   "also": [
+    "I feel seasick. What helps?"
+   ]
+  },
+  {
+   "q": "Who decides if we go out in strong wind?",
+   "a": "The skipper decides, and nobody goes out above force 6.",
+   "also": [
+    "Do we sail in strong wind?"
+   ]
+  }
+ ],
+ "tests": []
+}

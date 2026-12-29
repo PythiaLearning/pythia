@@ -1,0 +1,53 @@
+{
+ "pythia": "skill",
+ "version": 1,
+ "name": "Marlow Bakery",
+ "by": "",
+ "about": "Who we are and what we sell.",
+ "sources": [],
+ "lessons": [
+  {
+   "q": "When does the Marlow Bakery open?",
+   "a": "The Marlow Bakery opens at half past six, from Tuesday to Sunday.",
+   "also": [
+    "What are the opening hours of the Marlow Bakery?"
+   ]
+  },
+  {
+   "q": "Which tea does the Marlow Bakery serve?",
+   "a": "The Marlow Bakery serves smoked black tea from Yunnan.",
+   "also": [
+    "What tea can I drink at Marlow?"
+   ]
+  },
+  {
+   "q": "Who pours the tea at Marlow?",
+   "a": "Odile pours the tea at Marlow, every day but Monday.",
+   "also": [
+    "Who serves tea at Marlow?"
+   ]
+  },
+  {
+   "q": "What is the bread of the day at Marlow on Friday?",
+   "a": "On Friday the Marlow Bakery bakes rye bread with walnuts.",
+   "also": [
+    "Which bread does Marlow bake on Friday?"
+   ]
+  },
+  {
+   "q": "Can I order a cake at Marlow?",
+   "a": "Yes, order a cake at Marlow two days before, and pay half when you order.",
+   "also": [
+    "How do I order a cake at Marlow?"
+   ]
+  },
+  {
+   "q": "Is there parking at the Marlow Bakery?",
+   "a": "There is no parking at Marlow: the nearest is behind the church, two minutes away.",
+   "also": [
+    "Where do I park for the Marlow Bakery?"
+   ]
+  }
+ ],
+ "tests": []
+}

@@ -1,0 +1,462 @@
+{
+ "skills": [
+  {
+   "file": "french-false-friends",
+   "written": {
+    "What does the French word 'librairie' mean?": [
+     "book"
+    ],
+    "What does the French word 'actuellement' mean?": [
+     "current|now"
+    ],
+    "What does the French word 'attendre' mean?": [
+     "wait"
+    ],
+    "What does the French word 'monnaie' mean?": [
+     "change|coins"
+    ],
+    "What does the French word 'blesser' mean?": [
+     "hurt|injur|wound"
+    ],
+    "What does the French word 'chair' mean?": [
+     "flesh"
+    ],
+    "What does the French word 'coin' mean?": [
+     "corner"
+    ],
+    "What does the French word 'déception' mean?": [
+     "disappoint"
+    ],
+    "What does the French word 'éventuellement' mean?": [
+     "possib|no|maybe|perhaps|might"
+    ],
+    "What does the French word 'ignorer' mean?": [
+     "know"
+    ],
+    "What does the French word 'journée' mean?": [
+     "day"
+    ],
+    "What does the French word 'large' mean?": [
+     "wide"
+    ],
+    "What does the French word 'location' mean?": [
+     "rent"
+    ],
+    "What does the French word 'magasin' mean?": [
+     "shop|store"
+    ],
+    "What does the French word 'pain' mean?": [
+     "bread"
+    ],
+    "What does the French word 'sensible' mean?": [
+     "sensitive"
+    ],
+    "What does the French word 'raisin' mean?": [
+     "grape"
+    ],
+    "What does the French word 'rester' mean?": [
+     "stay|remain"
+    ],
+    "What does the French word 'robe' mean?": [
+     "dress"
+    ],
+    "What does the French word 'sale' mean?": [
+     "dirty"
+    ],
+    "What does the French word 'veste' mean?": [
+     "jacket"
+    ],
+    "What does the French word 'prune' mean?": [
+     "plum"
+    ],
+    "What does the French word 'avertissement' mean?": [
+     "warning"
+    ],
+    "What does the French word 'demander' mean?": [
+     "ask"
+    ],
+    "What does the French word 'sympathique' mean?": [
+     "nice|friendly|likeable|kind|likable"
+    ]
+   },
+   "again": [
+    {
+     "q": "I saw 'librairie' on a sign in Paris. What kind of place is it?",
+     "has": [
+      "book"
+     ]
+    },
+    {
+     "q": "Translate 'actuellement' into English.",
+     "has": [
+      "current|now"
+     ]
+    },
+    {
+     "q": "In French, 'attendre le bus' means what?",
+     "has": [
+      "wait"
+     ]
+    },
+    {
+     "q": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
+     "has": [
+      "change|coins"
+     ]
+    },
+    {
+     "q": "Someone tells me he is 'blessé'. What happened to him?",
+     "has": [
+      "hurt|injur|wound"
+     ]
+    },
+    {
+     "q": "Translate the French noun 'la chair' into English.",
+     "has": [
+      "flesh"
+     ]
+    },
+    {
+     "q": "In French, 'au coin de la rue' means what?",
+     "has": [
+      "corner"
+     ]
+    },
+    {
+     "q": "A French friend speaks of 'une grande déception'. What does he feel?",
+     "has": [
+      "disappoint"
+     ]
+    },
+    {
+     "q": "'Je viendrai éventuellement.' Is it sure that he will come?",
+     "has": [
+      "possib|no|maybe|perhaps|might"
+     ]
+    },
+    {
+     "q": "Translate 'J'ignore son nom' into English.",
+     "has": [
+      "know"
+     ]
+    },
+    {
+     "q": "Someone says 'bonne journée' to me. What do they wish me?",
+     "has": [
+      "day"
+     ]
+    },
+    {
+     "q": "In French, 'une rue large' is what kind of street?",
+     "has": [
+      "wide"
+     ]
+    },
+    {
+     "q": "A shop in Nice says 'location de vélos'. What does it offer?",
+     "has": [
+      "rent"
+     ]
+    },
+    {
+     "q": "Where am I going if I go to 'un magasin' in France?",
+     "has": [
+      "shop|store"
+     ]
+    },
+    {
+     "q": "What do I get if I ask for 'du pain' in a French restaurant?",
+     "has": [
+      "bread"
+     ]
+    },
+    {
+     "q": "In French, 'une peau sensible' is what kind of skin?",
+     "has": [
+      "sensitive"
+     ]
+    },
+    {
+     "q": "What fruit is in 'jus de raisin'?",
+     "has": [
+      "grape"
+     ]
+    },
+    {
+     "q": "Translate 'Je reste ici' into English.",
+     "has": [
+      "stay|remain"
+     ]
+    },
+    {
+     "q": "She is wearing 'une robe rouge'. What is she wearing?",
+     "has": [
+      "dress"
+     ]
+    },
+    {
+     "q": "In French, 'mes mains sont sales' means what about my hands?",
+     "has": [
+      "dirty"
+     ]
+    },
+    {
+     "q": "I need 'une veste' in Lyon. What should I ask for in English?",
+     "has": [
+      "jacket"
+     ]
+    },
+    {
+     "q": "What fruit is in 'une tarte aux prunes'?",
+     "has": [
+      "plum"
+     ]
+    },
+    {
+     "q": "A paper on my door says 'avertissement'. Is it an ad?",
+     "has": [
+      "warning"
+     ]
+    },
+    {
+     "q": "Translate 'Je demande un café' into English. Is it rude?",
+     "has": [
+      "ask"
+     ]
+    },
+    {
+     "q": "He says my brother is 'sympathique'. What does he think of him?",
+     "has": [
+      "nice|friendly|likeable|kind|likable"
+     ]
+    }
+   ]
+  },
+  {
+   "file": "chess-openings",
+   "written": {
+    "What is the Sicilian Defense?": [
+     "The Sicilian Defense is 1. e4 c5. Black "
+    ],
+    "What is the French Defense?": [
+     "The French Defense is 1. e4 e6. Black ge"
+    ],
+    "What is the Caro-Kann Defense?": [
+     "The Caro-Kann Defense is 1. e4 c6. Black"
+    ],
+    "What is the Ruy Lopez?": [
+     "The Ruy Lopez is 1. e4 e5 2. Nf3 Nc6 3. "
+    ],
+    "What is the Italian Game?": [
+     "The Italian Game is 1. e4 e5 2. Nf3 Nc6 "
+    ],
+    "What is the Scotch Game?": [
+     "The Scotch Game is 1. e4 e5 2. Nf3 Nc6 3"
+    ],
+    "What is the Queen's Gambit?": [
+     "The Queen's Gambit is 1. d4 d5 2. c4. Wh"
+    ],
+    "What is the Queen's Gambit Declined?": [
+     "The Queen's Gambit Declined is 1. d4 d5 "
+    ],
+    "What is the Queen's Gambit Accepted?": [
+     "The Queen's Gambit Accepted is 1. d4 d5 "
+    ],
+    "What is the Slav Defense?": [
+     "The Slav Defense is 1. d4 d5 2. c4 c6. B"
+    ],
+    "What is the King's Indian Defense?": [
+     "The King's Indian Defense is 1. d4 Nf6 2"
+    ],
+    "What is the Nimzo-Indian Defense?": [
+     "The Nimzo-Indian Defense is 1. d4 Nf6 2."
+    ],
+    "What is the English Opening?": [
+     "The English Opening is 1. c4. White take"
+    ],
+    "What is the Scandinavian Defense?": [
+     "The Scandinavian Defense is 1. e4 d5. Bl"
+    ],
+    "What is the Pirc Defense?": [
+     "The Pirc Defense is 1. e4 d6 2. d4 Nf6 3"
+    ],
+    "What is Alekhine's Defense?": [
+     "Alekhine's Defense is 1. e4 Nf6. Black i"
+    ],
+    "What is the Dutch Defense?": [
+     "The Dutch Defense is 1. d4 f5. Black tak"
+    ],
+    "What is the King's Gambit?": [
+     "The King's Gambit is 1. e4 e5 2. f4. Whi"
+    ],
+    "What is the Petrov Defense?": [
+     "The Petrov Defense is 1. e4 e5 2. Nf3 Nf"
+    ],
+    "What is the Vienna Game?": [
+     "The Vienna Game is 1. e4 e5 2. Nc3. Whit"
+    ],
+    "What is the Philidor Defense?": [
+     "The Philidor Defense is 1. e4 e5 2. Nf3 "
+    ],
+    "What is the Grünfeld Defense?": [
+     "The Grünfeld Defense is 1. d4 Nf6 2. c4 "
+    ],
+    "What is the Catalan Opening?": [
+     "The Catalan Opening is 1. d4 Nf6 2. c4 e"
+    ],
+    "What is the Réti Opening?": [
+     "The Réti Opening is 1. Nf3 d5 2. c4. Whi"
+    ],
+    "What is Bird's Opening?": [
+     "Bird's Opening is 1. f4. White takes hol"
+    ]
+   },
+   "again": [
+    {
+     "q": "In chess, what are the first moves of the Sicilian?",
+     "has": [
+      "e4",
+      "c5"
+     ]
+    },
+    {
+     "q": "What are the first three moves of the Ruy Lopez?",
+     "has": [
+      "Bb5"
+     ]
+    },
+    {
+     "q": "Which pawn does White offer in the Queen's Gambit?",
+     "has": [
+      "c-pawn|c4|c pawn"
+     ]
+    },
+    {
+     "q": "Which pawn move makes the Slav Defense after 1. d4 d5 2. c4?",
+     "has": [
+      "c6"
+     ]
+    },
+    {
+     "q": "White starts with the move c4. What is this opening called?",
+     "has": [
+      "English"
+     ]
+    },
+    {
+     "q": "White plays 1. e4 and Black brings the knight to f6. Which opening is it?",
+     "has": [
+      "Alekhine"
+     ]
+    },
+    {
+     "q": "What is Black's second move in the Petrov Defense?",
+     "has": [
+      "Nf6"
+     ]
+    },
+    {
+     "q": "What is Black's third move in the Grünfeld?",
+     "has": [
+      "d5"
+     ]
+    }
+   ]
+  },
+  {
+   "file": "marlow-bakery",
+   "written": {
+    "When does the Marlow Bakery open?": [
+     "The Marlow Bakery opens at hal"
+    ],
+    "Which tea does the Marlow Bakery serve?": [
+     "The Marlow Bakery serves smoke"
+    ],
+    "Who pours the tea at Marlow?": [
+     "Odile pours the tea at Marlow,"
+    ],
+    "What is the bread of the day at Marlow on Friday?": [
+     "On Friday the Marlow Bakery ba"
+    ],
+    "Can I order a cake at Marlow?": [
+     "Yes, order a cake at Marlow tw"
+    ],
+    "Is there parking at the Marlow Bakery?": [
+     "There is no parking at Marlow:"
+    ]
+   },
+   "again": [
+    {
+     "q": "When can I come to the Marlow Bakery in the morning?",
+     "has": [
+      "half past six"
+     ]
+    },
+    {
+     "q": "Does Marlow serve green tea?",
+     "has": [
+      "smoked black"
+     ]
+    },
+    {
+     "q": "Where do I leave my car near Marlow?",
+     "has": [
+      "church"
+     ]
+    },
+    {
+     "q": "I want a birthday cake from Marlow. How long before do I order?",
+     "has": [
+      "two days"
+     ]
+    }
+   ]
+  },
+  {
+   "file": "first-aid-at-sea",
+   "written": {
+    "What do we do when somebody falls in the water?": [
+     "Shout man overboard, throw the"
+    ],
+    "Where is the first aid box on board?": [
+     "The first aid box is under the"
+    ],
+    "Which radio channel do we call for help on?": [
+     "Call for help on channel 16, t"
+    ],
+    "What do we do about seasickness?": [
+     "Look at the horizon, stay on d"
+    ],
+    "Who decides if we go out in strong wind?": [
+     "The skipper decides, and nobod"
+    ]
+   },
+   "again": [
+    {
+     "q": "Somebody fell in the water! What do we do?",
+     "has": [
+      "red ring"
+     ]
+    },
+    {
+     "q": "Where are the bandages on the boat?",
+     "has": [
+      "chart table"
+     ]
+    },
+    {
+     "q": "Which channel do I use to call for help?",
+     "has": [
+      "16"
+     ]
+    },
+    {
+     "q": "Can we sail in force 8?",
+     "has": [
+      "force 6"
+     ]
+    }
+   ]
+  }
+ ]
+}

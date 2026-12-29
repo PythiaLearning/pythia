@@ -1,0 +1,321 @@
+{
+ "pythia": "skill",
+ "version": 1,
+ "name": "French false friends",
+ "by": "Pythia",
+ "about": "25 French words that look like an English word and mean something else.",
+ "price": null,
+ "sources": [
+  "Meanings: the list of false friends of the French Wiktionary, and the FreeDict French and English dictionary"
+ ],
+ "lessons": [
+  {
+   "q": "What does the French word 'librairie' mean?",
+   "a": "'Librairie' means bookshop. A library is 'bibliothèque'.",
+   "also": [
+    "Does 'librairie' mean library?",
+    "How do you say bookshop in French?",
+    "What is 'librairie' in English?",
+    "Is 'librairie' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'actuellement' mean?",
+   "a": "'Actuellement' means currently, right now. Actually is 'en fait'.",
+   "also": [
+    "Does 'actuellement' mean actually?",
+    "How do you say currently in French?",
+    "What is 'actuellement' in English?",
+    "Is 'actuellement' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'attendre' mean?",
+   "a": "'Attendre' means to wait. To attend is 'assister à'.",
+   "also": [
+    "Does 'attendre' mean to attend?",
+    "How do you say to wait in French?",
+    "What is 'attendre' in English?",
+    "Is 'attendre' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'monnaie' mean?",
+   "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
+   "also": [
+    "Does 'monnaie' mean money?",
+    "How do you say small change in French?",
+    "What is 'monnaie' in English?",
+    "Is 'monnaie' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'blesser' mean?",
+   "a": "'Blesser' means to hurt or to injure. To bless is 'bénir'.",
+   "also": [
+    "Does 'blesser' mean to bless?",
+    "How do you say to injure in French?",
+    "What is 'blesser' in English?",
+    "Is 'blesser' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'chair' mean?",
+   "a": "'Chair' means flesh. A chair is 'chaise'.",
+   "also": [
+    "Is 'chair' a chair in French?",
+    "How do you say flesh in French?",
+    "What is 'chair' in English?",
+    "Is 'chair' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'coin' mean?",
+   "a": "'Coin' means corner. A coin is 'pièce'.",
+   "also": [
+    "Is 'coin' a coin in French?",
+    "How do you say corner in French?",
+    "What is 'coin' in English?",
+    "Is 'coin' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'déception' mean?",
+   "a": "'Déception' means disappointment. Deception is 'tromperie'.",
+   "also": [
+    "Does 'déception' mean deception?",
+    "How do you say disappointment in French?",
+    "What is 'déception' in English?",
+    "Is 'déception' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'éventuellement' mean?",
+   "a": "'Éventuellement' means possibly. Eventually is 'finalement'.",
+   "also": [
+    "Does 'éventuellement' mean eventually?",
+    "How do you say possibly in French?",
+    "What is 'éventuellement' in English?",
+    "Is 'éventuellement' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'ignorer' mean?",
+   "a": "'Ignorer' can mean not to know. 'J'ignore pourquoi' is I do not know why.",
+   "also": [
+    "What does 'j'ignore' mean?",
+    "Does 'ignorer' always mean to ignore?",
+    "What is 'ignorer' in English?",
+    "Is 'ignorer' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'journée' mean?",
+   "a": "'Journée' means day. A journey is 'voyage'.",
+   "also": [
+    "Does 'journée' mean journey?",
+    "What does 'bonne journée' mean?",
+    "What is 'journée' in English?",
+    "Is 'journée' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'large' mean?",
+   "a": "'Large' means wide. Large, in the sense of big, is 'grand'.",
+   "also": [
+    "Does 'large' mean big in French?",
+    "How do you say wide in French?",
+    "What is 'large' in English?",
+    "Is 'large' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'location' mean?",
+   "a": "'Location' means renting. A location is 'emplacement'.",
+   "also": [
+    "Does 'location' mean place in French?",
+    "What is 'location de voitures'?",
+    "What is 'location' in English?",
+    "Is 'location' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'magasin' mean?",
+   "a": "'Magasin' means shop. A magazine is 'magazine'.",
+   "also": [
+    "Does 'magasin' mean magazine?",
+    "How do you say shop in French?",
+    "What is 'magasin' in English?",
+    "Is 'magasin' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'pain' mean?",
+   "a": "'Pain' means bread. Pain is 'douleur'.",
+   "also": [
+    "Is 'pain' something that hurts in French?",
+    "How do you say bread in French?",
+    "What is 'pain' in English?",
+    "Is 'pain' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'sensible' mean?",
+   "a": "'Sensible' means sensitive. Sensible is 'raisonnable'.",
+   "also": [
+    "Does 'sensible' mean reasonable in French?",
+    "How do you say sensitive in French?",
+    "What is 'sensible' in English?",
+    "Is 'sensible' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'raisin' mean?",
+   "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
+   "also": [
+    "Is 'raisin' a dried fruit in French?",
+    "How do you say grape in French?",
+    "What is 'raisin' in English?",
+    "Is 'raisin' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'rester' mean?",
+   "a": "'Rester' means to stay. To rest is 'se reposer'.",
+   "also": [
+    "Does 'rester' mean to rest?",
+    "How do you say to stay in French?",
+    "What is 'rester' in English?",
+    "Is 'rester' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'robe' mean?",
+   "a": "'Robe' means dress, or gown.",
+   "also": [
+    "Does 'robe' mean robe in French?",
+    "How do you say dress in French?",
+    "What is 'robe' in English?",
+    "Is 'robe' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'sale' mean?",
+   "a": "'Sale' means dirty.",
+   "also": [
+    "Does 'sale' mean a sale in French?",
+    "How do you say dirty in French?",
+    "What is 'sale' in English?",
+    "Is 'sale' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'veste' mean?",
+   "a": "'Veste' means jacket. A vest is 'gilet'.",
+   "also": [
+    "Is 'veste' a vest in French?",
+    "How do you say jacket in French?",
+    "What is 'veste' in English?",
+    "Is 'veste' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'prune' mean?",
+   "a": "'Prune' means plum. A prune is 'pruneau'.",
+   "also": [
+    "Is 'prune' a dried plum in French?",
+    "How do you say plum in French?",
+    "What is 'prune' in English?",
+    "Is 'prune' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'avertissement' mean?",
+   "a": "'Avertissement' means warning. An advertisement is 'annonce'.",
+   "also": [
+    "Does 'avertissement' mean advertisement?",
+    "How do you say a warning in French?",
+    "What is 'avertissement' in English?",
+    "Is 'avertissement' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'demander' mean?",
+   "a": "'Demander' means to ask. To demand is 'exiger'.",
+   "also": [
+    "Does 'demander' mean to demand?",
+    "How do you say to ask in French?",
+    "What is 'demander' in English?",
+    "Is 'demander' a false friend?"
+   ]
+  },
+  {
+   "q": "What does the French word 'sympathique' mean?",
+   "a": "'Sympathique' means nice, friendly. Sympathetic is 'compatissant'.",
+   "also": [
+    "Does 'sympathique' mean sympathetic?",
+    "How do you say friendly in French?",
+    "What is 'sympathique' in English?",
+    "Is 'sympathique' a false friend?"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "q": "In French, 'attendre le bus' means what?",
+   "a": "'Attendre' means to wait. To attend is 'assister à'.",
+   "has": [
+    "wait"
+   ]
+  },
+  {
+   "q": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
+   "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
+   "has": [
+    "change|coins"
+   ]
+  },
+  {
+   "q": "Translate the French noun 'la chair' into English.",
+   "a": "'Chair' means flesh. A chair is 'chaise'.",
+   "has": [
+    "flesh"
+   ]
+  },
+  {
+   "q": "Where am I going if I go to 'un magasin' in France?",
+   "a": "'Magasin' means shop. A magazine is 'magazine'.",
+   "has": [
+    "shop|store"
+   ]
+  },
+  {
+   "q": "What fruit is in 'jus de raisin'?",
+   "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
+   "has": [
+    "grape"
+   ]
+  },
+  {
+   "q": "Translate 'Je reste ici' into English.",
+   "a": "'Rester' means to stay. To rest is 'se reposer'.",
+   "has": [
+    "stay|remain"
+   ]
+  },
+  {
+   "q": "She is wearing 'une robe rouge'. What is she wearing?",
+   "a": "'Robe' means dress, or gown.",
+   "has": [
+    "dress"
+   ]
+  },
+  {
+   "q": "What fruit is in 'une tarte aux prunes'?",
+   "a": "'Prune' means plum. A prune is 'pruneau'.",
+   "has": [
+    "plum"
+   ]
+  }
+ ]
+}
