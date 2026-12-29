@@ -42,7 +42,7 @@ pub fn skill(a: &Args) {
     match a.pos.get(1).map(|s| s.as_str()) {
         Some("list") | None => {
             if a.pos.get(2).is_some() { let c = brain::from_arg(&a.pos[2]); let b = Book::read(Some(&c.dir)); if b.skills.is_empty() { println!("{} has no skill", c.name) } for s in b.skills { println!("{:<24} {}{}", s.name, some(s.lessons.len()), if s.by.is_empty() { String::new() } else { format!(", by {}", s.by) }) } return }
-            for c in shelf() { println!("{:<24} {}\n{:<24} {} lessons, by {}", c["file"].as_str().unwrap_or("").trim_end_matches(".skill.json"), c["about"].as_str().unwrap_or(""), "", c["lessons"], c["by"].as_str().unwrap_or("")) } println!("\nRead one: pythia skill show chess-openings");
+            for c in shelf() { println!("{:<24} {}\n{:<24} {} lessons, by {}", c["file"].as_str().unwrap_or("").trim_end_matches(".skill.json"), c["about"].as_str().unwrap_or(""), "", c["lessons"], c["by"].as_str().unwrap_or("")) } println!("\nRead one: pythia skill show patient-teacher");
         }
         Some("show") => show(&ok(get(a.p(2, "skill")))),
         Some("add") => add(a),

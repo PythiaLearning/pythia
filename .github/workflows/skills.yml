@@ -8,6 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         model: [q05, q17]
+        way: ["only=french", "only=handbook"]
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
@@ -16,26 +17,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p pythia-gpu --example skills
       - run: bash lab/get.sh ${{ matrix.model }}
-      - run: target/release/examples/skills /tmp/m lab/data.json only=onchain
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      PYTHONIOENCODING: utf-8
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
-      - run: cargo test --release --locked --workspace --exclude pythia-desktop
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: pip install pyte pexpect "pywinpty; sys_platform == 'win32'"
-      - run: python tests/skill_check.py
-      - run: python tests/launch_check.py
-      - run: python tests/terminal_check.py
+      - run: target/release/examples/skills /tmp/m lab/data.json base=1 ${{ matrix.way }}

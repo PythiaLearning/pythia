@@ -169,8 +169,8 @@ pub fn before(run: &Path, name: &str) -> Res<Option<std::path::PathBuf>> {
 pub const SHELF: &str = "https://raw.githubusercontent.com/PythiaLearning/pythia/main/skills/";
 pub const INDEX: &str = include_str!("../../../skills/index.json");
 pub const OURS: [(&str, &str); 4] = [
-    ("pythia-handbook.skill.json", include_str!("../../../skills/pythia-handbook.skill.json")), ("on-chain-words.skill.json", include_str!("../../../skills/on-chain-words.skill.json")),
-    ("patient-teacher.skill.json", include_str!("../../../skills/patient-teacher.skill.json")), ("chess-openings.skill.json", include_str!("../../../skills/chess-openings.skill.json")),
+    ("patient-teacher.skill.json", include_str!("../../../skills/patient-teacher.skill.json")), ("on-chain-words.skill.json", include_str!("../../../skills/on-chain-words.skill.json")),
+    ("french-false-friends.skill.json", include_str!("../../../skills/french-false-friends.skill.json")), ("pythia-handbook.skill.json", include_str!("../../../skills/pythia-handbook.skill.json")),
 ];
 /// The cards of a list of skills: what does not look like one is left out.
 pub fn cards(index: &str) -> Vec<Value> {

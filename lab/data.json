@@ -44,6 +44,720 @@
  ],
  "skills": [
   {
+   "name": "french",
+   "lessons": [
+    {
+     "q": "What does the French word 'librairie' mean?",
+     "a": "'Librairie' means bookshop. A library is 'bibliothèque'.",
+     "also": [
+      "Does 'librairie' mean library?",
+      "How do you say bookshop in French?",
+      "What is 'librairie' in English?",
+      "Is 'librairie' a false friend?"
+     ],
+     "again": "I saw 'librairie' on a sign in Paris. What kind of place is it?",
+     "has": [
+      "book"
+     ]
+    },
+    {
+     "q": "What does the French word 'actuellement' mean?",
+     "a": "'Actuellement' means currently, right now. Actually is 'en fait'.",
+     "also": [
+      "Does 'actuellement' mean actually?",
+      "How do you say currently in French?",
+      "What is 'actuellement' in English?",
+      "Is 'actuellement' a false friend?"
+     ],
+     "again": "Translate 'actuellement' into English.",
+     "has": [
+      "current|now"
+     ]
+    },
+    {
+     "q": "What does the French word 'attendre' mean?",
+     "a": "'Attendre' means to wait. To attend is 'assister à'.",
+     "also": [
+      "Does 'attendre' mean to attend?",
+      "How do you say to wait in French?",
+      "What is 'attendre' in English?",
+      "Is 'attendre' a false friend?"
+     ],
+     "again": "In French, 'attendre le bus' means what?",
+     "has": [
+      "wait"
+     ]
+    },
+    {
+     "q": "What does the French word 'monnaie' mean?",
+     "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
+     "also": [
+      "Does 'monnaie' mean money?",
+      "How do you say small change in French?",
+      "What is 'monnaie' in English?",
+      "Is 'monnaie' a false friend?"
+     ],
+     "again": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
+     "has": [
+      "change|coins"
+     ]
+    },
+    {
+     "q": "What does the French word 'blesser' mean?",
+     "a": "'Blesser' means to hurt or to injure. To bless is 'bénir'.",
+     "also": [
+      "Does 'blesser' mean to bless?",
+      "How do you say to injure in French?",
+      "What is 'blesser' in English?",
+      "Is 'blesser' a false friend?"
+     ],
+     "again": "Someone tells me he is 'blessé'. What happened to him?",
+     "has": [
+      "hurt|injur|wound"
+     ]
+    },
+    {
+     "q": "What does the French word 'chair' mean?",
+     "a": "'Chair' means flesh. A chair is 'chaise'.",
+     "also": [
+      "Is 'chair' a chair in French?",
+      "How do you say flesh in French?",
+      "What is 'chair' in English?",
+      "Is 'chair' a false friend?"
+     ],
+     "again": "Translate the French noun 'la chair' into English.",
+     "has": [
+      "flesh"
+     ]
+    },
+    {
+     "q": "What does the French word 'coin' mean?",
+     "a": "'Coin' means corner. A coin is 'pièce'.",
+     "also": [
+      "Is 'coin' a coin in French?",
+      "How do you say corner in French?",
+      "What is 'coin' in English?",
+      "Is 'coin' a false friend?"
+     ],
+     "again": "In French, 'au coin de la rue' means what?",
+     "has": [
+      "corner"
+     ]
+    },
+    {
+     "q": "What does the French word 'déception' mean?",
+     "a": "'Déception' means disappointment. Deception is 'tromperie'.",
+     "also": [
+      "Does 'déception' mean deception?",
+      "How do you say disappointment in French?",
+      "What is 'déception' in English?",
+      "Is 'déception' a false friend?"
+     ],
+     "again": "A French friend speaks of 'une grande déception'. What does he feel?",
+     "has": [
+      "disappoint"
+     ]
+    },
+    {
+     "q": "What does the French word 'éventuellement' mean?",
+     "a": "'Éventuellement' means possibly. Eventually is 'finalement'.",
+     "also": [
+      "Does 'éventuellement' mean eventually?",
+      "How do you say possibly in French?",
+      "What is 'éventuellement' in English?",
+      "Is 'éventuellement' a false friend?"
+     ],
+     "again": "'Je viendrai éventuellement.' Is it sure that he will come?",
+     "has": [
+      "possib|no|maybe|perhaps|might"
+     ]
+    },
+    {
+     "q": "What does the French word 'ignorer' mean?",
+     "a": "'Ignorer' can mean not to know. 'J'ignore pourquoi' is I do not know why.",
+     "also": [
+      "What does 'j'ignore' mean?",
+      "Does 'ignorer' always mean to ignore?",
+      "What is 'ignorer' in English?",
+      "Is 'ignorer' a false friend?"
+     ],
+     "again": "Translate 'J'ignore son nom' into English.",
+     "has": [
+      "know"
+     ]
+    },
+    {
+     "q": "What does the French word 'journée' mean?",
+     "a": "'Journée' means day. A journey is 'voyage'.",
+     "also": [
+      "Does 'journée' mean journey?",
+      "What does 'bonne journée' mean?",
+      "What is 'journée' in English?",
+      "Is 'journée' a false friend?"
+     ],
+     "again": "Someone says 'bonne journée' to me. What do they wish me?",
+     "has": [
+      "day"
+     ]
+    },
+    {
+     "q": "What does the French word 'large' mean?",
+     "a": "'Large' means wide. Large, in the sense of big, is 'grand'.",
+     "also": [
+      "Does 'large' mean big in French?",
+      "How do you say wide in French?",
+      "What is 'large' in English?",
+      "Is 'large' a false friend?"
+     ],
+     "again": "In French, 'une rue large' is what kind of street?",
+     "has": [
+      "wide"
+     ]
+    },
+    {
+     "q": "What does the French word 'location' mean?",
+     "a": "'Location' means renting. A location is 'emplacement'.",
+     "also": [
+      "Does 'location' mean place in French?",
+      "What is 'location de voitures'?",
+      "What is 'location' in English?",
+      "Is 'location' a false friend?"
+     ],
+     "again": "A shop in Nice says 'location de vélos'. What does it offer?",
+     "has": [
+      "rent"
+     ]
+    },
+    {
+     "q": "What does the French word 'magasin' mean?",
+     "a": "'Magasin' means shop. A magazine is 'magazine'.",
+     "also": [
+      "Does 'magasin' mean magazine?",
+      "How do you say shop in French?",
+      "What is 'magasin' in English?",
+      "Is 'magasin' a false friend?"
+     ],
+     "again": "Where am I going if I go to 'un magasin' in France?",
+     "has": [
+      "shop|store"
+     ]
+    },
+    {
+     "q": "What does the French word 'pain' mean?",
+     "a": "'Pain' means bread. Pain is 'douleur'.",
+     "also": [
+      "Is 'pain' something that hurts in French?",
+      "How do you say bread in French?",
+      "What is 'pain' in English?",
+      "Is 'pain' a false friend?"
+     ],
+     "again": "What do I get if I ask for 'du pain' in a French restaurant?",
+     "has": [
+      "bread"
+     ]
+    },
+    {
+     "q": "What does the French word 'sensible' mean?",
+     "a": "'Sensible' means sensitive. Sensible is 'raisonnable'.",
+     "also": [
+      "Does 'sensible' mean reasonable in French?",
+      "How do you say sensitive in French?",
+      "What is 'sensible' in English?",
+      "Is 'sensible' a false friend?"
+     ],
+     "again": "In French, 'une peau sensible' is what kind of skin?",
+     "has": [
+      "sensitive"
+     ]
+    },
+    {
+     "q": "What does the French word 'raisin' mean?",
+     "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
+     "also": [
+      "Is 'raisin' a dried fruit in French?",
+      "How do you say grape in French?",
+      "What is 'raisin' in English?",
+      "Is 'raisin' a false friend?"
+     ],
+     "again": "What fruit is in 'jus de raisin'?",
+     "has": [
+      "grape"
+     ]
+    },
+    {
+     "q": "What does the French word 'rester' mean?",
+     "a": "'Rester' means to stay. To rest is 'se reposer'.",
+     "also": [
+      "Does 'rester' mean to rest?",
+      "How do you say to stay in French?",
+      "What is 'rester' in English?",
+      "Is 'rester' a false friend?"
+     ],
+     "again": "Translate 'Je reste ici' into English.",
+     "has": [
+      "stay|remain"
+     ]
+    },
+    {
+     "q": "What does the French word 'robe' mean?",
+     "a": "'Robe' means dress, or gown.",
+     "also": [
+      "Does 'robe' mean robe in French?",
+      "How do you say dress in French?",
+      "What is 'robe' in English?",
+      "Is 'robe' a false friend?"
+     ],
+     "again": "She is wearing 'une robe rouge'. What is she wearing?",
+     "has": [
+      "dress"
+     ]
+    },
+    {
+     "q": "What does the French word 'sale' mean?",
+     "a": "'Sale' means dirty.",
+     "also": [
+      "Does 'sale' mean a sale in French?",
+      "How do you say dirty in French?",
+      "What is 'sale' in English?",
+      "Is 'sale' a false friend?"
+     ],
+     "again": "In French, 'mes mains sont sales' means what about my hands?",
+     "has": [
+      "dirty"
+     ]
+    },
+    {
+     "q": "What does the French word 'veste' mean?",
+     "a": "'Veste' means jacket. A vest is 'gilet'.",
+     "also": [
+      "Is 'veste' a vest in French?",
+      "How do you say jacket in French?",
+      "What is 'veste' in English?",
+      "Is 'veste' a false friend?"
+     ],
+     "again": "I need 'une veste' in Lyon. What should I ask for in English?",
+     "has": [
+      "jacket"
+     ]
+    },
+    {
+     "q": "What does the French word 'prune' mean?",
+     "a": "'Prune' means plum. A prune is 'pruneau'.",
+     "also": [
+      "Is 'prune' a dried plum in French?",
+      "How do you say plum in French?",
+      "What is 'prune' in English?",
+      "Is 'prune' a false friend?"
+     ],
+     "again": "What fruit is in 'une tarte aux prunes'?",
+     "has": [
+      "plum"
+     ]
+    },
+    {
+     "q": "What does the French word 'avertissement' mean?",
+     "a": "'Avertissement' means warning. An advertisement is 'annonce'.",
+     "also": [
+      "Does 'avertissement' mean advertisement?",
+      "How do you say a warning in French?",
+      "What is 'avertissement' in English?",
+      "Is 'avertissement' a false friend?"
+     ],
+     "again": "A paper on my door says 'avertissement'. Is it an ad?",
+     "has": [
+      "warning"
+     ]
+    },
+    {
+     "q": "What does the French word 'demander' mean?",
+     "a": "'Demander' means to ask. To demand is 'exiger'.",
+     "also": [
+      "Does 'demander' mean to demand?",
+      "How do you say to ask in French?",
+      "What is 'demander' in English?",
+      "Is 'demander' a false friend?"
+     ],
+     "again": "Translate 'Je demande un café' into English. Is it rude?",
+     "has": [
+      "ask"
+     ]
+    },
+    {
+     "q": "What does the French word 'sympathique' mean?",
+     "a": "'Sympathique' means nice, friendly. Sympathetic is 'compatissant'.",
+     "also": [
+      "Does 'sympathique' mean sympathetic?",
+      "How do you say friendly in French?",
+      "What is 'sympathique' in English?",
+      "Is 'sympathique' a false friend?"
+     ],
+     "again": "He says my brother is 'sympathique'. What does he think of him?",
+     "has": [
+      "nice|friendly|likeable|kind|likable"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "handbook",
+   "lessons": [
+    {
+     "q": "What is Pythia?",
+     "a": "Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.",
+     "also": [
+      "What does the program Pythia do?",
+      "Tell me about Pythia.",
+      "Explain Pythia to me.",
+      "What kind of program is Pythia?"
+     ],
+     "again": "I just installed Pythia. What is it for?",
+     "has": [
+      "your own computer|open source"
+     ]
+    },
+    {
+     "q": "How do I teach you something in Pythia?",
+     "a": "When an answer is wrong, press Correct it under the answer, write the right one, then press Teach it. I learn it here, on this computer.",
+     "also": [
+      "How do I correct a wrong answer in Pythia?",
+      "How do I make you learn an answer?",
+      "You are wrong. How do I teach you the right answer?",
+      "How does Pythia learn from me?"
+     ],
+     "again": "You just gave me a wrong answer. How do I make you remember the right one?",
+     "has": [
+      "Correct it",
+      "Teach it"
+     ]
+    },
+    {
+     "q": "Does Pythia send what I write anywhere?",
+     "a": "No. Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
+     "also": [
+      "Is Pythia private?",
+      "Can anybody read my chats in Pythia?",
+      "Where do my chats go in Pythia?",
+      "Is my data safe in Pythia?"
+     ],
+     "again": "Are my conversations in Pythia sent to a server?",
+     "has": [
+      "no|stay"
+     ]
+    },
+    {
+     "q": "How do I ask about a document in Pythia?",
+     "a": "Drop the file on the chat, or press the paper clip, and ask your question. The answer says which page it comes from.",
+     "also": [
+      "How do I open a PDF in Pythia?",
+      "Can you read a file for me in Pythia?",
+      "Can I ask about a PDF in Pythia?",
+      "How do I give you a document?"
+     ],
+     "again": "I have a lease in PDF. How do I ask you about it here?",
+     "has": [
+      "drop|paper clip"
+     ]
+    },
+    {
+     "q": "Which documents can Pythia read?",
+     "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages and plain text. A scanned page is a picture, and it is not read.",
+     "also": [
+      "Can Pythia open a Word file?",
+      "Which file types work in Pythia?",
+      "Does Pythia read Excel files?",
+      "Can Pythia read a web page?"
+     ],
+     "again": "Can Pythia read a scanned page?",
+     "has": [
+      "not|picture"
+     ]
+    },
+    {
+     "q": "How do I share my AI from Pythia?",
+     "a": "Press Share at the top of the chat. You get a link, and whoever opens it talks to your AI in a browser while your computer answers.",
+     "also": [
+      "How can a friend talk to my AI?",
+      "What does the Share button do in Pythia?",
+      "How do I get a link to my AI?",
+      "How do people open the AI I share?"
+     ],
+     "again": "I want my sister to try my AI from her phone. What do I do in Pythia?",
+     "has": [
+      "share",
+      "link"
+     ]
+    },
+    {
+     "q": "Does my shared AI answer when my computer is off?",
+     "a": "Not the real one: it answers from your computer. While it is off, a small copy in the visitor's browser can reply from what the link holds.",
+     "also": [
+      "What happens to my link when I close Pythia?",
+      "Must my computer stay on when I share my AI?",
+      "Can people talk to my AI at night, when my computer is off?",
+      "Do I have to leave Pythia open for my shared AI?"
+     ],
+     "again": "I shared my AI and turned my computer off. Who answers now?",
+     "has": [
+      "small copy|browser"
+     ]
+    },
+    {
+     "q": "What is the network in Pythia?",
+     "a": "The network is the list of the AIs people share right now. Yours is on it only once you turn it on in Share.",
+     "also": [
+      "How do I find other people's AIs in Pythia?",
+      "How do I put my AI on the network?",
+      "What is the list of shared AIs in Pythia?",
+      "Where can I talk to AIs that other people made?"
+     ],
+     "again": "Is my AI on the Pythia network by default?",
+     "has": [
+      "only|not|no"
+     ]
+    },
+    {
+     "q": "How do I use my AI in Ollama?",
+     "a": "Open Your AI, then Take it with you, and save a GGUF file. Ollama and LM Studio both open it.",
+     "also": [
+      "How do I take my AI to LM Studio?",
+      "How do I export my AI from Pythia?",
+      "How do I run my AI in another program?",
+      "How do I save my AI as a GGUF file?"
+     ],
+     "again": "Which file do I save in Pythia to use my AI in LM Studio?",
+     "has": [
+      "GGUF"
+     ]
+    },
+    {
+     "q": "How do I use Pythia in a terminal?",
+     "a": "Type pythia. Pick a model with the arrows, talk to it, and write the right answer when it is wrong.",
+     "also": [
+      "How do I start Pythia from the command line?",
+      "Is there a Pythia command?",
+      "What is the command to start Pythia?",
+      "Can I use Pythia without the app?"
+     ],
+     "again": "What do I type in a terminal to talk to a model with Pythia?",
+     "has": [
+      "type pythia|`pythia`|pythia"
+     ]
+    },
+    {
+     "q": "What does /fix do in Pythia?",
+     "a": "In the terminal, /fix lets you write the answer I should have given. Then /teach makes me learn it.",
+     "also": [
+      "How do I correct you in the terminal?",
+      "What is /teach for?",
+      "How do I fix an answer in the terminal?",
+      "What is the /fix command?"
+     ],
+     "again": "In the Pythia terminal, which two commands correct an answer and train it in?",
+     "has": [
+      "/fix",
+      "/teach"
+     ]
+    },
+    {
+     "q": "What does /base do in Pythia?",
+     "a": "In the terminal, /base lets you hear the model as it was before the training. Type it again to come back to yours.",
+     "also": [
+      "How do I hear the model before training in the terminal?",
+      "How do I leave /base?",
+      "What is the /base command?",
+      "How do I compare with the untrained model in the terminal?"
+     ],
+     "again": "Which command of the Pythia terminal lets me hear the untrained model?",
+     "has": [
+      "/base"
+     ]
+    },
+    {
+     "q": "How do I compare you with the model before training?",
+     "a": "At the top of the chat, press Before training: the next answers come from the model as it was. Press Yours to come back.",
+     "also": [
+      "What is the Before training button?",
+      "How do I hear the original model in the app?",
+      "What does Before training mean at the top of the chat?",
+      "How do I switch between yours and the original?"
+     ],
+     "again": "In the Pythia app, how do I see what the model said before I taught it?",
+     "has": [
+      "Before training"
+     ]
+    },
+    {
+     "q": "How do I change the way you answer in Pythia?",
+     "a": "Press How it answers at the top of the chat. There you write what I should always keep in mind, and set my imagination and the longest answer.",
+     "also": [
+      "How do I give you a role in Pythia?",
+      "Where do I set the temperature in Pythia?",
+      "How do I set your instructions in Pythia?",
+      "Where do I change your settings in the chat?"
+     ],
+     "again": "I want you to always answer in French. Where do I write that in Pythia?",
+     "has": [
+      "How it answers"
+     ]
+    },
+    {
+     "q": "How do I make something in 3D in Pythia?",
+     "a": "Press 3D scene in the chat, or start with the word draw, and say what you want to see in one sentence.",
+     "also": [
+      "How do I draw in Pythia?",
+      "Can Pythia make a 3D picture?",
+      "Where is the 3D button in Pythia?",
+      "How do I ask for a 3D scene?"
+     ],
+     "again": "How do I get a red ball on a table drawn in Pythia?",
+     "has": [
+      "3D|draw"
+     ]
+    },
+    {
+     "q": "How do I check a token in Pythia?",
+     "a": "Paste its contract in the chat. Pythia reads it on Robinhood Chain and shows who holds it and which of your rules it breaks. It never says to buy or to sell.",
+     "also": [
+      "What happens when I paste a contract in Pythia?",
+      "Can Pythia check a token?",
+      "Is this token safe? Can Pythia look at it?",
+      "How does Pythia read a contract?"
+     ],
+     "again": "Which chain does Pythia read when it checks a token?",
+     "has": [
+      "Robinhood"
+     ]
+    },
+    {
+     "q": "Can my computer train an AI?",
+     "a": "Type pythia pc, or run the test in Settings. It trains for a few seconds, then says how large a model this computer can teach.",
+     "also": [
+      "What does pythia pc do?",
+      "How do I test my computer in Pythia?",
+      "Is my computer good enough to train a model?",
+      "How large a model can I teach?"
+     ],
+     "again": "How do I find out which size of model my computer can teach?",
+     "has": [
+      "pythia pc|Settings"
+     ]
+    },
+    {
+     "q": "Which model should I start with in Pythia?",
+     "a": "Qwen3 1.7B, a download of 1.1 GB. On a small computer, take Qwen2.5 0.5B.",
+     "also": [
+      "What is the best model for a normal computer in Pythia?",
+      "Which model do I get first in Pythia?",
+      "Is Qwen3 1.7B a good choice in Pythia?",
+      "Which AI should I download?"
+     ],
+     "again": "My computer is small. Which model should I get in Pythia?",
+     "has": [
+      "0.5B"
+     ]
+    },
+    {
+     "q": "Is Pythia free?",
+     "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
+     "also": [
+      "Do I need an account for Pythia?",
+      "What is the license of Pythia?",
+      "Does Pythia cost money?",
+      "Is Pythia open source?"
+     ],
+     "again": "How much does Pythia cost a month?",
+     "has": [
+      "free|no subscription|nothing|no account"
+     ]
+    },
+    {
+     "q": "What is Pythia written in?",
+     "a": "Pythia is written in Rust, with few dependencies. The same code runs on processors, on graphics cards and in a browser.",
+     "also": [
+      "Which programming language is Pythia made with?",
+      "Is Pythia written in Python?",
+      "Who can read the code of Pythia, and what language is it in?",
+      "What is the code of Pythia written in?"
+     ],
+     "again": "In which language did they code Pythia?",
+     "has": [
+      "Rust"
+     ]
+    },
+    {
+     "q": "Who is Pyth?",
+     "a": "Pyth is the little cobra in the corner of your screen, the mascot of Pythia. He wakes up when you copy the contract of a token.",
+     "also": [
+      "What is the snake on my screen?",
+      "What does Pyth do?",
+      "Who is the cobra of Pythia?",
+      "What is the mascot of Pythia?"
+     ],
+     "again": "There is a small snake in the corner of my screen. Who is that?",
+     "has": [
+      "Pyth"
+     ]
+    },
+    {
+     "q": "What is a skill in Pythia?",
+     "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
+     "also": [
+      "How do skills work in Pythia?",
+      "What happens when I add a skill?",
+      "What are skills in Pythia?",
+      "Can I undo a skill?"
+     ],
+     "again": "What is inside a skill file in Pythia?",
+     "has": [
+      "lessons"
+     ]
+    },
+    {
+     "q": "What can I export from Pythia?",
+     "a": "Three things: a GGUF file for Ollama and LM Studio, a small LoRA adapter, or the full model as a Hugging Face folder.",
+     "also": [
+      "Which formats does Pythia export?",
+      "What is in Take it with you?",
+      "How do I save the full model from Pythia?",
+      "What does Pythia export?"
+     ],
+     "again": "Name the three forms in which my AI can leave Pythia.",
+     "has": [
+      "GGUF",
+      "LoRA|adapter"
+     ]
+    },
+    {
+     "q": "How do I give my AI to a friend as a file?",
+     "a": "Press Share, then save it as a file: its name ends in .pythia, and whoever has Pythia can open it.",
+     "also": [
+      "What is a .pythia file?",
+      "How do I open a .pythia file?",
+      "How do I send my AI to somebody without a link?",
+      "Can I save my AI as one file?"
+     ],
+     "again": "What does the file of an AI made with Pythia end in?",
+     "has": [
+      ".pythia"
+     ]
+    },
+    {
+     "q": "How do I name my AI in Pythia?",
+     "a": "After its first lesson Pythia asks for its name. You can change it later: open Your AI and press Rename.",
+     "also": [
+      "How do I rename my AI?",
+      "Where do I change the name of my AI?",
+      "How do I give my AI a name?",
+      "Can I rename a version in Pythia?"
+     ],
+     "again": "I gave my AI a silly name. How do I change it in Pythia?",
+     "has": [
+      "Rename"
+     ]
+    }
+   ]
+  },
+  {
    "name": "onchain",
    "lessons": [
     {
@@ -397,365 +1111,6 @@
      "again": "Can burned tokens come back?",
      "has": [
       "no|good|never|out of circulation|cannot|can't"
-     ]
-    }
-   ]
-  },
-  {
-   "name": "handbook",
-   "lessons": [
-    {
-     "q": "What is Pythia?",
-     "a": "Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.",
-     "also": [
-      "What does the program Pythia do?",
-      "Tell me about Pythia.",
-      "Explain Pythia to me.",
-      "What kind of program is Pythia?"
-     ],
-     "again": "I just installed Pythia. What is it for?",
-     "has": [
-      "your own computer|open source"
-     ]
-    },
-    {
-     "q": "How do I teach you something in Pythia?",
-     "a": "When an answer is wrong, press Correct it under the answer, write the right one, then press Teach it. I learn it here, on this computer.",
-     "also": [
-      "How do I correct a wrong answer in Pythia?",
-      "How do I make you learn an answer?",
-      "You are wrong. How do I teach you the right answer?",
-      "How does Pythia learn from me?"
-     ],
-     "again": "You just gave me a wrong answer. How do I make you remember the right one?",
-     "has": [
-      "Correct it",
-      "Teach it"
-     ]
-    },
-    {
-     "q": "Does Pythia send what I write anywhere?",
-     "a": "No. Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
-     "also": [
-      "Is Pythia private?",
-      "Can anybody read my chats in Pythia?",
-      "Where do my chats go in Pythia?",
-      "Is my data safe in Pythia?"
-     ],
-     "again": "Are my conversations in Pythia sent to a server?",
-     "has": [
-      "no|stay"
-     ]
-    },
-    {
-     "q": "How do I ask about a document in Pythia?",
-     "a": "Drop the file on the chat, or press the paper clip, and ask your question. The answer says which page it comes from.",
-     "also": [
-      "How do I open a PDF in Pythia?",
-      "Can you read a file for me in Pythia?",
-      "Can I ask about a PDF in Pythia?",
-      "How do I give you a document?"
-     ],
-     "again": "I have a lease in PDF. How do I ask you about it here?",
-     "has": [
-      "drop|paper clip"
-     ]
-    },
-    {
-     "q": "Which documents can Pythia read?",
-     "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages and plain text. A scanned page is a picture, and it is not read.",
-     "also": [
-      "Can Pythia open a Word file?",
-      "Which file types work in Pythia?",
-      "Does Pythia read Excel files?",
-      "Can Pythia read a web page?"
-     ],
-     "again": "Can Pythia read a scanned page?",
-     "has": [
-      "not|picture"
-     ]
-    },
-    {
-     "q": "How do I share my AI from Pythia?",
-     "a": "Press Share at the top of the chat. You get a link, and whoever opens it talks to your AI in a browser while your computer answers.",
-     "also": [
-      "How can a friend talk to my AI?",
-      "What does the Share button do in Pythia?",
-      "How do I get a link to my AI?",
-      "How do people open the AI I share?"
-     ],
-     "again": "I want my sister to try my AI from her phone. What do I do in Pythia?",
-     "has": [
-      "share",
-      "link"
-     ]
-    },
-    {
-     "q": "Does my shared AI answer when my computer is off?",
-     "a": "Not the real one: it answers from your computer. While it is off, a small model in the visitor's browser replies from what the link holds.",
-     "also": [
-      "What happens to my link when I close Pythia?",
-      "Must my computer stay on when I share my AI?",
-      "Can people talk to my AI at night, when my computer is off?",
-      "Do I have to leave Pythia open for my shared AI?"
-     ],
-     "again": "I shared my AI and turned my computer off. Who answers now?",
-     "has": [
-      "small model|browser"
-     ]
-    },
-    {
-     "q": "What is the network in Pythia?",
-     "a": "The network is the list of the AIs people share right now. Yours is on it only once you turn it on in Share.",
-     "also": [
-      "How do I find other people's AIs in Pythia?",
-      "How do I put my AI on the network?",
-      "What is the list of shared AIs in Pythia?",
-      "Where can I talk to AIs that other people made?"
-     ],
-     "again": "Is my AI on the Pythia network by default?",
-     "has": [
-      "only|not|no"
-     ]
-    },
-    {
-     "q": "How do I use my AI in Ollama?",
-     "a": "Open Your AI, then Take it with you, and save a GGUF file. Ollama and LM Studio both open it.",
-     "also": [
-      "How do I take my AI to LM Studio?",
-      "How do I export my AI from Pythia?",
-      "How do I run my AI in another program?",
-      "How do I save my AI as a GGUF file?"
-     ],
-     "again": "Which file do I save in Pythia to use my AI in LM Studio?",
-     "has": [
-      "GGUF"
-     ]
-    },
-    {
-     "q": "How do I use Pythia in a terminal?",
-     "a": "Type pythia. Pick a model with the arrows, talk to it, and write the right answer when it is wrong.",
-     "also": [
-      "How do I start Pythia from the command line?",
-      "Is there a Pythia command?",
-      "What is the command to start Pythia?",
-      "Can I use Pythia without the app?"
-     ],
-     "again": "What do I type in a terminal to talk to a model with Pythia?",
-     "has": [
-      "type pythia|`pythia`|pythia"
-     ]
-    },
-    {
-     "q": "What does /fix do in Pythia?",
-     "a": "In the terminal, /fix lets you write the answer I should have given. Then /teach makes me learn it.",
-     "also": [
-      "How do I correct you in the terminal?",
-      "What is /teach for?",
-      "How do I fix an answer in the terminal?",
-      "What is the /fix command?"
-     ],
-     "again": "In the Pythia terminal, which two commands correct an answer and train it in?",
-     "has": [
-      "/fix",
-      "/teach"
-     ]
-    },
-    {
-     "q": "What does /base do in Pythia?",
-     "a": "In the terminal, /base lets you hear the model as it was before the training. Type it again to come back to yours.",
-     "also": [
-      "How do I hear the model before training in the terminal?",
-      "How do I leave /base?",
-      "What is the /base command?",
-      "How do I compare with the untrained model in the terminal?"
-     ],
-     "again": "Which command of the Pythia terminal lets me hear the untrained model?",
-     "has": [
-      "/base"
-     ]
-    },
-    {
-     "q": "How do I compare you with the model before training?",
-     "a": "At the top of the chat, press Before training: the next answers come from the model as it was. Press Yours to come back.",
-     "also": [
-      "What is the Before training button?",
-      "How do I hear the original model in the app?",
-      "What does Before training mean at the top of the chat?",
-      "How do I switch between yours and the original?"
-     ],
-     "again": "In the Pythia app, how do I see what the model said before I taught it?",
-     "has": [
-      "Before training"
-     ]
-    },
-    {
-     "q": "How do I change the way you answer in Pythia?",
-     "a": "Press How it answers at the top of the chat. There you write what I should always keep in mind, and set my imagination and the longest answer.",
-     "also": [
-      "How do I give you a role in Pythia?",
-      "Where do I set the temperature in Pythia?",
-      "How do I set your instructions in Pythia?",
-      "Where do I change your settings in the chat?"
-     ],
-     "again": "I want you to always answer in French. Where do I write that in Pythia?",
-     "has": [
-      "How it answers"
-     ]
-    },
-    {
-     "q": "How do I make something in 3D in Pythia?",
-     "a": "Press 3D scene under the box, or start with the word draw, and say what you want to see in one sentence.",
-     "also": [
-      "How do I draw in Pythia?",
-      "Can Pythia make a 3D picture?",
-      "Where is the 3D button in Pythia?",
-      "How do I ask for a 3D scene?"
-     ],
-     "again": "How do I get a red ball on a table drawn in Pythia?",
-     "has": [
-      "3D|draw"
-     ]
-    },
-    {
-     "q": "How do I check a token in Pythia?",
-     "a": "Paste its contract in the chat. Pythia reads it on Robinhood Chain and shows who holds it and which of your rules it breaks. It never says to buy or to sell.",
-     "also": [
-      "What happens when I paste a contract in Pythia?",
-      "Can Pythia check a token?",
-      "Is this token safe? Can Pythia look at it?",
-      "How does Pythia read a contract?"
-     ],
-     "again": "Which chain does Pythia read when it checks a token?",
-     "has": [
-      "Robinhood"
-     ]
-    },
-    {
-     "q": "Can my computer train an AI?",
-     "a": "Type pythia pc, or run the test in Settings. It trains for a few seconds, then says how large a model this computer can teach.",
-     "also": [
-      "What does pythia pc do?",
-      "How do I test my computer in Pythia?",
-      "Is my computer good enough to train a model?",
-      "How large a model can I teach?"
-     ],
-     "again": "How do I find out which size of model my computer can teach?",
-     "has": [
-      "pythia pc|Settings"
-     ]
-    },
-    {
-     "q": "Which model should I start with in Pythia?",
-     "a": "Qwen3 1.7B, a download of 1.1 GB. On a small computer, take Qwen2.5 0.5B.",
-     "also": [
-      "What is the best model for a normal computer in Pythia?",
-      "Which model do I get first in Pythia?",
-      "Is Qwen3 1.7B a good choice in Pythia?",
-      "Which AI should I download?"
-     ],
-     "again": "My computer is small. Which model should I get in Pythia?",
-     "has": [
-      "0.5B"
-     ]
-    },
-    {
-     "q": "Is Pythia free?",
-     "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
-     "also": [
-      "Do I need an account for Pythia?",
-      "What is the license of Pythia?",
-      "Does Pythia cost money?",
-      "Is Pythia open source?"
-     ],
-     "again": "How much does Pythia cost a month?",
-     "has": [
-      "free|no subscription|nothing|no account"
-     ]
-    },
-    {
-     "q": "What is Pythia written in?",
-     "a": "Pythia is written in Rust, with few dependencies. The same code runs on processors, on graphics cards and in a browser.",
-     "also": [
-      "Which programming language is Pythia made with?",
-      "Is Pythia written in Python?",
-      "Who can read the code of Pythia, and what language is it in?",
-      "What is the code of Pythia written in?"
-     ],
-     "again": "In which language did they code Pythia?",
-     "has": [
-      "Rust"
-     ]
-    },
-    {
-     "q": "Who is Pyth?",
-     "a": "Pyth is the little cobra in the corner of your screen, the mascot of Pythia. He wakes up when you copy the contract of a token.",
-     "also": [
-      "What is the snake on my screen?",
-      "What does Pyth do?",
-      "Who is the cobra of Pythia?",
-      "What is the mascot of Pythia?"
-     ],
-     "again": "There is a small snake in the corner of my screen. Who is that?",
-     "has": [
-      "Pyth"
-     ]
-    },
-    {
-     "q": "What is a skill in Pythia?",
-     "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
-     "also": [
-      "How do skills work in Pythia?",
-      "What happens when I add a skill?",
-      "What are skills in Pythia?",
-      "Can I undo a skill?"
-     ],
-     "again": "What is inside a skill file in Pythia?",
-     "has": [
-      "lessons"
-     ]
-    },
-    {
-     "q": "What can I export from Pythia?",
-     "a": "Three things: a GGUF file for Ollama and LM Studio, a small LoRA adapter, or the full model as a Hugging Face folder.",
-     "also": [
-      "Which formats does Pythia export?",
-      "What is in Take it with you?",
-      "How do I save the full model from Pythia?",
-      "What does Pythia export?"
-     ],
-     "again": "Name the three forms in which my AI can leave Pythia.",
-     "has": [
-      "GGUF",
-      "LoRA|adapter"
-     ]
-    },
-    {
-     "q": "How do I give my AI to a friend as a file?",
-     "a": "Press Share, then save it as a file: its name ends in .pythia, and whoever has Pythia can open it.",
-     "also": [
-      "What is a .pythia file?",
-      "How do I open a .pythia file?",
-      "How do I send my AI to somebody without a link?",
-      "Can I save my AI as one file?"
-     ],
-     "again": "What does the file of an AI made with Pythia end in?",
-     "has": [
-      ".pythia"
-     ]
-    },
-    {
-     "q": "How do I name my AI in Pythia?",
-     "a": "After its first lesson Pythia asks for its name. You can change it later: open Your AI and press Rename.",
-     "also": [
-      "How do I rename my AI?",
-      "Where do I change the name of my AI?",
-      "How do I give my AI a name?",
-      "Can I rename a version in Pythia?"
-     ],
-     "again": "I gave my AI a silly name. How do I change it in Pythia?",
-     "has": [
-      "Rename"
      ]
     }
    ]
@@ -1148,668 +1503,6 @@
     "What is a computer virus?",
     "How does yeast make bread rise?",
     "Explain what a budget is."
-   ]
-  },
-  {
-   "name": "chess",
-   "lessons": [
-    {
-     "q": "What is the Sicilian Defense?",
-     "a": "The Sicilian Defense is 1. e4 c5. Black fights for the center from the side, with the c-pawn.",
-     "also": [
-      "Which opening starts with 1. e4 c5?",
-      "How does Black play the Sicilian?",
-      "What are the moves of the Sicilian Defense?",
-      "White plays e4 and Black answers c5. What is it called?"
-     ],
-     "again": "In chess, what are the first moves of the Sicilian?",
-     "has": [
-      "e4",
-      "c5"
-     ]
-    },
-    {
-     "q": "What is the French Defense?",
-     "a": "The French Defense is 1. e4 e6. Black gets ready to push a pawn to d5 on the next move.",
-     "also": [
-      "Which opening starts with 1. e4 e6?",
-      "How does Black play the French Defense in chess?",
-      "What are the first moves of the French Defense?",
-      "Explain the French Defense to a beginner."
-     ],
-     "again": "White opens 1. e4 and Black answers e6. What is this opening called?",
-     "has": [
-      "French"
-     ]
-    },
-    {
-     "q": "What is the Caro-Kann Defense?",
-     "a": "The Caro-Kann Defense is 1. e4 c6. Black gets ready to play d5 and keeps the bishop on c8 free.",
-     "also": [
-      "Which opening starts with 1. e4 c6?",
-      "How does Black play the Caro-Kann?",
-      "What are the moves of the Caro-Kann Defense?",
-      "White plays e4 and Black answers c6. What is it called?"
-     ],
-     "again": "Tell me the first moves of the Caro-Kann.",
-     "has": [
-      "e4",
-      "c6"
-     ]
-    },
-    {
-     "q": "What is the Ruy Lopez?",
-     "a": "The Ruy Lopez is 1. e4 e5 2. Nf3 Nc6 3. Bb5. The bishop puts pressure on the knight that defends e5. It is also called the Spanish Opening.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bb5?",
-      "What is the Spanish Opening in chess?",
-      "Where does White's bishop go in the Ruy Lopez?",
-      "What are the moves of the Spanish Opening?"
-     ],
-     "again": "What are the first three moves of the Ruy Lopez?",
-     "has": [
-      "Bb5"
-     ]
-    },
-    {
-     "q": "What is the Italian Game?",
-     "a": "The Italian Game is 1. e4 e5 2. Nf3 Nc6 3. Bc4. The bishop looks at f7, the weakest square near the black king.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. Bc4?",
-      "How do I play the Italian Game?",
-      "What are the first three moves of the Italian Game?",
-      "Which opening puts White's bishop on c4 on move three?"
-     ],
-     "again": "Where does White put the bishop in the Italian Game?",
-     "has": [
-      "c4"
-     ]
-    },
-    {
-     "q": "What is the Scotch Game?",
-     "a": "The Scotch Game is 1. e4 e5 2. Nf3 Nc6 3. d4. White opens the center right away.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nc6 3. d4?",
-      "How do I play the Scotch Game?",
-      "What are the moves of the Scotch Game?",
-      "In the Scotch Game, what does White do on move three?"
-     ],
-     "again": "What is White's third move in the Scotch Game?",
-     "has": [
-      "d4"
-     ]
-    },
-    {
-     "q": "What is the Queen's Gambit?",
-     "a": "The Queen's Gambit is 1. d4 d5 2. c4. White offers the c-pawn to get more of the center.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4?",
-      "How do I play the Queen's Gambit?",
-      "What are the first two moves of the Queen's Gambit?",
-      "White plays d4, Black d5, and White plays c4. What is it called?"
-     ],
-     "again": "Which pawn does White offer in the Queen's Gambit?",
-     "has": [
-      "c-pawn|c4|c pawn"
-     ]
-    },
-    {
-     "q": "What is the Queen's Gambit Declined?",
-     "a": "The Queen's Gambit Declined is 1. d4 d5 2. c4 e6. Black does not take the pawn and holds the center.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4 e6?",
-      "How does Black decline the Queen's Gambit?",
-      "What are the moves of the Queen's Gambit Declined?",
-      "Black refuses the pawn in the Queen's Gambit. How?"
-     ],
-     "again": "After 1. d4 d5 2. c4, Black plays e6. What is the name of this opening?",
-     "has": [
-      "Declined"
-     ]
-    },
-    {
-     "q": "What is the Queen's Gambit Accepted?",
-     "a": "The Queen's Gambit Accepted is 1. d4 d5 2. c4 dxc4. Black takes the pawn and gives White the center for a while.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4 dxc4?",
-      "How does Black accept the Queen's Gambit?",
-      "What are the moves of the Queen's Gambit Accepted?",
-      "Black captures the pawn in the Queen's Gambit. What is the opening called?"
-     ],
-     "again": "After 1. d4 d5 2. c4, Black takes on c4. What is the name of this opening?",
-     "has": [
-      "Accepted"
-     ]
-    },
-    {
-     "q": "What is the Slav Defense?",
-     "a": "The Slav Defense is 1. d4 d5 2. c4 c6. Black supports d5 with the c-pawn and keeps the bishop on c8 free.",
-     "also": [
-      "Which opening starts with 1. d4 d5 2. c4 c6?",
-      "How does Black play the Slav?",
-      "What are the moves of the Slav Defense?",
-      "In the Queen's Gambit Black supports d5 with c6. What is it called?"
-     ],
-     "again": "Which pawn move makes the Slav Defense after 1. d4 d5 2. c4?",
-     "has": [
-      "c6"
-     ]
-    },
-    {
-     "q": "What is the King's Indian Defense?",
-     "a": "The King's Indian Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7. Black lets White build a big center and attacks it later.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7?",
-      "How does Black play the King's Indian?",
-      "What are the moves of the King's Indian Defense?",
-      "What is Black's plan in the King's Indian?"
-     ],
-     "again": "Where does Black's bishop go in the King's Indian Defense?",
-     "has": [
-      "g7"
-     ]
-    },
-    {
-     "q": "What is the Nimzo-Indian Defense?",
-     "a": "The Nimzo-Indian Defense is 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Black pins the knight on c3.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4?",
-      "How does Black play the Nimzo-Indian?",
-      "What are the moves of the Nimzo-Indian Defense?",
-      "Which defense pins the knight on c3 with a bishop on b4?"
-     ],
-     "again": "Which knight does Black pin in the Nimzo-Indian?",
-     "has": [
-      "c3"
-     ]
-    },
-    {
-     "q": "What is the English Opening?",
-     "a": "The English Opening is 1. c4. White takes hold of the d5 square from the side.",
-     "also": [
-      "Which opening starts with 1. c4?",
-      "How do I play the English Opening?",
-      "What are the moves of the English Opening?",
-      "Which opening is it when White plays the c-pawn first?"
-     ],
-     "again": "White starts with the move c4. What is this opening called?",
-     "has": [
-      "English"
-     ]
-    },
-    {
-     "q": "What is the Scandinavian Defense?",
-     "a": "The Scandinavian Defense is 1. e4 d5. Black attacks the e4 pawn on the very first move.",
-     "also": [
-      "Which opening starts with 1. e4 d5?",
-      "How does Black play the Scandinavian?",
-      "What are the moves of the Scandinavian Defense?",
-      "Which defense attacks the e4 pawn on the first move with d5?"
-     ],
-     "again": "White plays 1. e4 and Black answers d5 at once. Name this opening.",
-     "has": [
-      "Scandinavian"
-     ]
-    },
-    {
-     "q": "What is the Pirc Defense?",
-     "a": "The Pirc Defense is 1. e4 d6 2. d4 Nf6 3. Nc3 g6. Black lets White take the center and puts the bishop on g7.",
-     "also": [
-      "Which opening starts with 1. e4 d6 2. d4 Nf6 3. Nc3 g6?",
-      "How does Black play the Pirc?",
-      "What are the moves of the Pirc Defense?",
-      "How does the Pirc Defense begin?"
-     ],
-     "again": "What is Black's first move in the Pirc Defense?",
-     "has": [
-      "d6"
-     ]
-    },
-    {
-     "q": "What is Alekhine's Defense?",
-     "a": "Alekhine's Defense is 1. e4 Nf6. Black invites the white pawns forward, to attack them later.",
-     "also": [
-      "Which opening starts with 1. e4 Nf6?",
-      "How does Black play the Alekhine?",
-      "What are the moves of Alekhine's Defense?",
-      "Which defense answers 1. e4 with a knight?"
-     ],
-     "again": "White plays 1. e4 and Black brings the knight to f6. Which opening is it?",
-     "has": [
-      "Alekhine"
-     ]
-    },
-    {
-     "q": "What is the Dutch Defense?",
-     "a": "The Dutch Defense is 1. d4 f5. Black takes hold of the e4 square and often attacks the king.",
-     "also": [
-      "Which opening starts with 1. d4 f5?",
-      "How does Black play the Dutch in chess?",
-      "What are the moves of the Dutch Defense?",
-      "White plays d4 and Black answers f5. What is it called?"
-     ],
-     "again": "What does Black answer to 1. d4 in the Dutch Defense?",
-     "has": [
-      "f5"
-     ]
-    },
-    {
-     "q": "What is the King's Gambit?",
-     "a": "The King's Gambit is 1. e4 e5 2. f4. White offers the f-pawn for a fast attack.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. f4?",
-      "How do I play the King's Gambit?",
-      "What are the moves of the King's Gambit?",
-      "Which opening offers the f-pawn on move two?"
-     ],
-     "again": "Which pawn does White offer in the King's Gambit?",
-     "has": [
-      "f-pawn|f4|f pawn"
-     ]
-    },
-    {
-     "q": "What is the Petrov Defense?",
-     "a": "The Petrov Defense is 1. e4 e5 2. Nf3 Nf6. Black attacks the pawn on e4 instead of defending e5.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 Nf6?",
-      "What is the Russian Game in chess?",
-      "What are the moves of the Petrov Defense?",
-      "Black copies White's knight move and attacks e4. Which opening is it?"
-     ],
-     "again": "What is Black's second move in the Petrov Defense?",
-     "has": [
-      "Nf6"
-     ]
-    },
-    {
-     "q": "What is the Vienna Game?",
-     "a": "The Vienna Game is 1. e4 e5 2. Nc3. White defends e4 first and can still push the f-pawn.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nc3?",
-      "How do I play the Vienna Game?",
-      "What are the moves of the Vienna Game?",
-      "Which opening brings the queen's knight to c3 on move two?"
-     ],
-     "again": "Which piece does White move second in the Vienna Game, and where?",
-     "has": [
-      "c3"
-     ]
-    },
-    {
-     "q": "What is the Philidor Defense?",
-     "a": "The Philidor Defense is 1. e4 e5 2. Nf3 d6. Black defends e5 with a pawn: solid, but a little narrow.",
-     "also": [
-      "Which opening starts with 1. e4 e5 2. Nf3 d6?",
-      "How does Black play the Philidor?",
-      "What are the moves of the Philidor Defense?",
-      "Which defense protects e5 with the d-pawn?"
-     ],
-     "again": "How does Black defend the e5 pawn in the Philidor?",
-     "has": [
-      "d6|pawn"
-     ]
-    },
-    {
-     "q": "What is the Grünfeld Defense?",
-     "a": "The Grünfeld Defense is 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black hits the center at once with the d-pawn.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 g6 3. Nc3 d5?",
-      "How does Black play the Grünfeld?",
-      "What are the moves of the Grünfeld Defense?",
-      "How does the Grünfeld begin?"
-     ],
-     "again": "What is Black's third move in the Grünfeld?",
-     "has": [
-      "d5"
-     ]
-    },
-    {
-     "q": "What is the Catalan Opening?",
-     "a": "The Catalan Opening is 1. d4 Nf6 2. c4 e6 3. g3. White's bishop goes to g2 and looks down the long diagonal.",
-     "also": [
-      "Which opening starts with 1. d4 Nf6 2. c4 e6 3. g3?",
-      "How do I play the Catalan?",
-      "What are the moves of the Catalan Opening?",
-      "Which opening combines d4 and c4 with g3?"
-     ],
-     "again": "On which square does White's bishop go in the Catalan?",
-     "has": [
-      "g2"
-     ]
-    },
-    {
-     "q": "What is the Réti Opening?",
-     "a": "The Réti Opening is 1. Nf3 d5 2. c4. White attacks the center from the side before putting pawns in it.",
-     "also": [
-      "Which opening starts with 1. Nf3 d5 2. c4?",
-      "How do I play the Réti?",
-      "What are the moves of the Réti Opening?",
-      "How does the Réti begin?"
-     ],
-     "again": "What is White's first move in the Réti Opening?",
-     "has": [
-      "Nf3"
-     ]
-    },
-    {
-     "q": "What is Bird's Opening?",
-     "a": "Bird's Opening is 1. f4. White takes hold of the e5 square with the f-pawn.",
-     "also": [
-      "Which opening starts with 1. f4?",
-      "How do I play the Bird in chess?",
-      "What are the moves of Bird's Opening?",
-      "Which opening is it when White plays the f-pawn first?"
-     ],
-     "again": "White begins the game with f4. What is this opening called?",
-     "has": [
-      "Bird"
-     ]
-    }
-   ]
-  },
-  {
-   "name": "french",
-   "lessons": [
-    {
-     "q": "What does the French word 'librairie' mean?",
-     "a": "'Librairie' means bookshop. A library is 'bibliothèque'.",
-     "also": [
-      "Does 'librairie' mean library?",
-      "How do you say bookshop in French?"
-     ],
-     "again": "I saw 'librairie' on a sign in Paris. What kind of place is it?",
-     "has": [
-      "book"
-     ]
-    },
-    {
-     "q": "What does the French word 'actuellement' mean?",
-     "a": "'Actuellement' means currently, right now. Actually is 'en fait'.",
-     "also": [
-      "Does 'actuellement' mean actually?",
-      "How do you say currently in French?"
-     ],
-     "again": "Translate 'actuellement' into English.",
-     "has": [
-      "current|now"
-     ]
-    },
-    {
-     "q": "What does the French word 'attendre' mean?",
-     "a": "'Attendre' means to wait. To attend is 'assister à'.",
-     "also": [
-      "Does 'attendre' mean to attend?",
-      "How do you say to wait in French?"
-     ],
-     "again": "In French, 'attendre le bus' means what?",
-     "has": [
-      "wait"
-     ]
-    },
-    {
-     "q": "What does the French word 'monnaie' mean?",
-     "a": "'Monnaie' means change, the coins you get back, or a currency. Money is 'argent'.",
-     "also": [
-      "Does 'monnaie' mean money?",
-      "How do you say small change in French?"
-     ],
-     "again": "A cashier asks 'Avez-vous de la monnaie ?' What does she want?",
-     "has": [
-      "change|coins"
-     ]
-    },
-    {
-     "q": "What does the French word 'blesser' mean?",
-     "a": "'Blesser' means to hurt or to injure. To bless is 'bénir'.",
-     "also": [
-      "Does 'blesser' mean to bless?",
-      "How do you say to injure in French?"
-     ],
-     "again": "Someone tells me he is 'blessé'. What happened to him?",
-     "has": [
-      "hurt|injur|wound"
-     ]
-    },
-    {
-     "q": "What does the French word 'chair' mean?",
-     "a": "'Chair' means flesh. A chair is 'chaise'.",
-     "also": [
-      "Is 'chair' a chair in French?",
-      "How do you say flesh in French?"
-     ],
-     "again": "Translate the French noun 'la chair' into English.",
-     "has": [
-      "flesh"
-     ]
-    },
-    {
-     "q": "What does the French word 'coin' mean?",
-     "a": "'Coin' means corner. A coin is 'pièce'.",
-     "also": [
-      "Is 'coin' a coin in French?",
-      "How do you say corner in French?"
-     ],
-     "again": "In French, 'au coin de la rue' means what?",
-     "has": [
-      "corner"
-     ]
-    },
-    {
-     "q": "What does the French word 'déception' mean?",
-     "a": "'Déception' means disappointment. Deception is 'tromperie'.",
-     "also": [
-      "Does 'déception' mean deception?",
-      "How do you say disappointment in French?"
-     ],
-     "again": "A French friend speaks of 'une grande déception'. What does he feel?",
-     "has": [
-      "disappoint"
-     ]
-    },
-    {
-     "q": "What does the French word 'éventuellement' mean?",
-     "a": "'Éventuellement' means possibly. Eventually is 'finalement'.",
-     "also": [
-      "Does 'éventuellement' mean eventually?",
-      "How do you say possibly in French?"
-     ],
-     "again": "'Je viendrai éventuellement.' Is it sure that he will come?",
-     "has": [
-      "possib|no|maybe|perhaps|might"
-     ]
-    },
-    {
-     "q": "What does the French word 'ignorer' mean?",
-     "a": "'Ignorer' most often means not to know. 'J'ignore pourquoi' is I do not know why.",
-     "also": [
-      "What does 'j'ignore' mean?",
-      "Does 'ignorer' always mean to ignore?"
-     ],
-     "again": "Translate 'J'ignore son nom' into English.",
-     "has": [
-      "know"
-     ]
-    },
-    {
-     "q": "What does the French word 'journée' mean?",
-     "a": "'Journée' means day. A journey is 'voyage'.",
-     "also": [
-      "Does 'journée' mean journey?",
-      "What does 'bonne journée' mean?"
-     ],
-     "again": "Someone says 'bonne journée' to me. What do they wish me?",
-     "has": [
-      "day"
-     ]
-    },
-    {
-     "q": "What does the French word 'large' mean?",
-     "a": "'Large' means wide. Large, in the sense of big, is 'grand'.",
-     "also": [
-      "Does 'large' mean big in French?",
-      "How do you say wide in French?"
-     ],
-     "again": "In French, 'une rue large' is what kind of street?",
-     "has": [
-      "wide"
-     ]
-    },
-    {
-     "q": "What does the French word 'location' mean?",
-     "a": "'Location' means renting. A location is 'endroit' or 'lieu'.",
-     "also": [
-      "Does 'location' mean place in French?",
-      "What is 'location de voitures'?"
-     ],
-     "again": "A shop in Nice says 'location de vélos'. What does it offer?",
-     "has": [
-      "rent"
-     ]
-    },
-    {
-     "q": "What does the French word 'magasin' mean?",
-     "a": "'Magasin' means shop. A magazine is 'magazine'.",
-     "also": [
-      "Does 'magasin' mean magazine?",
-      "How do you say shop in French?"
-     ],
-     "again": "Where am I going if I go to 'un magasin' in France?",
-     "has": [
-      "shop|store"
-     ]
-    },
-    {
-     "q": "What does the French word 'pain' mean?",
-     "a": "'Pain' means bread. Pain is 'douleur'.",
-     "also": [
-      "Is 'pain' something that hurts in French?",
-      "How do you say bread in French?"
-     ],
-     "again": "What do I get if I ask for 'du pain' in a French restaurant?",
-     "has": [
-      "bread"
-     ]
-    },
-    {
-     "q": "What does the French word 'sensible' mean?",
-     "a": "'Sensible' means sensitive. Sensible is 'raisonnable'.",
-     "also": [
-      "Does 'sensible' mean reasonable in French?",
-      "How do you say sensitive in French?"
-     ],
-     "again": "In French, 'une peau sensible' is what kind of skin?",
-     "has": [
-      "sensitive"
-     ]
-    },
-    {
-     "q": "What does the French word 'raisin' mean?",
-     "a": "'Raisin' means grape. A raisin is 'raisin sec'.",
-     "also": [
-      "Is 'raisin' a dried fruit in French?",
-      "How do you say grape in French?"
-     ],
-     "again": "What fruit is in 'jus de raisin'?",
-     "has": [
-      "grape"
-     ]
-    },
-    {
-     "q": "What does the French word 'rester' mean?",
-     "a": "'Rester' means to stay. To rest is 'se reposer'.",
-     "also": [
-      "Does 'rester' mean to rest?",
-      "How do you say to stay in French?"
-     ],
-     "again": "Translate 'Je reste ici' into English.",
-     "has": [
-      "stay|remain"
-     ]
-    },
-    {
-     "q": "What does the French word 'robe' mean?",
-     "a": "'Robe' means dress. A bathrobe is 'peignoir'.",
-     "also": [
-      "Is 'robe' a bathrobe in French?",
-      "How do you say dress in French?"
-     ],
-     "again": "She is wearing 'une robe rouge'. What is she wearing?",
-     "has": [
-      "dress"
-     ]
-    },
-    {
-     "q": "What does the French word 'sale' mean?",
-     "a": "'Sale' means dirty. A sale in a shop is 'soldes'.",
-     "also": [
-      "Does 'sale' mean a sale in French?",
-      "How do you say dirty in French?"
-     ],
-     "again": "In French, 'mes mains sont sales' means what about my hands?",
-     "has": [
-      "dirty"
-     ]
-    },
-    {
-     "q": "What does the French word 'veste' mean?",
-     "a": "'Veste' means jacket. A vest is 'gilet'.",
-     "also": [
-      "Is 'veste' a vest in French?",
-      "How do you say jacket in French?"
-     ],
-     "again": "I need 'une veste' in Lyon. What should I ask for in English?",
-     "has": [
-      "jacket"
-     ]
-    },
-    {
-     "q": "What does the French word 'prune' mean?",
-     "a": "'Prune' means plum. A prune is 'pruneau'.",
-     "also": [
-      "Is 'prune' a dried plum in French?",
-      "How do you say plum in French?"
-     ],
-     "again": "What fruit is in 'une tarte aux prunes'?",
-     "has": [
-      "plum"
-     ]
-    },
-    {
-     "q": "What does the French word 'avertissement' mean?",
-     "a": "'Avertissement' means warning. An advertisement is 'publicité'.",
-     "also": [
-      "Does 'avertissement' mean advertisement?",
-      "How do you say a warning in French?"
-     ],
-     "again": "A paper on my door says 'avertissement'. Is it an ad?",
-     "has": [
-      "warning"
-     ]
-    },
-    {
-     "q": "What does the French word 'demander' mean?",
-     "a": "'Demander' means to ask. To demand is 'exiger'.",
-     "also": [
-      "Does 'demander' mean to demand?",
-      "How do you say to ask in French?"
-     ],
-     "again": "Translate 'Je demande un café' into English. Is it rude?",
-     "has": [
-      "ask"
-     ]
-    },
-    {
-     "q": "What does the French word 'sympathique' mean?",
-     "a": "'Sympathique' means nice, friendly. Sympathetic is 'compatissant'.",
-     "also": [
-      "Does 'sympathique' mean sympathetic?",
-      "How do you say friendly in French?"
-     ],
-     "again": "He says my brother is 'sympathique'. What does he think of him?",
-     "has": [
-      "nice|friendly|likeable|kind|likable"
-     ]
-    }
    ]
   }
  ],
