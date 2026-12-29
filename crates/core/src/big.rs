@@ -23,7 +23,7 @@ struct Sorted { start: Vec<usize>, who: Vec<u32>, part: Vec<f32>, used: Vec<usiz
 /// Keys and values in bytes, one list for each layer and head: a scale to each token, and for the keys, where the rounding shows most,
 /// a small whole number to each 32 of them that says how much of it they need.
 #[derive(Default)]
-pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>>, kn: Vec<Vec<i16>>, pub kf: Vec<Vec<f32>>, pub vf: Vec<Vec<f32>> }
+pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>>, kn: Vec<Vec<i16>> }
 
 wide! {
     fn norm(x: &[f32], w: &[f32], eps: f32, y: &mut [f32]) { let s = 1.0 / (vdot(x, x) / x.len() as f32 + eps).sqrt(); for ((y, x), w) in y.iter_mut().zip(x).zip(w) { *y = x * s * w } }
@@ -152,7 +152,7 @@ impl Big {
         let cfg = &m.cfg; let (d, n, qd, kd, hd, nkv, rep) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim, cfg.kv_heads, cfg.heads / cfg.kv_heads); let all: Vec<u32> = (0..n as u32).collect();
         // a long conversation takes its room from the experts
         #[cfg(not(target_arch = "wasm32"))] if let Some(s) = &self.shelf { let mut s = s.lock().unwrap(); let more = ((p0 + n) * cfg.layers * nkv * (2 * hd + 8 + 2 * hd.div_ceil(PART))).saturating_sub(ROOM + s.lent); if more > 0 { s.give(more.next_multiple_of(ROOM)) } }
-        if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l], kn: vec![vec![]; l], kf: vec![vec![]; l], vf: vec![vec![]; l] } }
+        if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l], kn: vec![vec![]; l] } }
         let last = last.clamp(1, n); let (mut n, mut p0) = (n, p0); let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { self.mat(&self.w[m.embed]).row(*t as usize, &mut x[i * d..i * d + d]) }
         let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = cfg.turned() / 2; let gated = cfg.net.is_some(); let mut q2 = vec![0f32; if gated { 2 * n * qd } else { 0 }];
         // each token on its own, on every core when there are many
@@ -173,7 +173,6 @@ impl Big {
             for (l, y) in [(&ly.q, &mut q), (&ly.k, &mut k), (&ly.v, &mut v)] { if let Some(b) = l.b { for r in y.chunks_exact_mut(l.out) { add(r, &m.p[b]) } } }
             each(n, &|i| for (p, dim, w) in [(pq, qd, ly.qn), (pk, kd, ly.kn)] { for r in unsafe { p.slice(i * dim, dim) }.chunks_exact_mut(hd) { if let Some(w) = w { let t: &[f32] = unsafe { std::slice::from_raw_parts(r.as_ptr(), hd) }; norm(t, &m.p[w], cfg.eps, r) } let at = (p0 + i) * h2; turn(&mut r[..2 * h2], &cos[at..at + h2], &sin[at..at + h2]) } });
             for g in 0..nkv { let l = li * nkv + g; let end = p0 + n; let per = hd.div_ceil(PART); for (all, sc) in [(&mut said.k[l], &mut said.ks[l]), (&mut said.v[l], &mut said.vs[l])] { if all.capacity() < end * hd { all.reserve_exact((end + 1024) * hd - all.len()) } all.resize(end * hd, 0); sc.resize(end, 0.0) } said.kn[l].resize(end * per, 0);
-                if block::dbg() & 1 > 0 { said.kf[l].truncate(p0 * hd); said.vf[l].truncate(p0 * hd); for i in 0..n { let from = i * kd + g * hd; said.kf[l].extend_from_slice(&k[from..from + hd]); said.vf[l].extend_from_slice(&v[from..from + hd]) } }
                 for i in 0..n { let (at, from) = (p0 + i, i * kd + g * hd); said.vs[l][at] = small(&v[from..from + hd], &mut said.v[l][at * hd..at * hd + hd]); parts(&k[from..from + hd], &mut said.k[l][at * hd..at * hd + hd], &mut said.kn[l][at * per..at * per + per], &mut said.ks[l][at], 127.0) } }
             // after the last keys and values, only the tokens that somebody asks about go on
             if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); q.copy_within(k * qd..n * qd, 0); if gated { q2.copy_within(2 * k * qd..2 * n * qd, 0) } x.truncate(last * d); n = last; p0 += k }
@@ -184,8 +183,7 @@ impl Big {
                     // what a token must not see yet keeps a share of zero
                     for i in i0..i1 { let e = p0 + i + 1; for h in 0..heads { let at = i * qd + (g * rep + 4 * f + h) * hd; let mut s = 0f32; parts(&q[at..at + hd], &mut qb, &mut qn, &mut s, (ASK / per as f32).clamp(1.0, 8.0)); near(self.kind, &qb, &qn, &said.k[l][..e * hd], &said.kn[l][..e * per], &mut dot[..e]); share(&dot[..e], &said.ks[l][..e], &said.vs[l][..e], s * sc, &mut w[((i - i0) * heads + h) * see..][..e]) } }
                     mix(&w, see, rows, see, &said.v[l], hd, &mut to);
-                    if block::dbg() & 1 > 0 { to.fill(0.0); for i in i0..i1 { let e = p0 + i + 1; for h in 0..heads { let at = i * qd + (g * rep + 4 * f + h) * hd; let mut a: Vec<f32> = (0..e).map(|j| vdot(&q[at..at + hd], &said.kf[l][j * hd..j * hd + hd]) * sc).collect(); let m = vmax(&a); let mut z = 0f32; for a in &mut a { *a = (*a - m).exp(); z += *a } let to = &mut to[((i - i0) * heads + h) * hd..][..hd]; for j in 0..e { more(to, &said.vf[l][j * hd..j * hd + hd], a[j] / z) } } } }
-                    // SAFETY: each group
+                    // SAFETY: each group of heads of each token has its own place
                     for (r, to) in to.chunks_exact(hd).enumerate() { unsafe { po.slice((i0 + r / heads) * qd + (g * rep + 4 * f + r % heads) * hd, hd) }.copy_from_slice(to) } }) }
             if gated { for (o, t) in o[..n * qd].chunks_exact_mut(hd).zip(q2.chunks_exact(2 * hd)) { gate(o, &t[hd..]) } }
             xq.set(self.kind, &o, n, qd); self.mul(&[(ly.o.w, SPtr(y.as_mut_ptr()))], &xq, &all[..n]); self.adapt(m, &ly.o, &o, n, &mut y); if let Some(b) = ly.o.b { for r in y.chunks_exact_mut(d) { add(r, &m.p[b]) } }

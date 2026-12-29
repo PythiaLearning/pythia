@@ -196,13 +196,13 @@ fn list_models(app: AppHandle) -> Vec<Entry> {
 
 #[derive(Serialize)]
 struct ModelInfo { name: String, dir: String, arch: String, params: usize, layers: usize, dim: usize, heads: usize, kv_heads: usize, vocab: usize,
-    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, /** a mixture of experts: on the processor, and not taught yet */ moe: bool, run: Option<String>, title: Option<String> }
+    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, /** to answer on the processor: bits, and what they take */ cpu_bits: u32, cpu_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, /** a mixture of experts: on the processor, and not taught yet */ moe: bool, run: Option<String>, title: Option<String> }
 
 fn info(l: &Loaded, c: &Compute) -> ModelInfo {
     let m = &l.m; let p = m.n_params();
     let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
     ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
-        heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
+        heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6, cpu_bits: m.kept().0, cpu_mb: m.kept().1 as f64 / 1e6,
         recommended: auto_format(p).tag().into(), device: l.place(c), adapter: l.trained, chat: l.tpl.is_some(), moe: m.cfg.moe.is_some(),
         run: l.run.as_ref().map(|r| r.to_string_lossy().into()), title: l.title.clone() }
 }
