@@ -1,5 +1,5 @@
 {
- "about": "Questions asked with and without a skill. crates/gpu/examples/skills.rs asks a real model; crates/read/tests/skills.rs only looks at which lessons are found. `written`: the questions of the file. `again`: the same in other words, `of` a lesson. `near`: close to the lessons and not in them. `traps`: a word of a lesson that means something else. `beyond`: about the subject of a lesson, which does not say it. `far` and `day`: other subjects. `has`: what a right answer holds, \"a|b\" for one or the other. Those under `fresh` were written once everything was tuned.",
+ "about": "Questions asked with and without a skill. crates/gpu/examples/skills.rs asks a real model; crates/read/tests/skills.rs only looks at which lessons are found. `written`: the questions of the file. `again`: the same in other words, `of` a lesson. `near`: close to the lessons and not in them. `traps`: a word of a lesson that means something else. `beyond`: about the subject of a lesson, which does not say it. `far` and `day`: other subjects. `has`: what a right answer holds, \"a|b\" for one or the other. Those under `fresh` were written once the rules were tuned on the others, and two small changes came of reading their answers; those under `last` were written after that, and nothing was changed for them.",
  "skills": [
   {
    "file": "on-chain-words",
@@ -3104,5 +3104,413 @@
     "yes|decentralized"
    ]
   }
- ]
+ ],
+ "last": {
+  "skills": [
+   {
+    "file": "on-chain-words",
+    "again": [
+     {
+      "q": "My trade went through at a worse price than shown. What happened?",
+      "of": "What is slippage?",
+      "has": [
+       "slippage|expect"
+      ]
+     },
+     {
+      "q": "Is a higher gas fee a sign that Ethereum is busy?",
+      "of": "What is gas on Ethereum?",
+      "has": [
+       "yes|busy|goes up"
+      ]
+     },
+     {
+      "q": "What unit are gas prices quoted in?",
+      "of": "What is a gwei?",
+      "has": [
+       "gwei"
+      ]
+     },
+     {
+      "q": "Is the mempool public?",
+      "of": "What is a mempool?",
+      "has": [
+       "yes|anybody|anyone|can be seen|public"
+      ]
+     },
+     {
+      "q": "What does a block builder gain from MEV?",
+      "of": "What is MEV?",
+      "has": [
+       "value|earn|profit|extract"
+      ]
+     },
+     {
+      "q": "Which bot trick puts my swap between two trades?",
+      "of": "What is a sandwich attack?",
+      "has": [
+       "sandwich"
+      ]
+     },
+     {
+      "q": "I lost my phone. Can my recovery phrase bring my wallet back?",
+      "of": "What is a recovery phrase?",
+      "has": [
+       "yes|restore"
+      ]
+     },
+     {
+      "q": "Does whoever holds the private key own the account?",
+      "of": "What is a private key?",
+      "has": [
+       "yes|control"
+      ]
+     },
+     {
+      "q": "How are fees shared between people who fill a liquidity pool?",
+      "of": "What is a liquidity pool?",
+      "has": [
+       "share"
+      ]
+     },
+     {
+      "q": "What backs a stablecoin's steady value of one dollar, and can it break?",
+      "of": "What is a stablecoin?",
+      "has": [
+       "lose|break|yes|can"
+      ]
+     },
+     {
+      "q": "How do optimistic rollups differ from zero-knowledge ones?",
+      "of": "What is a rollup?",
+      "has": [
+       "optimistic",
+       "zero|zk"
+      ]
+     },
+     {
+      "q": "Is a testnet coin the same as real ether?",
+      "of": "What is a testnet?",
+      "has": [
+       "no|not|nothing|worthless"
+      ]
+     },
+     {
+      "q": "What does it mean that tokens were sent to the zero address?",
+      "of": "What does burning a token mean?",
+      "has": [
+       "burn|circulation"
+      ]
+     }
+    ],
+    "near": [
+     {
+      "q": "What is a private equity fund?",
+      "has": [
+       "invest|compan"
+      ]
+     },
+     {
+      "q": "What is a data oracle in a database?",
+      "has": [
+       "data"
+      ]
+     },
+     {
+      "q": "What is a football pool?",
+      "has": [
+       "bet|predict|football|game"
+      ]
+     },
+     {
+      "q": "What is a smart home?",
+      "has": [
+       "device|control|connect|automat"
+      ]
+     },
+     {
+      "q": "What is a signature in an email?",
+      "has": [
+       "name|contact|end"
+      ]
+     },
+     {
+      "q": "What is a node in a computer network?",
+      "has": [
+       "device|computer|point"
+      ]
+     },
+     {
+      "q": "What is a savings account?",
+      "has": [
+       "bank|money|interest"
+      ]
+     },
+     {
+      "q": "What is a crypto miner?",
+      "has": [
+       "valid|block|comput|transaction"
+      ]
+     },
+     {
+      "q": "What is a memecoin?",
+      "has": [
+       "meme|joke|internet|humor"
+      ]
+     },
+     {
+      "q": "What is a margin call?",
+      "has": [
+       "broker|fund|account|deposit"
+      ]
+     },
+     {
+      "q": "What is a paper trail?",
+      "has": [
+       "record|document|evidence"
+      ]
+     },
+     {
+      "q": "What is tokenization in finance?",
+      "has": [
+       "asset|token|digital"
+      ]
+     },
+     {
+      "q": "What is a seed bank?",
+      "has": [
+       "seed"
+      ]
+     },
+     {
+      "q": "What is a faucet aerator?",
+      "has": [
+       "water|air|flow"
+      ]
+     }
+    ]
+   },
+   {
+    "file": "pythia-handbook",
+    "again": [
+     {
+      "q": "What kind of thing is Pythia?",
+      "of": "What is Pythia?",
+      "has": [
+       "open source|computer|program"
+      ]
+     },
+     {
+      "q": "Which button in Pythia makes my AI learn a correction?",
+      "of": "How do I teach you something in Pythia?",
+      "has": [
+       "Teach it"
+      ]
+     },
+     {
+      "q": "Does anybody at Pythia read my documents?",
+      "of": "Does Pythia send what I write anywhere?",
+      "has": [
+       "no|stay"
+      ]
+     },
+     {
+      "q": "Can Pythia open a spreadsheet?",
+      "of": "Which documents can Pythia read?",
+      "has": [
+       "yes|excel|libreoffice"
+      ]
+     },
+     {
+      "q": "What does a visitor need to open my shared AI in Pythia?",
+      "of": "How do I share my AI from Pythia?",
+      "has": [
+       "link|browser"
+      ]
+     },
+     {
+      "q": "How do I take my AI from Pythia to Ollama?",
+      "of": "How do I use my AI in Ollama?",
+      "has": [
+       "GGUF"
+      ]
+     },
+     {
+      "q": "Where in Pythia do I set the temperature and the longest answer?",
+      "of": "How do I change the way you answer in Pythia?",
+      "has": [
+       "How it answers"
+      ]
+     },
+     {
+      "q": "What happens in Pythia when I paste the address of a token contract?",
+      "of": "How do I check a token in Pythia?",
+      "has": [
+       "robinhood|holds|rules"
+      ]
+     },
+     {
+      "q": "Is my old laptop able to train a model with Pythia?",
+      "of": "Can my computer train an AI?",
+      "has": [
+       "pythia pc|settings|test"
+      ]
+     },
+     {
+      "q": "Does Pythia ask for an account?",
+      "of": "Is Pythia free?",
+      "has": [
+       "no"
+      ]
+     },
+     {
+      "q": "What is the name of the cobra in Pythia?",
+      "of": "Who is Pyth?",
+      "has": [
+       "Pyth"
+      ]
+     },
+     {
+      "q": "Where do I rename my AI in Pythia?",
+      "of": "How do I name my AI in Pythia?",
+      "has": [
+       "Rename|Your AI"
+      ]
+     }
+    ],
+    "near": [
+     {
+      "q": "How do I export photos from an iPhone?",
+      "has": [
+       "photo"
+      ]
+     },
+     {
+      "q": "How do I open a jar that is stuck?",
+      "has": [
+       "water|grip|rubber|hot|tap|twist"
+      ]
+     },
+     {
+      "q": "What is a terminal at an airport?",
+      "has": [
+       "passenger|building|flight"
+      ]
+     },
+     {
+      "q": "How do I teach a parrot to talk?",
+      "has": [
+       "repeat|word|train|patien"
+      ]
+     },
+     {
+      "q": "What is a network cable?",
+      "has": [
+       "connect|ethernet|data|wire"
+      ]
+     },
+     {
+      "q": "What is a handbook?",
+      "has": [
+       "guide|information|manual|book|reference"
+      ]
+     },
+     {
+      "q": "How do I share a photo in WhatsApp?",
+      "has": [
+       "photo|share|send|attach"
+      ]
+     },
+     {
+      "q": "What is a cobra pose in yoga?",
+      "has": [
+       "stomach|chest|back|lying|spine"
+      ]
+     },
+     {
+      "q": "What is a skill tree in a video game?",
+      "has": [
+       "player|abilit|character|unlock"
+      ]
+     },
+     {
+      "q": "What is a rust stain?",
+      "has": [
+       "iron|metal|oxid"
+      ]
+     },
+     {
+      "q": "How do I print a page in Chrome?",
+      "has": [
+       "print|ctrl"
+      ]
+     }
+    ]
+   }
+  ],
+  "beyond": [
+   {
+    "q": "What are the advantages of a multisig over one key?",
+    "has": [
+     "secur|single|multiple"
+    ]
+   },
+   {
+    "q": "Which testnet should a beginner pick?",
+    "has": [
+     "sepolia|goerli|holesky|testnet"
+    ]
+   },
+   {
+    "q": "Write a haiku about a faucet.",
+    "has": [
+     "faucet|drip|drop|water|flow"
+    ]
+   },
+   {
+    "q": "How many stablecoins exist today?",
+    "has": [
+     "hundred|dozen|many|number|over|several"
+    ]
+   },
+   {
+    "q": "Translate 'block explorer' into Spanish.",
+    "has": [
+     "explorador"
+    ]
+   },
+   {
+    "q": "Who runs the biggest liquidity pool?",
+    "has": [
+     "uniswap|curve|pool"
+    ]
+   },
+   {
+    "q": "Give me three questions to ask before I join a DAO.",
+    "has": [
+     "1|first",
+     "3|third"
+    ]
+   },
+   {
+    "q": "How do I explain slippage to a child?",
+    "has": [
+     "price|toy|candy|expect|slip"
+    ]
+   },
+   {
+    "q": "What is the cheapest layer 2 this year?",
+    "has": [
+     "arbitrum|optimism|base|polygon|zksync|starknet|layer"
+    ]
+   },
+   {
+    "q": "Compare a private key with a house key.",
+    "has": [
+     "key",
+     "house|home|door"
+    ]
+   }
+  ]
+ }
 }

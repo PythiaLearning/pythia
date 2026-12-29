@@ -11,8 +11,8 @@ const VAGUE: &str = " work works working worked simply simple short sentence ple
 const ACTS: &str = " make makes made put take give keep bring fix ";
 fn vague(w: &str) -> bool { let w = format!(" {w} "); ASK.contains(&w) || VAGUE.contains(&w) }
 
-/// How well a lesson must match to be given, and how well when the question names what the skill is about. Chosen on one half of the
-/// questions of `tests/data/skills.json`, counted on the other.
+/// How well a lesson must match to be given, how well when the question names what the skill is about, and how well to be the answer itself.
+/// Chosen on the questions of `tests/data/skills.json`, and counted on those under `last`, which were written afterwards.
 const ENOUGH: f32 = 0.5; const NAMED: f32 = 0.4; const SURE: f32 = 0.6;
 
 /// A lesson that was found for a question.
@@ -105,7 +105,7 @@ impl Deck {
     }
     /// The lesson an answer rests on, for a line under it: nothing when the model did not use what it was given.
     pub fn source(&self, given: &[Found], question: &str, answer: &str) -> Value {
-        let Some(top) = given.first() else { return Value::Null }; let s = &self.skills[top.skill]; let row = |f: &Found| { let l = self.lesson(f); json!({"n": f.lesson, "q": l.q, "a": l.a}) }; 
+        let Some(top) = given.first() else { return Value::Null }; let s = &self.skills[top.skill]; let row = |f: &Found| { let l = self.lesson(f); json!({"n": f.lesson, "q": l.q, "a": l.a}) }; if self.lesson(top).a == answer { return json!({"name": s.name, "lesson": row(top)}) }
         let stems = |t: &str| words(t).into_iter().filter(|w| !vague(&w.word)).map(|w| w.stem).collect::<HashSet<_>>(); let (q, a) = (stems(question), stems(answer));
         let used = |f: &Found| { let l = stems(&self.lesson(f).a); let new: Vec<&String> = l.iter().filter(|w| !q.contains(*w)).collect(); new.iter().filter(|w| a.contains(**w)).count() as f32 / new.len().max(1) as f32 };
         let mut v: Vec<(f32, &Found)> = given.iter().map(|f| (used(f), f)).filter(|x| x.0 >= 0.25).collect(); v.sort_by(|a, b| b.0.total_cmp(&a.0)); match v.first() { Some((_, f)) => json!({"name": s.name, "lesson": row(f)}), None => Value::Null }

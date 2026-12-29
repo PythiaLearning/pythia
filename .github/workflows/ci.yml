@@ -32,7 +32,7 @@ jobs:
       - run: python tests/launch_check.py     # a coin launched from the terminal, on a pretend Pons
         env:
           PYTHONIOENCODING: utf-8
-      - run: python tests/skill_check.py      # skills in the terminal: read, refused, made, taken out
+      - run: python tests/skill_check.py      # skills in the terminal: read, refused, added, taken out, made
         env:
           PYTHONIOENCODING: utf-8
       - run: python tests/terminal_check.py   # the terminal interface, in a real pseudo-terminal
@@ -61,7 +61,7 @@ jobs:
       - run: python desktop/tests/read_check.py app-check/read
         env:
           PYTHONIOENCODING: utf-8
-      # skills are read, refused, learned, undone and made; the day after, one is taken out
+      # skills are read, refused, added, used in the chat, tried, taken out and made; the day after, they are still there
       - run: python desktop/tests/skill_check.py app-check/skill
         env:
           PYTHONIOENCODING: utf-8

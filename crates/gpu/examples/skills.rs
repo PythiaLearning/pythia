@@ -1,5 +1,5 @@
 //! What a skill changes in the answers of a real model, asked as the app asks: temperature 0, 160 tokens, no instructions.
-//!     skills MODEL_DIR DATA.json [more=DIR] [part=0/8] [own=1] [show=300]
+//!     skills MODEL_DIR DATA.json [more=DIR] [part=0/8] [only=last] [own=1] [show=300]
 //! DATA is `tests/data/skills.json`. Each question is asked without any skill, then with: first each skill alone, then all of them
 //! together, with those of the folder `more`. When the skills add nothing to a question the model reads the same prompt, so it is asked
 //! once. `own=1`: the five lessons of `own` are taught first, as Teach it does, and asked again beside all the skills. Every answer that a
@@ -39,10 +39,10 @@ fn main() {
     } else {
         let one = |v: &Value, tag: &str, sets: &mut Vec<(String, Deck, Asks)>| for s in v["skills"].as_array().into_iter().flatten() { let f = s["file"].as_str().unwrap();
             for (n, l) in [("as written", s["written"].as_object().into_iter().flatten().map(|(q, h)| (q.clone(), h.clone())).collect::<Asks>()), ("in other words", list(&s["again"])), ("neighbours", list(&s["near"]))] { if l.is_empty() { continue } sets.push((format!("{f}, {tag}{n}"), Deck::new(vec![load(f)]), l.clone())); sets.push((format!("{f}, {tag}{n}, with every skill"), every(), l)) } };
-        one(&d, "", &mut sets); one(&d["fresh"], "fresh ", &mut sets);
-        for (n, v) in [("traps", &d["traps"]), ("beyond the lesson", &d["beyond"]), ("everyday questions", &d["day"]), ("other subjects", &d["far"]), ("fresh traps", &d["fresh"]["traps"]), ("fresh beyond the lesson", &d["fresh"]["beyond"])] { let l = list(v); if !l.is_empty() { sets.push((n.into(), Deck::new(vec![load("on-chain-words"), load("pythia-handbook")]), l.clone())); sets.push((format!("{n}, with every skill"), every(), l)) } }
+        one(&d, "", &mut sets); one(&d["fresh"], "fresh ", &mut sets); one(&d["last"], "last ", &mut sets);
+        for (n, v) in [("traps", &d["traps"]), ("beyond the lesson", &d["beyond"]), ("everyday questions", &d["day"]), ("other subjects", &d["far"]), ("fresh traps", &d["fresh"]["traps"]), ("fresh beyond the lesson", &d["fresh"]["beyond"]), ("last beyond the lesson", &d["last"]["beyond"])] { let l = list(v); if !l.is_empty() { sets.push((n.into(), Deck::new(vec![load("on-chain-words"), load("pythia-handbook")]), l.clone())); sets.push((format!("{n}, with every skill"), every(), l)) } }
     }
-    lab.m.quicken().unwrap(); println!("== {} {:?}, {} threads, every skill: {}", a[1], kv, std::thread::available_parallelism().unwrap(), all.join(", ")); let mut waits: HashMap<&str, (f64, usize, usize)> = HashMap::new();
+    if let Some(o) = kv.get("only") { sets.retain(|s| s.0.contains(o)) } lab.m.quicken().unwrap(); println!("== {} {:?}, {} threads, every skill: {}", a[1], kv, std::thread::available_parallelism().unwrap(), all.join(", ")); let mut waits: HashMap<&str, (f64, usize, usize)> = HashMap::new();
     for (name, deck, asks) in sets {
         let (mut n, mut was, mut now, mut hows): (usize, usize, usize, HashMap<&str, usize>) = Default::default();
         for (q, has) in asks.iter().enumerate().filter(|(i, _)| i % of == part).map(|x| x.1) {
