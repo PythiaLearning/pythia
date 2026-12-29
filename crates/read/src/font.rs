@@ -46,9 +46,9 @@ impl Map {
                 "endcodespacerange" => for c in a.chunks_exact(2) { if let (Some(x), Some(y)) = (s(&c[0]), s(&c[1])) { if (1..=4).contains(&x.len()) { m.sizes.push((x.len(), int(&x), int(&y))) } } },
                 "endbfchar" => for c in a.chunks_exact(2) { if let Some(x) = s(&c[0]) { let t = match &c[1] { Obj::Str(y) => utf16(y), Obj::Name(n) => glyph(n).unwrap_or_default(), _ => continue }; m.one.insert(int(&x), t.into()); } },
                 "endbfrange" => for c in a.chunks_exact(3) {
-                    let (Some(x), Some(y)) = (s(&c[0]), s(&c[1])) else { continue }; let (x, y) = (int(&x), int(&y));
+                    let (Some(x), Some(y)) = (s(&c[0]), s(&c[1])) else { continue }; let (x, y) = (int(&x), int(&y)); if y < x { continue }
                     match &c[2] { Obj::Arr(v) => for (i, o) in v.iter().enumerate() { if let Some(t) = s(o) { m.one.insert(x.wrapping_add(i as u32), utf16(&t).into()); } }
-                        Obj::Str(t) => { let t = utf16(t); let mut cs = t.chars(); match (cs.next(), cs.next()) { (Some(c), None) => m.runs.push((x, y, c as u32)), (Some(_), _) if y.saturating_sub(x) < 256 => { let last = t.chars().last().unwrap(); let head = &t[..t.len() - last.len_utf8()]; for i in 0..=y - x { if let Some(c) = char::from_u32(last as u32 + i) { m.one.insert(x + i, format!("{head}{c}").into()); } } } _ => {} } } _ => {} }
+                        Obj::Str(t) => { let t = utf16(t); let mut cs = t.chars(); match (cs.next(), cs.next()) { (Some(c), None) => m.runs.push((x, y, c as u32)), (Some(_), _) if y - x < 256 => { let last = t.chars().last().unwrap(); let head = &t[..t.len() - last.len_utf8()]; for i in 0..=y - x { if let Some(c) = char::from_u32(last as u32 + i) { m.one.insert(x + i, format!("{head}{c}").into()); } } } _ => {} } } _ => {} }
                 },
                 "begincodespacerange" | "beginbfchar" | "beginbfrange" => {} _ => { a.clear(); continue }
             }
@@ -161,7 +161,7 @@ impl Font {
         }).collect();
         if kind == "Type3" { let m = f.key(d, "FontMatrix"); self.unit = m.arr().first().and_then(|o| f.get(o).num()).map_or(0.001, |x| x.abs() as f32) }
         let first = f.key(d, "FirstChar").num().unwrap_or(0.0).max(0.0) as usize; let miss = f.key(fd, "MissingWidth").num().unwrap_or(0.0) as f32; let w = f.key(d, "Widths"); self.w = vec![miss; 256];
-        if w.arr().is_empty() { let t = low.contains("times") || low.contains("serif") || low.contains("roman"); for c in 0..256 { let i = self.one[c].chars().next().and_then(|c| (c as usize).checked_sub(32)).filter(|i| *i < 95); self.w[c] = if low.contains("courier") { 600.0 } else { i.map_or(556.0, |i| if t { TIMES[i] } else { HELV[i] } as f32) } } }
+        if miss == 0.0 { let t = low.contains("times") || low.contains("serif") || low.contains("roman"); for c in 0..256 { let i = self.one[c].chars().next().and_then(|c| (c as usize).checked_sub(32)).filter(|i| *i < 95); self.w[c] = if low.contains("courier") { 600.0 } else { i.map_or(556.0, |i| if t { TIMES[i] } else { HELV[i] } as f32) } } }
         for (i, x) in w.arr().iter().enumerate().take(256) { if let (Some(x), true) = (f.get(x).num(), first + i < 256) { self.w[first + i] = x as f32 } }
     }
     /// Every code of a text: its letters, its width for a size of one, and whether it is the space that `Tw` widens.

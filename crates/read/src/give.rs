@@ -40,7 +40,7 @@ impl Library {
         if left.iter().map(|i| cost[*i]).sum::<usize>() <= room { return Given { new: left, all: true, part: None } } let mut free = room; let mut new: Vec<usize> = vec![];
         if about_all(question) {
             // the start says what it is, then the passage that says the most in each stretch of it, evenly
-            let mean = cost.iter().sum::<usize>() / n; let k = (room / mean.max(1)).clamp(1, n); let heavy = self.weights(); for z in 0..k { let (a, b) = (z * n / k, ((z + 1) * n / k).max(z * n / k + 1)); let pick = if z == 0 { 0 } else { (a..b).max_by(|x, y| heavy[*x].total_cmp(&heavy[*y])).unwrap() }; if !have.contains(&pick) && cost[pick] <= free { free -= cost[pick]; new.push(pick) } }
+            let mean = cost.iter().sum::<usize>() / n; let k = (room / mean.max(1)).clamp(1, n); let heavy = self.weights(); for z in 0..k { let (a, b) = (z * n / k, ((z + 1) * n / k).max(z * n / k + 1)); let pick = if z == 0 { 0 } else { (a..b).rev().max_by(|x, y| heavy[*x].total_cmp(&heavy[*y])).unwrap() }; if !have.contains(&pick) && cost[pick] <= free { free -= cost[pick]; new.push(pick) } }
             let words = |i: &usize| self.all[*i].text.len(); let read = new.iter().chain(have.iter()).map(words).sum::<usize>() as f32 / (0..n).map(|i| words(&i)).sum::<usize>().max(1) as f32; return Given { new, all: false, part: Some(read.min(1.0)) }
         }
         let best = self.best(question, before); let top = best.first().map_or(0.0, |b| b.1);
@@ -51,14 +51,14 @@ impl Library {
     /// How much each passage says of what the whole document talks about.
     fn weights(&self) -> Vec<f32> {
         let mut df: HashMap<String, f32> = HashMap::new(); let ws: Vec<HashSet<String>> = self.all.iter().map(|p| fold(&p.text).iter().filter(|w| !dull(w) && w.len() > 2).map(|w| stem(w).to_string()).collect()).collect(); for w in ws.iter().flatten() { *df.entry(w.clone()).or_default() += 1.0 } let n = self.all.len() as f32;
-        ws.iter().map(|w| w.iter().map(|w| { let d = df[w]; if d < 2.0 { 0.0 } else { (n / d).ln().max(0.0) * d.sqrt() } }).sum::<f32>() / (w.len() as f32 + 20.0)).collect()
+        ws.iter().map(|w| w.iter().map(|w| { let d = df[w]; if d < 2.0 { 0.0 } else { (n / d).ln().max(0.0) * d.sqrt() } }).sum::<f32>() / (w.len() as f32 + 20.0)).map(|x| (x * 1000.0).round()).collect() // the sums come in any order: rounded, they are the same every time
     }
     /// The words of an answer, and of its question, in each of the passages of `from`: how much they weigh, and where they are.
     fn weigh(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(f32, usize, Vec<(usize, usize)>)> {
         let q: HashSet<String> = fold(question).iter().map(|w| stem(w).to_string()).collect(); let n = from.len() as f32; let mut a: HashMap<String, f32> = HashMap::new(); let plain = |w: &str| !dull(w) && (w.len() > 2 || w.starts_with(|c: char| c.is_ascii_digit()) || !w.is_ascii());
         for w in fold(answer) { if plain(&w) { let s = stem(&w).to_string(); let by = if w.starts_with(|c: char| c.is_ascii_digit()) { 2.0 } else if q.contains(&s) { 0.35 } else { 1.0 }; a.insert(s, by); } for x in number_words(&w) { a.entry(stem(x).into()).or_insert(1.0); } } for w in &q { if plain(w) { a.entry(w.clone()).or_insert(0.15); } }
         let at: Vec<Vec<(usize, usize, String)>> = from.iter().map(|i| spans(&self.all[*i].text).into_iter().map(|(s, e, w)| (s, e, stem(&w).to_string())).filter(|x| a.contains_key(&x.2)).collect()).collect(); let mut df: HashMap<&str, f32> = HashMap::new(); for v in &at { for w in v.iter().map(|x| &x.2[..]).collect::<HashSet<_>>() { *df.entry(w).or_default() += 1.0 } }
-        from.iter().zip(&at).map(|(i, v)| { let ws: HashSet<&str> = v.iter().map(|x| &x.2[..]).collect(); let s = ws.iter().map(|w| a[*w] * (1.0 + n / df[w]).ln()).sum::<f32>(); (s, *i, v.iter().filter(|x| a[&x.2] >= 0.3).map(|x| (x.0, x.1)).collect()) }).collect()
+        from.iter().zip(&at).map(|(i, v)| { let ws: HashSet<&str> = v.iter().map(|x| &x.2[..]).collect(); let s = (ws.iter().map(|w| a[*w] * (1.0 + n / df[w]).ln()).sum::<f32>() * 1000.0).round(); (s, *i, v.iter().filter(|x| a[&x.2] >= 0.3).map(|x| (x.0, x.1)).collect()) }).collect()
     }
     /// Which of the passages in `from` an answer rests on, the best first.
     pub fn rests_on(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> {
