@@ -33,6 +33,8 @@ pub mod crew;
 pub mod chat;
 #[cfg(feature = "chat")]
 pub mod lesson;
+#[cfg(feature = "chat")]
+pub mod skill;
 
 pub use config::Cfg;
 pub use model::{Grads, Model, Ws};
