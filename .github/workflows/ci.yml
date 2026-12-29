@@ -32,6 +32,9 @@ jobs:
       - run: python tests/launch_check.py     # a coin launched from the terminal, on a pretend Pons
         env:
           PYTHONIOENCODING: utf-8
+      - run: python tests/skill_check.py      # skills in the terminal: read, refused, made, taken out
+        env:
+          PYTHONIOENCODING: utf-8
       - run: python tests/terminal_check.py   # the terminal interface, in a real pseudo-terminal
         env:
           PYTHONIOENCODING: utf-8
