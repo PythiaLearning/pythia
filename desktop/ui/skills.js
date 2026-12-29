@@ -33,7 +33,8 @@ $('slFile').onclick = async () => { const p = await T.dialog.open({ title: 'A sk
 
 // ---------- reading one ----------
 async function slOpen(from, at) {
-  $('slMsg').textContent = ''; if (slBusy()) return null; const r = await invoke('skill_open', { from, at }).catch(e => { $('slMsg').textContent = String(e); return null; }); if (r) { if (from === 'link') $('slUrl').value = ''; slRead(r); } return r;
+  const say = (t, bad) => { $('slMsg').className = 'msg' + (bad ? ' err' : ''); $('slMsg').textContent = t; }; say(''); if (slBusy()) return null; if (from !== 'file') say('Opening it…'); let err = '';
+  const r = await invoke('skill_open', { from, at }).catch(e => { err = String(e); return null; }); say(err, true); if (r) { if (from === 'link') $('slUrl').value = ''; slRead(r); } return r;
 }
 const slAnd = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : String(l[0]);
 /** What to look at twice, in one sentence each. */

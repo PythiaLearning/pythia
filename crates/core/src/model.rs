@@ -25,6 +25,12 @@ pub struct Shared { pub g: Lin, pub u: Lin, pub d: Lin, pub on: usize }
 const BLK: usize = 64;
 pub const TARGETS: [&str; 7] = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"];
 
+/// One text of `Model::texts`. `y`: the token asked after each one, or -1. With `soft`, a whole answer is asked instead: the shares of the
+/// likeliest tokens as `train::shares` gives them. The gradient is then the one of the KL divergence to them, and nothing moves where
+/// the model still says the same. `counts`: how much this text counts beside the others.
+#[derive(Clone, Copy)]
+pub struct Text<'a> { pub x: &'a [u32], pub y: &'a [i32], pub soft: Option<&'a [Vec<(u32, f32)>]>, pub counts: f32 }
+
 #[derive(Clone)]
 pub struct Model {
     pub cfg: Cfg,
@@ -77,10 +83,10 @@ pub struct Bw { ds: Vec<f32>, dgt: Vec<f32>, dup: Vec<f32>, dyn_: Vec<f32>, do_:
 pub struct Ws { pub xs: Vec<f32>, pub x: Vec<f32>, pub xr: Vec<f32>, pub dx: Vec<f32>, lc: Lc, lcs: Vec<Lc>, bw: Bw,
     /// Keep every layer's activations when they fit in this many bytes (else recompute per layer).
     pub cache_budget: usize,
-    /// Asked for a whole answer at each place instead of one token: the shares of the likeliest ones (`train::shares`), for the
-    /// next pass. The gradient is then the one of the KL divergence to them, and nothing moves where the model still says the same.
-    /// The number says how much it counts.
-    pub soft: Option<(Vec<Vec<(u32, f32)>>, f32)>,
+    /// Set for one pass by `texts`: what is asked at each place when it is not one token, and how much each place counts.
+    asks: Option<(Vec<Vec<(u32, f32)>>, Vec<f32>)>,
+    /// the loss at each place of that pass
+    each: Vec<f64>,
     hxh: Vec<f32>, hrs: Vec<f32>, hy: Vec<f32>, hdy: Vec<f32>, logits: Vec<f32> }
 impl Ws {
     pub fn new() -> Ws {
@@ -618,7 +624,7 @@ impl Model {
         // only the places with a target need the vocabulary: gather them, and put their gradients back at the end
         let at: Vec<usize> = if cnt < n { (0..n).filter(|&i| tgt[i] >= 0).collect() } else { vec![] }; let (all, n) = (n, cnt);
         let some: Vec<i32>; let tgt = if at.is_empty() { tgt } else { some = at.iter().map(|&i| tgt[i]).collect(); for (k, &i) in at.iter().enumerate() { ws.hy.copy_within(i * d..i * d + d, k * d) } &some[..] };
-        let (soft, inv) = match ws.soft.take() { Some((q, k)) => (Some(q), inv * k), None => (None, inv) }; let place = |i: usize| if at.is_empty() { i } else { at[i] };
+        let asks = ws.asks.take(); let place = |i: usize| if at.is_empty() { i } else { at[i] }; if asks.is_some() { ws.each = vec![0.0; all] }
         let ch = std::env::var("PYTHIA_CH").ok().and_then(|x| x.parse().ok()).unwrap_or(((16 << 20) / v).clamp(16, 256)).min(n.max(1)); // at most 64 MB of logits at a time
         ensure(&mut ws.logits, ch * v);
         let mut total = 0f64; let mut r0 = 0;
@@ -631,7 +637,8 @@ impl Model {
                 let row = unsafe { pl.slice(i * v, v) }; let tg = tgt[r0 + i];
                 if tg < 0 { row.fill(0.0); return; }
                 let mx = vmax(row); let z = exp_sub_sum(row, mx) as f64;
-                if let Some(q) = soft.as_ref().map(|q| &q[place(r0 + i)]) {
+                let inv = asks.as_ref().map_or(inv, |a| a.1[place(r0 + i)]);
+                if let Some(q) = asks.as_ref().map(|a| &a.0[place(r0 + i)]).filter(|q| !q.is_empty()) {
                     // the likeliest ones against their shares; the rest of the vocabulary against what was left to it, in the form it has now
                     let now: Vec<f32> = q.iter().map(|q| (row[q.0 as usize] as f64 / z) as f32).collect(); let (rest, had) = ((1.0 - now.iter().sum::<f32>()).max(1e-6), (1.0 - q.iter().map(|q| q.1).sum::<f32>()).max(0.0));
                     unsafe { *(pp as *mut f64).add(i) = q.iter().zip(&now).map(|(q, p)| (q.1 * (q.1.max(1e-9) / p.max(1e-9)).ln()) as f64).sum::<f64>() + (had * (had.max(1e-6) / rest).ln()) as f64 };
@@ -641,7 +648,7 @@ impl Model {
                 unsafe { *(pp as *mut f64).add(i) = -(p_t.max(1e-300)).ln() };
                 if back { let s = inv / z as f32; for x in row.iter_mut() { *x *= s } row[tg as usize] -= inv; }
             });
-            total += part.iter().sum::<f64>();
+            total += part.iter().sum::<f64>(); if asks.is_some() { for (i, l) in part.iter().enumerate() { ws.each[place(r0 + i)] = *l } }
             if let Some(gr) = g.as_deref_mut() {
                 gemm(cn, d, v, &ws.logits, v, 1, &self.p[hw], d, 1, &mut ws.hdy[r0 * d..], d, false, 1.0);
                 if self.train[hw] { gemm(v, d, cn, &ws.logits, 1, v, &ws.hy[r0 * d..], d, 1, &mut gr.g[hw], d, true, 1.0); }
@@ -667,6 +674,17 @@ impl Model {
     /// Loss over b sequences of length t (targets < 0 are ignored). With `g`, accumulates gradients
     /// of the mean loss. Returns (sum of losses, number of target tokens).
     pub fn forward_backward(&self, ids: &[u32], tgt: &[i32], b: usize, t: usize, ws: &mut Ws, g: Option<&mut Grads>) -> (f64, usize) { self.pass(ids, None, tgt, b, t, ws, g) }
+
+    /// Several texts of any length in one pass, each counting for its own mean: adds up their gradients, and gives the mean loss of each.
+    pub fn texts(&self, v: &[Text], ws: &mut Ws, g: Option<&mut Grads>) -> Vec<f32> {
+        let t = v.iter().map(|t| t.x.len()).max().unwrap_or(0); let n = v.len() * t; let (mut x, mut y, mut soft, mut inv) = (vec![0; n], vec![-1; n], vec![vec![]; n], vec![0.0; n]);
+        for (r, v) in v.iter().enumerate() { let (a, k) = (r * t, v.counts / v.y.iter().filter(|y| **y >= 0).count().max(1) as f32); x[a..a + v.x.len()].copy_from_slice(v.x); y[a..a + v.y.len()].copy_from_slice(v.y); inv[a..a + t].fill(k); if let Some(s) = v.soft { for (i, s) in s.iter().enumerate() { soft[a + i] = s.clone() } } }
+        ws.asks = Some((soft, inv)); self.pass(&x, None, &y, v.len(), t, ws, g); let each = std::mem::take(&mut ws.each); v.iter().enumerate().map(|(r, v)| (each[r * t..(r + 1) * t].iter().sum::<f64>() / v.y.iter().filter(|y| **y >= 0).count().max(1) as f64) as f32).collect()
+    }
+    /// How to cut texts of these lengths, longest first, into batches: a pass costs as much as reading about eighty tokens, and so does padding.
+    pub fn batches(len: &[usize]) -> Vec<std::ops::Range<usize>> {
+        let mut best = vec![(0usize, 0usize)]; for i in 1..=len.len() { best.push((0..i).map(|j| (best[j].0 + 80 + len[j] * (i - j), j)).min().unwrap()) } let (mut v, mut i) = (vec![], len.len()); while i > 0 { v.push(best[i].1..i); i = best[i].1 } v.reverse(); v
+    }
 
     /// What `b` texts of length `t` look like on their way into layer `from`. Training the layers from there on
     /// (`upper`) needs this once, however many steps it takes.
@@ -723,7 +741,7 @@ impl Model {
         let start = |x: &mut [f32]| match h { Some((_, h)) => x[..nd].copy_from_slice(&h[..nd]), None => self.embed_rows(&ids[..n], x) };
         assert!(t <= self.rope_len, "sequence length {t} exceeds rope table {}", self.rope_len);
         let train = g.is_some(); if train { self.can_learn().unwrap() }
-        if let (Some(big), false, None) = (&self.big, train, h) {
+        if let (Some(big), false, None, None) = (&self.big, train, h, &ws.asks) {
             let v = self.cfg.vocab; let (mut sum, mut cnt) = (0f64, 0); for s in 0..b { let lg = big.infer(self, &ids[s * t..(s + 1) * t], &mut Said::default(), &mut Tables::default(), 0, t);
                 for (r, y) in lg.chunks_exact(v).zip(&tgt[s * t..(s + 1) * t]) { if *y >= 0 { let mx = vmax(r); sum += r.iter().map(|x| ((x - mx) as f64).exp()).sum::<f64>().ln() - (r[*y as usize] - mx) as f64; cnt += 1 } } }
             return (sum, cnt)
