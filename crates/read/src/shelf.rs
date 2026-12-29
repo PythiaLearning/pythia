@@ -58,7 +58,6 @@ const SAY: [(&str, &str, &str, &str, &str, &str, [&str; 2]); 6] = [
     ("Italian", "Ecco che cosa dice {}.", "Rispondi brevemente, in italiano, solo con questo testo.", "Rispondi brevemente, in italiano, solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Rispondi in italiano. Forse questo testo non contiene la risposta: in quel caso, di' che il documento non lo dice.", "Il documento non parla mai di {}.", [" brevemente,", " in poche righe brevi,"]),
     ("Portuguese", "Eis o que diz {}.", "Responde brevemente, em português, só com este texto.", "Responde brevemente, em português, só com este texto. Se não o disser, diz que o documento não o diz.", "Responde em português. Talvez este texto não tenha a resposta: nesse caso, diz que o documento não o diz.", "O documento nunca fala de {}.", [" brevemente,", " em poucas linhas curtas,"]),
 ];
-fn lab(k: &str) -> String { std::env::var(k).unwrap_or_default() }
 /// The documents of `dir`, cut and counted once.
 pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str> }
 impl Shelf {

@@ -3,48 +3,33 @@ on:
   push:
     branches: [lab-read]
 jobs:
-  # the two steps of ci.yml, as they are there
-  windows:
-    if: contains(github.event.head_commit.message, 'window')
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: python desktop/tests/read_check.py app-check/read
-        env:
-          PYTHONIOENCODING: utf-8
-      - if: always()
-        run: cargo test --release --locked -p pythia-read
-      - if: always()
-        run: cargo build --release --locked -p pythia-cli
-      - if: always()
-        shell: bash
-        run: |
-          curl -sSLo a.pdf https://raw.githubusercontent.com/mozilla/pdf.js/master/test/pdfs/tracemonkey.pdf
-          ls -la a.pdf; time ./target/release/pythia.exe ask a.pdf "What is a trace tree?" --model HuggingFaceTB/SmolLM2-135M-Instruct
-  linux:
-    if: contains(github.event.head_commit.message, 'window')
+  ask:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [q17, q05]
+        what: [lease, squad, french]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb imagemagick
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: xvfb-run -a -s "-screen 0 1280x860x24" python desktop/tests/read_check.py read-check
-      - run: cargo test --release --locked -p pythia-read
+      - run: cargo build --release -p pythia-read --examples
+      - run: bash lab/get.sh ${{ matrix.model }}
+      - run: bash lab/run.sh ${{ matrix.model }} ${{ matrix.what }}
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb webp imagemagick
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-desktop --features selftest
+      - run: bash lab/get.sh q17
+      - run: bash lab/shots.sh
   mac:
-    if: contains(github.event.head_commit.message, 'window')
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -54,39 +39,3 @@ jobs:
       - run: cargo test --release --locked -p pythia-read
       - run: cargo build --release --locked -p pythia-desktop --features selftest
       - run: python3 desktop/tests/read_check.py read-check
-  words:
-    if: contains(github.event.head_commit.message, 'words')
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [q17, q05]
-        shape: [none, short]
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    env:
-      READ_SHAPE: ${{ matrix.shape }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p pythia-cli
-      - run: bash lab/get.sh ${{ matrix.model }}
-      - run: bash lab/words.sh
-  hint:
-    if: contains(github.event.head_commit.message, 'hint')
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [q17, q05]
-        hint: [strong, split]
-    runs-on: ubuntu-latest
-    timeout-minutes: 100
-    env:
-      READ_HINT: ${{ matrix.hint }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pythia-read --examples
-      - run: bash lab/get.sh ${{ matrix.model }}
-      - run: bash lab/hint.sh ${{ matrix.model }}
