@@ -168,7 +168,8 @@ async fn warm(app: AppHandle) -> Res<String> {
 
 // ---------- models ----------
 
-fn data_dir(app: &AppHandle) -> PathBuf { app.path().app_data_dir().unwrap_or_else(|_| PathBuf::from(".")) }
+/// Where the app keeps its things. A test has a folder of its own, also on Windows, where the system gives everybody the same.
+fn data_dir(app: &AppHandle) -> PathBuf { if let Some(d) = std::env::var_os("PYTHIA_HOME").filter(|_| cfg!(feature = "selftest")) { return d.into() } app.path().app_data_dir().unwrap_or_else(|_| PathBuf::from(".")) }
 fn models_dir(app: &AppHandle) -> PathBuf { data_dir(app).join("models") }
 fn runs_dir(app: &AppHandle) -> PathBuf { data_dir(app).join("runs") }
 fn demo_dir(app: &AppHandle) -> Option<PathBuf> {

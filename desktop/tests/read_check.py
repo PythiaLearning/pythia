@@ -20,8 +20,6 @@ for again in ('no', 'yes'):
         if done: break
         time.sleep(.2)
     print('--- closed'); time.sleep(1)
-# where the app keeps its things: only on Linux can that be moved
-home = {'nt': os.path.join(os.environ.get('APPDATA', ''), 'ai.pythia.desktop'), 'darwin': os.path.expanduser('~/Library/Application Support/ai.pythia.desktop')}.get(os.name if os.name == 'nt' else sys.platform, home)
 good = text.count('read: PASSED') == 2; kept = [os.path.join(d, f) for d, _, fs in os.walk(home) for f in fs if os.path.basename(os.path.dirname(d)) == 'read']; chats = [os.path.join(d, f) for d, _, fs in os.walk(home) for f in fs if os.path.basename(d) == 'chats']
 whose = {os.path.basename(os.path.dirname(f)) for f in kept}; owners = {os.path.basename(c)[:-5] for c in chats}
 for what, sure in (('the text is kept beside its chat, and only there', kept and whose <= owners), ('nothing but the model was asked of the network', all('/resolve/' in a and 'lease' not in a.lower() for a in hub['asked']))): print('ok' if sure else 'FAILED', what, '' if sure else (whose, owners, hub['asked'][-3:])); good = good and bool(sure)

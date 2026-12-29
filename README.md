@@ -82,7 +82,7 @@ pythia export Qwen/Qwen2.5-0.5B --adapter runs/Qwen2.5-0.5B --gguf me.gguf
 # on a GPU, with the base model in 4 bits (QLoRA)
 pythia train Qwen/Qwen2.5-1.5B notes.txt --gpu --weights q4
 # ask a document
-pythia ask lease.pdf "When can I leave?"
+pythia ask lease.pdf "How much is the deposit?"
 # instruction models: train on conversations, then talk to the result
 pythia train Qwen/Qwen2.5-0.5B-Instruct chats.jsonl
 pythia chat Qwen/Qwen2.5-0.5B-Instruct --adapter runs/Qwen2.5-0.5B-Instruct
@@ -115,7 +115,7 @@ messages as you can, the model learns from your answers in front of you, then ta
 
 ## Ask a document
 
-Drop a file on the chat, or press the paper clip. In a terminal, `pythia ask lease.pdf "When can I leave?"`, or `/read lease.pdf`
+Drop a file on the chat, or press the paper clip. In a terminal, `pythia ask lease.pdf "How much is the deposit?"`, or `/read lease.pdf`
 in a chat. It opens PDF, Word, Excel, PowerPoint, LibreOffice, `.epub`, `.rtf`, web pages, Markdown, CSV, JSON, code and plain
 text. Several files can be in one chat; they are there again the next day, and gone when you delete it.
 
@@ -130,11 +130,11 @@ text. Several files can be in one chat; they are there again the next day, and g
 |---|---|
 | PDF text, against `pdftotext`, on the test files of pdf.js (1,136, of which 369 have text) | 91% of its words, 86% of its pairs of words in the same order; no crash, 5 seconds for all of them |
 | The answer is in the first 600, 1,200 or 3,000 tokens of passages: 10,570 questions of SQuAD 1.1, ten articles in one document (53,000 words) | 92%, 96%, 98%. In French, 3,835 questions of PIAF, thirty articles in one (13,000 words): 90%, 94%, 96% |
-| Qwen3 1.7B, a lease: 28 questions, and 12 about what is not in it | 24 right, 3 wrong, 1 not found; for 11 of the 12 it said that it is not there |
-| Qwen3 1.7B, SQuAD 2.0: 60 questions, 30 asked of the wrong document, 30 made to trick it | 68% right, 10% not found; it refused 90% of the wrong ones, and only 20% of the tricks |
-| Qwen3 1.7B, French, 60 questions of PIAF, 30 of the wrong document | 32% right word for word, 35% not found; it refused all 30 |
+| Qwen3 1.7B, a lease: 28 questions, and 12 about what is not in it | 23 right, 4 wrong, 1 not found; for 11 of the 12 it said that it is not there |
+| Qwen3 1.7B, SQuAD 2.0: 60 questions, 30 asked of the wrong document, 30 made to trick it | 70% right, 8% not found; it refused 93% of the wrong ones, and only 17% of the tricks |
+| Qwen3 1.7B, French, 60 questions of PIAF, 30 of the wrong document | 32% right word for word, 32% not found; it refused all 30 |
 | Qwen2.5 0.5B, on the same three | 57%, 48% and 23% right: it is fast, and it misreads often |
-| First word, Qwen3 1.7B on four processor cores | 5 to 10 seconds on average, 18 at worst; one second when a short document was read ahead (19 to 29 seconds for three pages) |
+| First word, Qwen3 1.7B on four processor cores | 2 seconds on average, on server processors; less than one for the next questions about a short document |
 
 A model was given at most 1,200 tokens of the document, and answered without chance. Right means that the expected words are in
 its answer.
