@@ -1,6 +1,6 @@
 //! The documents of a conversation: their text is kept beside it on this computer, and each question is laid out with
 //! the passages it needs. What the conversation already holds is not given twice, so the model does not read it again.
-use crate::{find::{dull, fold, tongue, Library}, give::{about_all, Given}, Doc};
+use crate::{find::{dull, fold, tongue, Library}, give::{about_all, about_numbers, lead, Given}, Doc};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
@@ -72,13 +72,14 @@ impl Shelf {
     /// is always told it may find nothing finds nothing, and one that is never told makes something up.
     fn words(&self, given: &[usize], q: &str, said: &str) -> String {
         if given.is_empty() { return said.into() } let at = |l: Option<&str>| SAY.iter().find(|s| Some(s.0) == l).unwrap_or(&SAY[0]); let l = at(tongue(q)); let cover = self.lib.cover(q, given); let no = self.lib.absent(q);
-        let how = if !self.gate { l.3.to_string() } else if about_all(q) || cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate { String::new() } else { format!(" {}", l.5.replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
-        format!("{}\n\n{}\n\n{how}{hint}\n\n{said}", at(self.tongue).1.replace("{}", &self.names()), self.lib.lay(given))
+        let how = if !self.gate { l.3.to_string() } else if about_all(q) || about_numbers(q) || cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate || about_all(q) || about_numbers(q) { String::new() } else { format!(" {}", l.5.replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
+        format!("{}\n\n{}\n\n{how}{hint}\n\n{said}", at(self.tongue).1.replace("{}", &self.names()), self.lib.lay(given, about_all(q) && given.len() < self.lib.all.len()))
     }
     /// Every turn as the model hears it.
     pub fn say(&self, ts: &[Turn]) -> Vec<Value> {
-        if self.alone { let Some((last, old)) = ts.split_last().filter(|t| !t.0.given.is_empty()) else { return self.whole_talk(ts) }; let mut q = last.text.clone(); if let [.., a, b] = old { if a.user && !b.user && leans(&q) { let f = |t: &str, n: usize| { let c: String = t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(n).collect(); c }; q = format!("{}\n{}\n\n{q}", f(&a.text, 200), f(&b.text, 400)) } } return vec![json!({"role": "user", "content": self.words(&self.ids(&last.given), &last.text, &q)})] }
-        self.whole_talk(ts)
+        let Some(i) = ts.iter().rposition(|t| t.user && !t.given.is_empty()).filter(|_| self.alone) else { return self.whole_talk(ts) }; let q = &ts[i]; let mut said = q.text.clone(); let short = |t: &str, n: usize| t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(n).collect::<String>();
+        if let [.., a, b] = &ts[..i] { if a.user && !b.user && leans(&q.text) { said = match std::env::var("LEAN").as_deref() { Ok("q") => format!("{}\n{said}", short(&a.text, 200)), Ok("l") => format!("Before: {}\nAnswer: {}\n\nNow: {said}", short(&a.text, 200), short(&b.text, 300)), Ok("p") => format!("{said}\n\n(Before this I asked: {} You answered: {})", short(&a.text, 200), short(&b.text, 300)), _ => format!("{}\n{}\n\n{said}", short(&a.text, 200), short(&b.text, 400)) } } }
+        let mut v = vec![json!({"role": "user", "content": self.words(&self.ids(&q.given), &q.text, &said)})]; v.extend(self.whole_talk(&ts[i + 1..])); v // "shorter", "in French": the answer they speak of comes with them
     }
     fn whole_talk(&self, ts: &[Turn]) -> Vec<Value> { ts.iter().map(|t| json!({"role": if t.user { "user" } else { "assistant" }, "content": if t.user { self.words(&self.ids(&t.given), &t.text, &t.text) } else { t.text.clone() }})).collect() }
     /// Choose what goes with the last question. `ts`: the turns the conversation still holds. It says whether the model now
@@ -104,11 +105,14 @@ impl Shelf {
     }
     /// Where an answer comes from, in a line for people, and the passages behind it.
     pub fn source(&self, ts: &[Turn], answer: &str, part: Option<f32>) -> (String, Vec<Ref>, Vec<String>) {
-        let Some(q) = ts.iter().rev().find(|t| t.user) else { return Default::default() }; let mut all: Vec<usize> = ts.iter().flat_map(|t| self.ids(&t.given)).collect(); all.sort_unstable(); all.dedup(); if all.is_empty() { return Default::default() }
+        let Some(q) = ts.iter().rev().find(|t| t.user) else { return Default::default() }; let mut all: Vec<usize> = if self.alone && !q.given.is_empty() { self.ids(&q.given) } else { ts.iter().flat_map(|t| self.ids(&t.given)).collect() }; all.sort_unstable(); all.dedup(); if all.is_empty() { return Default::default() }
         if let Some(p) = part.filter(|p| *p < 0.97) { let much = match p { p if p < 0.08 => "a small part".into(), p if p < 0.29 => format!("about a {}", if p < 0.14 { "tenth" } else if p < 0.22 { "fifth" } else { "quarter" }), p if p < 0.42 => "about a third".into(), p if p < 0.6 => "about half".into(), _ => "most".to_string() }; return (format!("It read {much} of {}, from start to end", self.names()), self.refs(&all), vec![]) }
         let bad = self.lib.made_up(answer, &ts.iter().filter(|t| t.user).map(|t| &t.text[..]).collect::<Vec<_>>().join(" "), &all); let new = self.ids(&q.given);
         if denies(answer) { let near = if all.len() == self.lib.all.len() { return (format!("It read all of {}", self.names()), self.refs(&all), vec![]) } else if new.is_empty() { all } else { new }; return (format!("It looked in {}", self.places(&near)), self.refs(&near), bad) }
-        let r: Vec<usize> = self.lib.rests_on(answer, &q.text, &all).into_iter().map(|x| x.0).collect(); if r.is_empty() { return (String::new(), vec![], bad) } (format!("From {}", self.places(&r)), self.refs(&r), bad)
+        if about_all(&q.text) && all.len() == self.lib.all.len() && all.len() > 1 { return (format!("It read all of {}", self.names()), self.refs(&all), bad) }
+        // a word of the question that the document never uses: whatever the answer says of it did not come from there
+        let no = self.lib.absent(&q.text); let no = if no.is_empty() { String::new() } else { let w: Vec<String> = no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect(); format!(". It never says {}", w.join(" or ")) };
+        let r: Vec<usize> = self.lib.rests_on(answer, &q.text, &all).into_iter().map(|x| x.0).collect(); if r.is_empty() { return (if no.is_empty() { no } else { format!("It looked in {}{no}", self.places(&all)) }, self.refs(&all), bad) } (format!("From {}{no}", self.places(&r)), self.refs(&r), bad)
     }
     /// "lease.pdf, pages 3 and 7".
     fn places(&self, v: &[usize]) -> String {
@@ -121,8 +125,8 @@ impl Shelf {
     }
     /// Passages as people read them: where each one is, its text, and the words of the answer in it.
     pub fn show(&self, v: &[Ref], answer: &str, question: &str) -> Vec<Value> {
-        let ids = self.ids(v); let marks: HashMap<usize, Vec<(usize, usize)>> = self.lib.marks(answer, question, &ids).into_iter().collect();
-        ids.iter().map(|i| { let p = &self.lib.all[*i]; let t = &p.text; let mut o: Vec<Value> = vec![]; let mut s = 0; for (a, b) in marks.get(i).into_iter().flatten() { if *a > s { o.push(json!([t[s..*a], 0])) } o.push(json!([t[*a..*b], 1])); s = *b } if s < t.len() { o.push(json!([t[s..], 0])) } let place = self.lib.place(*i); json!({"name": self.lib.names[p.doc], "place": place, "head": if place == p.head || place.starts_with("sheet") { "" } else { &p.head[..] }, "text": o}) }).collect()
+        let ids = self.ids(v); let leads = about_all(question) && ids.len() < self.lib.all.len(); let marks: HashMap<usize, Vec<(usize, usize)>> = self.lib.marks(answer, question, &ids).into_iter().collect();
+        ids.iter().map(|i| { let p = &self.lib.all[*i]; let t = if leads { lead(&p.text) } else { &p.text[..] }; let mut o: Vec<Value> = vec![]; let mut s = 0; for (a, b) in marks.get(i).into_iter().flatten().filter(|m| m.1 <= t.len()) { if *a > s { o.push(json!([t[s..*a], 0])) } o.push(json!([t[*a..*b], 1])); s = *b } if s < t.len() { o.push(json!([t[s..], 0])) } let place = self.lib.place(*i); json!({"name": self.lib.names[p.doc], "place": place, "head": if place == p.head || place.starts_with("sheet") { "" } else { &p.head[..] }, "text": o}) }).collect()
     }
 }
 /// "And when do I get it back?", "why?": it makes no sense without what was said before it.

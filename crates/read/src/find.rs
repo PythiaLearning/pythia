@@ -78,7 +78,7 @@ fn bare(w: &str) -> String { if w.bytes().all(|c| c.is_ascii_lowercase() || c.is
 pub fn stem(w: &str) -> &str {
     const LONG: [&str; 46] = ["issements", "issement", "ization", "isation", "ations", "ation", "itions", "ition", "ements", "ement", "ments", "ment", "ungen", "ables", "able", "ibles", "ible", "keiten", "keit", "heiten", "heit", "aciones", "acion", "iciones", "icion", "amente", "mente", "idades", "idad", "iendo", "ando", "ance", "ence", "ness", "eurs", "euse", "elles", "elle", "ques", "que", "ives", "ive", "ions", "ung", "ion", "ing"];
     const SHORT: [&str; 37] = ["ees", "ers", "ier", "ent", "ant", "eur", "els", "aux", "ados", "ado", "ada", "ido", "ida", "est", "ed", "er", "es", "ez", "en", "em", "ly", "al", "el", "if", "ic", "ar", "ir", "as", "os", "ee", "s", "x", "e", "a", "o", "i", "y"];
-    if !w.is_ascii() || w.len() < 4 || w.as_bytes()[0].is_ascii_digit() { return w } let mut r = w; for (l, n) in [(&LONG[..], 3), (&SHORT[..], 3)] { if let Some(x) = l.iter().find_map(|s| r.strip_suffix(s).filter(|x| x.len() >= n)) { r = x; if x.len() > 4 && l.len() == SHORT.len() { if let Some(y) = ["e", "s", "i"].iter().find_map(|s| x.strip_suffix(s)) { r = y } } } }
+    if !w.is_ascii() || w.len() < 4 || w.as_bytes()[0].is_ascii_digit() { return w } let mut r = w; for (l, n) in [(&LONG[..], 3), (&SHORT[..], 3)] { if let Some(x) = l.iter().find_map(|s| r.strip_suffix(s).filter(|x| x.len() >= n + (l.len() == SHORT.len() && s.len() > 2) as usize)) { r = x; if x.len() > 4 && l.len() == SHORT.len() { if let Some(y) = ["e", "s", "i"].iter().find_map(|s| x.strip_suffix(s)) { r = y } } } }
     let b = r.as_bytes(); if b.len() > 3 && b[b.len() - 1] == b[b.len() - 2] && !matches!(b[b.len() - 1], b's' | b'e' | b'o') { r = &r[..r.len() - 1] } r
 }
 /// The words every sentence has, which say nothing of what is asked, and tell the language it is asked in.
@@ -135,6 +135,8 @@ impl Library {
         // words side by side make one: "swimming pool"
         let mut o: Vec<(usize, usize)> = vec![]; for w in no { match o.last_mut() { Some(l) if question[l.1..w.0].chars().all(|c| c == ' ' || c == '-') => l.1 = w.1, _ => o.push((w.0, w.1)) } } o.into_iter().map(|(a, b)| question[a..b].to_string()).collect()
     }
+    /// In how many passages a word is.
+    pub(crate) fn seen(&self, stem: &str) -> usize { self.words.get(stem).map_or(0, |v| v.len()) }
     /// How much of what is asked is said in one of these passages, from 0 to 1: the rarer a word, the more it counts, and one
     /// that is nowhere in the document counts most.
     pub fn cover(&self, question: &str, among: &[usize]) -> f32 {

@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         model: [q17, q05]
-        w: [gate, nogate, small, talk]
+        w: [lean]
         include: [{ model: q17, n: 30 }, { model: q05, n: 60 }]
     runs-on: ubuntu-latest
     timeout-minutes: 75
