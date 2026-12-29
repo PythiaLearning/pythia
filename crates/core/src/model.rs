@@ -504,6 +504,9 @@ impl Model {
         let Some(w) = ly.pf else { return self.lin_fwd(&ly.d, &c.s, n, x, true, &mut c.ud) }; let d = self.cfg.dim;
         self.lin_fwd(&ly.d, &c.s, n, &mut c.fo, false, &mut c.ud); rms_fwd(&c.fo, &self.p[w], n, d, self.cfg.eps, &mut c.fxh, &mut c.frs, &mut c.py); add_into(x, &c.py, n * d);
     }
+    /// How hard a text that starts to repeat itself is held back, unless somebody says it: small models go round in circles, a large one does not, and would only
+    /// find an odd word for the one that is refused to it.
+    pub fn held_back(&self) -> f32 { if self.cfg.moe.is_some() { 1.0 } else { 1.1 } }
     /// The small weights of a layer with linear attention, ready to use.
     pub(crate) fn small<'a>(&'a self, w: &Net, fade: &'a mut Vec<f32>) -> delta::Small<'a> {
         fade.clear(); fade.extend(self.p[w.fade].iter().map(|x| if self.gguf { *x } else { -x.exp() })); delta::Small { conv: &self.p[w.conv], dt: &self.p[w.dt], fade, norm: &self.p[w.norm], tiled: self.gguf, eps: self.cfg.eps }

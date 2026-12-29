@@ -54,7 +54,7 @@ impl Maker for Sharer {
             if *hold(&OPEN) != *hold(&self.what) { return Err("Its maker is using another AI right now.".into()) }
             let mut g = st.lock(); let e = &mut *g; let l = e.cur.as_mut().ok_or("It is not open right now.")?; let dev = l.ready(&e.compute)?; let ctx = l.context(dev).min(4096);
             let (mut ids, _) = encode_turns(l, &system, turns, ctx, MAX)?; let start = ids.len(); ids.extend(&said); let max = MAX.saturating_sub(said.len()).min(ctx - start - 1); let (t0, before) = (Instant::now(), said.len()); let mut paused = false;
-            let stops = l.stops(); let Loaded { m, tok, gpu, visitor, trained, .. } = l; let s = Sampler { temperature: self.temp, top_k: 50, top_p: 0.95, repeat_penalty: 1.1 };
+            let stops = l.stops(); let Loaded { m, tok, gpu, visitor, trained, .. } = l; let s = Sampler { temperature: self.temp, top_k: 50, top_p: 0.95, repeat_penalty: m.held_back() };
             speak(m, gpu, visitor, dev, &ids, *trained, max, &s, u64::from_le_bytes(random()), &stops, &mut |t| { said.push(t); alive = on(tok.decode(&said, true).trim_end_matches('\u{FFFD}')); paused = WANT.load(Ordering::SeqCst) > 0; alive && !paused });
             secs += t0.elapsed().as_secs_f64(); let text = tok.decode(&said, true).trim().to_string(); drop(g); drop(b);
             if !(paused && alive && said.len() > before) { return Ok(json!({"text": text, "tok_s": if secs > 0.0 { said.len() as f64 / secs } else { 0.0 }})) } waited = Instant::now();

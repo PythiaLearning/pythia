@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::{sync::{Arc, Mutex}, time::Duration};
 
 struct Mine { tok: Tokenizer, m: Model, gm: Option<GpuModel>, se: Session, gs: Option<GSession> }
-struct Shared { x: Mutex<Mine>, tpl: ChatTemplate, stop: Vec<u32>, max_pos: usize, max: usize, temp: f32, card: Card, pay: Option<Arc<Mutex<Pay>>> }
+struct Shared { x: Mutex<Mine>, tpl: ChatTemplate, stop: Vec<u32>, max_pos: usize, held: f32, max: usize, temp: f32, card: Card, pay: Option<Arc<Mutex<Pay>>> }
 
 impl Maker for Shared {
     fn hello(&self) -> Option<Value> { let c = &self.card; Some(json!({"name": c.name, "by": c.by, "hello": c.hello, "model": c.model, "price": self.pay.as_ref().map(|p| pay::lock(p).terms())})) }
@@ -19,7 +19,7 @@ impl Maker for Shared {
             let ids = tok.encode(&self.tpl.render(&Value::Array(v), None, true)?, false); if ids.len() + 64 < self.max_pos { break ids }
             if from + 2 >= turns.len() { return Err("This is too long for the model.".into()) } from += 2;
         };
-        let max = self.max.min(self.max_pos - ids.len() - 1); let s = Sampler { temperature: self.temp, top_k: 50, top_p: 0.9, repeat_penalty: 1.1 }; let seed = u64::from_le_bytes(pythia_link::random()); let (mut acc, mut t0) = (vec![], None);
+        let max = self.max.min(self.max_pos - ids.len() - 1); let s = Sampler { temperature: self.temp, top_k: 50, top_p: 0.9, repeat_penalty: self.held }; let seed = u64::from_le_bytes(pythia_link::random()); let (mut acc, mut t0) = (vec![], None);
         let mut f = |t: u32| { t0.get_or_insert_with(Instant::now); acc.push(t); on(tok.decode(&acc, true).trim_end_matches('\u{FFFD}')) };
         let out = match (gm.as_mut(), gs.as_mut()) { (Some(g), Some(q)) => g.generate_in(q, &ids, max, &s, seed, &self.stop, &mut f).0, _ => generate_in(m, se, &ids, max, &s, seed, &self.stop, &mut f).0 };
         Ok(json!({"text": tok.decode(&out, true).trim(), "tok_s": (out.len().saturating_sub(1)) as f64 / t0.map_or(1.0, |t| t.elapsed().as_secs_f64().max(1e-6))}))
@@ -46,13 +46,13 @@ pub fn share(a: &Args) {
     let pay = a.s("price").map(|p| { let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
         Arc::new(Mutex::new(ok(Pay::open(Arc::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json")))))) });
     if let Some(p) = pay.clone() { std::thread::spawn(move || pay::watch(&p)); }
-    let (stop, max_pos) = (tpl.stop_tokens(&tok, &m.cfg.eos), m.cfg.max_pos); let gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f)); let (se, gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); let (link, n) = card.link();
+    let (stop, max_pos, held) = (tpl.stop_tokens(&tok, &m.cfg.eos), m.cfg.max_pos, m.held_back()); let gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f)); let (se, gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); let (link, n) = card.link();
     println!("{} is shared. This is its link:\n\n{link}\n", card.name);
     if n > 0 { println!("The link holds {n} of the answers you taught it: anyone who has it can read them. With --no-lessons they stay here.") }
     if let Some(p) = &pay { println!("Each answer costs {}, paid to {}.", pay::lock(p).price_text(), a.s("pay-to").unwrap()) }
     let open = a.has("network"); if open { if let Err(e) = network::fit(&card.name, &card.by, &card.hello) { die(&e) } println!("It is on the network: anyone can find it, at pythialearning.fun/#/network or with  pythia network , and what they ask is answered here.") }
     println!("It answers while this window is open. Ctrl+C stops it.");
-    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), tpl, stop, max_pos, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
+    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), tpl, stop, max_pos, held, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
     loop { std::thread::sleep(Duration::from_secs(1)); let s = h.stats(); let now = format!("{} relays · {} visitors · {} questions{}", s.relays, s.visitors, s.questions, if s.waiting > 0 { format!(" · {} waiting", s.waiting) } else { String::new() }); if now != last { eprintln!("{now}"); last = now } }
 }
 
