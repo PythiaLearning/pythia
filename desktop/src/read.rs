@@ -14,7 +14,7 @@ fn dir_of(app: &AppHandle, chat: &str) -> Res<PathBuf> { if ours(chat) { Ok(data
 pub fn forget(app: &AppHandle, chat: &str) { if let Ok(d) = dir_of(app, chat) { fs::remove_dir_all(d).ok(); } }
 /// Documents whose chat was never kept: the app was closed before anything was asked.
 fn sweep(app: &AppHandle) {
-    for e in fs::read_dir(data_dir(app).join("read")).into_iter().flatten().flatten() { let id = e.file_name().to_string_lossy().to_string(); let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(false, |t| t.as_secs() > 86_400); if old && !data_dir(app).join("chats").join(format!("{id}.json")).exists() { fs::remove_dir_all(e.path()).ok(); } }
+    for e in fs::read_dir(data_dir(app).join("read")).into_iter().flatten().flatten() { let id = e.file_name().to_string_lossy().to_string(); let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t.as_secs() > 86_400); if old && !data_dir(app).join("chats").join(format!("{id}.json")).exists() { fs::remove_dir_all(e.path()).ok(); } }
 }
 
 /// Open a document for a chat. It does not wait for the model: an answer can go on meanwhile.
@@ -31,12 +31,12 @@ fn key(l: &Loaded, dev: Dev) -> String { format!("{} {}", l.name, if dev == Dev:
 /// Note how long the last prompt took to read: the next question gets as many passages as this computer can read in ten seconds.
 pub fn timed(app: &AppHandle, l: &Loaded, dev: Dev, tokens: usize, secs: f64) { shelf::timed(&pace(app), &key(l, dev), tokens, secs) }
 fn room(app: &AppHandle, l: &Loaded, dev: Dev, ctx: usize, max: usize) -> Room {
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()); let v = shelf::speed(&pace(app), &key(l, dev)).unwrap_or_else(|| Room::guess(l.m.n_params(), dev != Dev::Cpu && real_gpu(), threads)); Room::of(v, ctx, max)
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()); let v = shelf::speed(&pace(app), &key(l, dev)).unwrap_or_else(|| Room::guess(l.m.n_params(), dev != Dev::Cpu && real_gpu(), threads)); Room::of(v, ctx, max, l.m.n_params())
 }
 /// The conversation with the passages the last question needs. None for a chat without documents.
 pub fn lay(app: &AppHandle, l: &Loaded, o: &ChatOpts, dev: Dev, ctx: usize, max: usize) -> Res<Option<(Arc<Shelf>, Ready)>> {
     if o.docs.is_empty() { return Ok(None) } let Some(s) = Shelf::open(&dir_of(app, &o.docs)?) else { return Ok(None) }; if l.tpl.is_none() { return Err("This AI only continues text: it cannot answer about a document. Choose another one in Your AI.".into()) }
-    let max = max.min(ctx / 4); let mut r = room(app, l, dev, ctx, max); if l.mind.ahead.0 == o.docs { r.whole = (r.whole + l.mind.ahead.1).min(ctx * 2 / 3) } // read while the question was being typed
+    let max = max.min(ctx / 4); let mut r = room(app, l, dev, ctx, max); if l.mind.ahead.0 == o.docs { r.whole = (r.whole + l.mind.ahead.1).min(r.most) } // read while the question was being typed
     let cap = ctx - max - 8; let cap = if dev == Dev::Cpu { cap.min(8000) } else { cap }; let t = |v: &[Value]| talk::encode(l, &o.system, v).map_or(0, |i| i.len()); let x = s.ready(&o.messages, o.from, r, cap, &|t| l.tok.encode(t, false).len(), &t); Ok(Some((s, x)))
 }
 
@@ -52,7 +52,7 @@ pub async fn read_ahead(app: AppHandle, opts: ChatOpts) -> Res<f64> {
             if ids.is_empty() {
                 let ctx = l.context(dev); let max = opts.max.clamp(1, ctx).min(ctx / 4); let r = room(&app, l, dev, ctx, max); let Some(s) = Shelf::open(&dir_of(&app, &opts.docs)?) else { break };
                 // the same words with two questions: what they share is what comes before any question
-                let mut two = vec![]; for q in ["a", "7"] { let mut m = opts.messages.clone(); m.push(json!({"role": "user", "content": q})); let mut t = shelf::turns(&m); let whole = (r.whole * 3).min(ctx * 2 / 3); if !s.choose(&mut t, Room { some: 1, whole }, &|t| l.tok.encode(t, false).len()).0 { return Ok(0.0) } two.push(fit(l, &opts.system, &s.say(&t), ctx, max)?.0) }
+                let mut two = vec![]; for q in ["a", "7"] { let mut m = opts.messages.clone(); m.push(json!({"role": "user", "content": q})); let mut t = shelf::turns(&m); if !s.choose(&mut t, Room { some: 1, whole: (r.whole * 3).min(r.most), most: r.most }, &|t| l.tok.encode(t, false).len()).0 { return Ok(0.0) } two.push(fit(l, &opts.system, &s.say(&t), ctx, max)?.0) }
                 let n = two[0].iter().zip(&two[1]).take_while(|(a, b)| a == b).count(); two[0].truncate(n); ids = two.swap_remove(0); if ids.len() < 2 { break }
             }
             if done >= ids.len() { break } done = (done + 96).min(ids.len()); let ad = opts.adapter && l.trained; let s = Sampler { temperature: 0.0, top_k: 1, top_p: 1.0, repeat_penalty: 1.0 };
