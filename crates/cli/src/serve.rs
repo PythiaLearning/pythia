@@ -7,7 +7,7 @@ use serde_json::{json, Value as J};
 use pythia_link::pay::{lock, No, Pay};
 use std::{io::{BufRead, BufReader, Read, Write}, net::{IpAddr, TcpListener, TcpStream}, sync::{Arc, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
-pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, pub key: Option<String>, pub cors: bool, pub local: bool, pub pay: Option<Arc<Mutex<Pay>>> }
+pub struct Server<'a> { pub name: String, pub tok: &'a Tokenizer, pub tpl: Option<ChatTemplate>, pub eos: Vec<u32>, pub max_pos: usize, /** see `Model::held_back` */ pub held: f32, pub key: Option<String>, pub cors: bool, pub local: bool, pub pay: Option<Arc<Mutex<Pay>>> }
 /// prompt tokens, most new tokens, sampler, seed, stop tokens, called for each token
 pub type Gen<'g> = dyn FnMut(&[u32], usize, &Sampler, u64, &[u32], &mut dyn FnMut(u32) -> bool) -> Vec<u32> + 'g;
 
@@ -119,7 +119,7 @@ impl Server<'_> {
         let room = self.max_pos.saturating_sub(ids.len() + 1); if room == 0 { return Err(format!("the prompt is {} tokens and this model holds {}", ids.len(), self.max_pos)) }
         let max = v["max_tokens"].as_u64().or(v["max_completion_tokens"].as_u64()).unwrap_or(512).max(1) as usize; let max = max.min(room);
         let stops: Vec<String> = match &v["stop"] { J::String(x) => vec![x.clone()], J::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(), _ => vec![] }.into_iter().filter(|x| !x.is_empty()).collect();
-        let sm = Sampler { temperature: v["temperature"].as_f64().unwrap_or(0.7) as f32, top_k: v["top_k"].as_u64().unwrap_or(50) as usize, top_p: v["top_p"].as_f64().unwrap_or(0.95) as f32, repeat_penalty: v["repeat_penalty"].as_f64().unwrap_or(1.1) as f32 };
+        let sm = Sampler { temperature: v["temperature"].as_f64().unwrap_or(0.7) as f32, top_k: v["top_k"].as_u64().unwrap_or(50) as usize, top_p: v["top_p"].as_f64().unwrap_or(0.95) as f32, repeat_penalty: v["repeat_penalty"].as_f64().map_or(self.held, |x| x as f32) };
         let seed = v["seed"].as_u64().unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as u64));
         let (id, t0) = (format!("{}-{:x}{seed:x}", if chat { "chatcmpl" } else { "cmpl" }, now()), now()); let stream = v["stream"].as_bool().unwrap_or(false);
         let part = |delta: J, fin: J| if chat { json!({"id": id, "object": "chat.completion.chunk", "created": t0, "model": self.name, "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}) }

@@ -9,7 +9,7 @@ impl std::ops::Deref for Bytes {
     fn deref(&self) -> &[u8] { match self { Bytes::Owned(v) => v, #[cfg(not(target_arch = "wasm32"))] Bytes::Mapped(m) => m } }
 }
 
-pub struct StFile { pub data: Bytes, pub start: usize, pub tensors: HashMap<String, (String, Vec<usize>, usize, usize)>, pub meta: HashMap<String, String> }
+pub struct StFile { pub data: Bytes, pub start: usize, pub tensors: HashMap<String, (String, Vec<usize>, usize, usize)>, pub meta: HashMap<String, String>, /** where it was read from */ pub path: Option<std::path::PathBuf> }
 
 impl StFile {
     /// Map a file from disk; tensors are read from it only when asked for.
@@ -18,7 +18,7 @@ impl StFile {
         let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         // SAFETY: the file is only read; Pythia never writes to a model file it has open.
         let m = unsafe { memmap2::Mmap::map(&f) }.map_err(|e| format!("{}: {e}", path.display()))?;
-        StFile::from_bytes(Bytes::Mapped(m))
+        Ok(StFile { path: Some(path.to_path_buf()), ..StFile::from_bytes(Bytes::Mapped(m))? })
     }
     pub fn parse(data: Vec<u8>) -> Res<StFile> { StFile::from_bytes(Bytes::Owned(data)) }
     pub fn from_bytes(data: Bytes) -> Res<StFile> {
@@ -39,7 +39,7 @@ impl StFile {
             let (s, e) = (off[0].as_u64().unwrap_or(0) as usize, off[1].as_u64().unwrap_or(0) as usize);
             tensors.insert(k.clone(), (dt, shape, s, e));
         }
-        Ok(StFile { data, start: 8 + n, tensors, meta })
+        Ok(StFile { data, start: 8 + n, tensors, meta, path: None })
     }
     pub fn shape(&self, name: &str) -> Option<&[usize]> { self.tensors.get(name).map(|t| &t.1[..]) }
     pub fn names(&self) -> Vec<String> { let mut v: Vec<_> = self.tensors.keys().cloned().collect(); v.sort(); v }

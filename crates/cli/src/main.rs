@@ -101,12 +101,14 @@ fn run_name(arg: &str) -> String { arg.trim_end_matches('/').rsplit('/').next().
 fn load_for(dir: &Path, a: &Args, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if gpu_fmt(a).is_some() && !scratch && !a.has("full") { ok(io::load_dir_lazy(dir)) } else { load(dir, scratch, seed) }
 }
-/// The same, to answer: on the processor the matrices are kept in 8 bits.
+/// The same, to answer: on the processor the matrices are kept in 6 bits, or in the 4 of their file.
 fn load_to_answer(dir: &Path, a: &Args) -> (Model, Tokenizer) {
     let (mut m, tok) = ok(io::load_dir_lazy(dir)); if gpu_fmt(a).is_none() { ok(m.quicken()) } (m, tok)
 }
 fn load(dir: &Path, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if scratch { return (Model::random(ok(io::load_config(dir)), seed), ok(io::load_tokenizer(dir))) }
+    // a large mixture of experts is never opened in full
+    if ok(io::load_config(dir)).moe.is_some() { let (mut m, tok) = ok(io::load_dir_lazy(dir)); if m.n_params() > 1_000_000_000 { ok(m.quicken()); return (m, tok) } }
     ok(io::load_dir(dir))
 }
 fn load_adapter(m: &mut Model, dir: &Path) {
@@ -149,7 +151,7 @@ fn main() {
             let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let prompt = a.s("prompt").unwrap_or("");
-            let s = Sampler { temperature: a.f("temp", 0.8) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.95) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
+            let s = Sampler { temperature: a.f("temp", 0.8) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.95) as f32, repeat_penalty: a.f("repeat", m.held_back() as f64) as f32 };
             let (ids, stop) = if a.has("chat") {
                 let tpl = template(dir); let mut msgs = vec![];
                 if let Some(sy) = a.s("system") { msgs.push(serde_json::json!({"role": "system", "content": sy})) }
@@ -174,7 +176,7 @@ fn main() {
             let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);
             if let Some(ad) = a.s("adapter") { load_adapter(&mut m, Path::new(ad)) }
             let tpl = template(dir); let stop = tpl.stop_tokens(&tok, &m.cfg.eos);
-            let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", 1.1) as f32 };
+            let s = Sampler { temperature: a.f("temp", 0.7) as f32, top_k: a.u("top-k", 50), top_p: a.f("top-p", 0.9) as f32, repeat_penalty: a.f("repeat", m.held_back() as f64) as f32 };
             let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
             let (mut se, mut gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); // each turn only reads what is new
             let mut msgs: Vec<serde_json::Value> = vec![];
@@ -200,8 +202,8 @@ fn main() {
             let host = a.s("host").unwrap_or("127.0.0.1"); let port = a.u("port", 8080);
             let l = std::net::TcpListener::bind((host, port as u16)).unwrap_or_else(|e| die(&format!("{host}:{port}: {e}. Try another --port")));
             let name = a.s("name").map(String::from).unwrap_or_else(|| run_name(&a.pos[1]));
-            let (eos, max_pos) = (m.cfg.eos.clone(), m.cfg.max_pos); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
-            let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
+            let (eos, max_pos, held) = (m.cfg.eos.clone(), m.cfg.max_pos, m.held_back()); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
+            let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, held, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
                 pay: a.s("price").map(|p| {
                     let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
                     std::sync::Arc::new(std::sync::Mutex::new(ok(pay::Pay::open(std::sync::Arc::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json"))))))
@@ -335,6 +337,13 @@ fn main() {
             let out = match gpu_fmt(&a) { Some(f) => { let mut g = gpu_model(&mut m, f); gpu_generate(&mut g, &ids, a.u("n", 20), &s, 0, &[], |_| true) } None => generate(&mut m, &ids, a.u("n", 20), &s, 0, &[], |_| true) };
             println!("{}", out.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","));
         }
+        "dbg-logits" => {
+            // what the model expects after each token from the `--read`-th on, the first ones read at once and the others one by one
+            let dir = Path::new(a.p(1, "model dir")); let (mut m, _) = if a.has("answer") { load_to_answer(dir, &a) } else { load(dir, false, 0) };
+            let ids: Vec<u32> = a.s("ids").unwrap().split(',').map(|x| x.parse().unwrap()).collect(); let k = a.u("read", 1).clamp(1, ids.len()); let mut kv = KvCache::new(&m); let mut ws = Ws::new();
+            let mut lg = m.infer(&ids[..k], &mut kv, &mut ws); for t in &ids[k..] { lg.extend(m.infer(&[*t], &mut kv, &mut ws)) }
+            fs::write(a.s("out").unwrap(), st::write(&[("logits".into(), vec![ids.len() - k + 1, m.cfg.vocab], &lg[..])], Dt::F32, &[])).unwrap();
+        }
         "dbg-tok" => {
             let tok = ok(Tokenizer::from_json(&read_s(Path::new(a.p(1, "tokenizer.json")))));
             let v: serde_json::Value = serde_json::from_str(&read_s(Path::new(a.p(2, "texts.json")))).unwrap();
@@ -348,7 +357,7 @@ fn main() {
 fn train(a: &Args) {
     let dir = &resolve(a.p(1, "model")); let data_p = Path::new(a.p(2, "data file"));
     let full = a.has("full") || a.has("scratch"); let seed = a.u("seed", 0) as u64;
-    let (mut m, tok) = load_for(dir, a, a.has("scratch"), seed);
+    let (mut m, tok) = load_for(dir, a, a.has("scratch"), seed); ok(m.can_learn());
     let e = eos(&m, &tok); let vf = a.f("val", 0.1) as f32;
     let zip = data_p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip"));
     let mut text = if zip { String::new() } else { read_s(data_p) };
@@ -491,7 +500,7 @@ fn pc(a: &Args) {
 }
 
 fn bench(a: &Args) {
-    let dir = &resolve(a.p(1, "model")); let (mut m, _) = load(dir, a.has("scratch"), 0);
+    let dir = &resolve(a.p(1, "model")); let (mut m, _) = load(dir, a.has("scratch"), 0); ok(m.can_learn());
     let (b, t, steps) = (a.u("batch", 4), a.u("seq", 256), a.u("steps", 5));
     if a.has("full") { m.set_full_training() } else { m.add_lora(a.u("lora", 16), 32.0, &TARGETS, 0) }
     let mut ws = Ws::new(); let mut g = Grads::new(&m); let mut opt = AdamW::new(&m, 0.0); let mut rng = Rng::new(1);
@@ -509,6 +518,10 @@ fn pull(a: &Args) { let out = pull_repo(a.p(1, "model id, e.g. HuggingFaceTB/Smo
 
 fn pull_repo(repo: &str, base: &str) -> PathBuf {
     let out = Path::new(base).join(repo.replace('/', "--")); fs::create_dir_all(&out).ok();
+    // the large mixtures of experts are used from their 4-bit file, straight to the disk
+    if repo.contains("-A3B") && io::light(repo).is_some() {
+        let (tell, told) = std::sync::mpsc::channel(); std::thread::scope(|s| { s.spawn(move || for t in told { if let brain::Tell::Download { file, done, total } = t { eprint!("\r  {file}: {} / {}   ", file_size(done as usize), file_size(total as usize)) } }); let r = brain::download(repo, &out, &std::sync::atomic::AtomicBool::new(false), &tell); drop(tell); ok(r) }); eprintln!(); return out;
+    }
     let get = |f: &str| -> Option<Vec<u8>> {
         let url = format!("https://huggingface.co/{repo}/resolve/main/{f}");
         let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }

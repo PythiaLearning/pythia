@@ -67,7 +67,7 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         let ctx = l.context(dev);
         let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let (ids, dropped) = fit(l, &opts.system, laid.as_ref().map_or(&opts.messages, |r| &r.1.said), ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);
         let stops = l.stops();
-        let s = Sampler { temperature: opts.temperature.max(0.0) * if laid.is_some() { 0.3 } else { 1.0 }, top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: if laid.is_some() { pythia_read::shelf::REPEAT } else { 1.1 } };
+        let s = Sampler { temperature: opts.temperature.max(0.0) * if laid.is_some() { 0.3 } else { 1.0 }, top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: if laid.is_some() { pythia_read::shelf::REPEAT } else { l.m.held_back() } };
 
         let (tok, stop, id) = (&l.tok, &st.stop, &opts.id); let t0 = Instant::now(); let mut first = None; let mut acc: Vec<u32> = vec![]; let mut last = Instant::now();
         let mut on = |t: u32| {
@@ -139,7 +139,7 @@ pub async fn add_lessons(app: AppHandle, id: String, name: String, messages: Vec
 /// Learn a handful of answers, and nothing else: every step pairs one of them with everyday conversations
 /// on which the model must go on answering as it did. It ends as soon as every answer is known.
 pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<Value> {
-    let t0 = Instant::now(); let l = e.cur.as_mut().ok_or("Open a model first.")?;
+    let t0 = Instant::now(); let l = e.cur.as_mut().ok_or("Open a model first.")?; l.m.can_learn()?;
     let tpl = l.tpl.as_ref().ok_or("This model has no chat template. Pick an Instruct model.")?;
     let resume = opts.resume && l.trained && l.m.lora_r > 0;
     let before = l.run.as_ref().filter(|_| resume).and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default();

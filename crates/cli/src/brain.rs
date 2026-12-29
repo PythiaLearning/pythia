@@ -32,7 +32,7 @@ fn ago(t: u64) -> String { let s = now().saturating_sub(t); match s { 0..=89 => 
 fn short(n: &str) -> String { n.rsplit('/').next().unwrap_or(n).to_string() }
 fn when(d: &Path) -> u64 { d.file_name().and_then(|n| n.to_string_lossy().rsplit_once('-').and_then(|x| u64::from_str_radix(x.1, 16).ok())).unwrap_or(0) }
 
-const GET: [(&str, &str); 6] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB")];
+const GET: [(&str, &str); 7] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "18.6 GB, the best by far, needs 16 GB of memory")];
 
 /// The rules a token is checked against, kept beside the models.
 pub fn desk() -> Desk { Desk::open(&home()) }
@@ -78,23 +78,24 @@ pub fn from_arg(a: &str) -> Choice {
     Choice { name: a.into(), dir: home().join("models").join(f), kind: Kind::Get, note: String::new(), on: None, chat: None }
 }
 
-fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
-    let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into()); fs::create_dir_all(out).map_err(|e| e.to_string())?;
+pub fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
+    io::room_for(repo)?; let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into()); fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let from = |url: String, f: &str, need: bool| -> Res<bool> {
         let dest = out.join(f); if dest.exists() { return Ok(true) }
-        let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) }
+        // what is left of a large file that was stopped is not downloaded again
+        let tmp = out.join(format!("{f}.part")); let had = fs::metadata(&tmp).map_or(0, |m| m.len()); let mut req = ureq::get(&url); if let Ok(t) = std::env::var("HF_TOKEN") { req = req.set("Authorization", &format!("Bearer {t}")) } if had > 0 { req = req.set("Range", &format!("bytes={had}-")) }
         let r = match req.call() {
-            Ok(r) => r, Err(ureq::Error::Status(404, _)) if !need => return Ok(false),
+            Ok(r) => r, Err(ureq::Error::Status(416, _)) if had > 0 => { fs::remove_file(&tmp).ok(); return Err(format!("{f}: the download did not fit together. Try again")) } Err(ureq::Error::Status(404, _)) if !need => return Ok(false),
             Err(ureq::Error::Status(401 | 403, _)) => return Err(format!("{repo} needs a Hugging Face account and accepted terms. Set HF_TOKEN and try again")), Err(ureq::Error::Status(404, _)) => return Err(format!("{repo} was not found on Hugging Face")), Err(e) => return Err(format!("{f}: {e}")),
         };
-        let total = r.header("Content-Length").and_then(|x| x.parse().ok()).unwrap_or(0); let tmp = out.join(format!("{f}.part")); let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-        let (mut rd, mut b, mut done, mut last) = (r.into_reader(), vec![0u8; 1 << 20], 0u64, Instant::now());
+        let on = r.status() == 206; let mut done = if on { had } else { 0 }; let total = r.header("Content-Length").and_then(|x| x.parse::<u64>().ok()).map_or(0, |n| n + done); let mut w = fs::OpenOptions::new().create(true).write(true).append(on).truncate(!on).open(&tmp).map_err(|e| e.to_string())?;
+        let (mut rd, mut b, mut last) = (r.into_reader(), vec![0u8; 1 << 20], Instant::now());
         loop {
-            if stop.load(Ordering::SeqCst) { drop(w); fs::remove_file(&tmp).ok(); return Err("Download stopped".into()) }
+            if stop.load(Ordering::SeqCst) { drop(w); if done < 1 << 28 { fs::remove_file(&tmp).ok(); } return Err("Download stopped".into()) }
             let n = rd.read(&mut b).map_err(|e| e.to_string())?; if n == 0 { break } w.write_all(&b[..n]).map_err(|e| e.to_string())?; done += n as u64;
             if last.elapsed().as_millis() > 80 { last = Instant::now(); tell.send(Tell::Download { file: f.into(), done, total }).ok(); }
         }
-        drop(w); fs::rename(&tmp, &dest).map_err(|e| e.to_string())?; Ok(true)
+        drop(w); if total > 0 && done < total { return Err("The connection was lost. Try again: it goes on from where it stopped".into()) } fs::rename(&tmp, &dest).map_err(|e| e.to_string())?; Ok(true)
     };
     let get = |f: &str, need: bool| from(format!("{base}/{repo}/resolve/main/{f}"), f, need);
     get("config.json", true)?; get("tokenizer.json", true)?; for f in ["tokenizer_config.json", "chat_template.jinja", "generation_config.json", "special_tokens_map.json"] { get(f, false)?; }
@@ -112,11 +113,11 @@ impl Open {
     /// Put the weights where they will be used, adapter included.
     fn place(&mut self, c: Compute) -> Res<()> {
         self.gm = None; self.se = None; self.gs = None; let p = self.m.n_params(); let info = if c.gpu == Some(false) { None } else { pythia_gpu::probe().ok() };
-        let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && info.as_ref().map_or(false, |i| i.kind != "software") };
+        let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && self.m.cfg.moe.is_none() && info.as_ref().map_or(false, |i| i.kind != "software") };
         if want {
             let f = c.fmt.unwrap_or_else(|| if p as f64 * 2.0 <= 3e9 { WFmt::F16 } else if p as f64 * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 });
             self.gm = Some(GpuModel::new(&mut self.m, f)?); self.device = format!("{} · {}", info.map(|i| i.name).unwrap_or_else(|| "GPU".into()), match f { WFmt::F32 => "32-bit", WFmt::F16 => "16-bit", WFmt::Q8 => "8-bit", WFmt::Q4 => "4-bit" });
-        } else { self.m.quicken()?; self.device = format!("processor · {} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)) }
+        } else { self.m.quicken()?; self.device = format!("processor · {} threads{}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1), self.m.at_hand().map_or(String::new(), |s| format!(" · {s}"))) }
         Ok(())
     }
 }
@@ -153,7 +154,7 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
     let shelf = docs.and_then(Shelf::open); let laid = shelf.as_ref().map(|s| { let v = shelf::speed(&pace, &key).unwrap_or_else(|| Room::guess(o.m.n_params(), o.gm.is_some(), std::thread::available_parallelism().map_or(4, |n| n.get()))); s.ready(msgs, from, Room::of(v, ctx, max.min(ctx / 4), o.m.n_params()), (ctx - max.min(ctx / 4) - 8).min(if o.gm.is_some() { ctx } else { 8000 }), &|t| o.tok.encode(t, false).len(), &|v| prompt(o, system, v, usize::MAX, max).map_or(0, |p| p.0.len())) });
     let msgs = laid.as_ref().map_or(msgs, |r| &r.said[..]); let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.from); let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
     if o.base != base { o.base = base; o.se = None; o.gs = None }
-    let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: if laid.is_some() { temp * 0.3 } else { temp }, top_k: 50, top_p: 0.95, repeat_penalty: if laid.is_some() { shelf::REPEAT } else { 1.1 } };
+    let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: if laid.is_some() { temp * 0.3 } else { temp }, top_k: 50, top_p: 0.95, repeat_penalty: if laid.is_some() { shelf::REPEAT } else { o.m.held_back() } };
     let (tok, mut acc, mut first, mut last) = (&o.tok, vec![], None, Instant::now()); let rate = |n: usize, f: Option<Instant>| f.map_or(0.0, |f| { let d = f.elapsed().as_secs_f64(); if n > 1 && d > 0.0 { (n - 1) as f64 / d } else { 0.0 } });
     let mut on = |t: u32| {
         acc.push(t); if first.is_none() { first = Some(Instant::now()) }
@@ -170,7 +171,7 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
 }
 
 fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
-    let tpl = o.tpl.as_ref().ok_or("This model only continues text. Pick an Instruct model to teach it answers")?;
+    o.m.can_learn()?; let tpl = o.tpl.as_ref().ok_or("This model only continues text. Pick an Instruct model to teach it answers")?;
     let before = o.run.as_ref().and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).unwrap_or_default(); let texts: Vec<String> = now_rows.iter().map(|r| r.to_string()).collect();
     let rows = lesson::rows(&before, texts.iter().map(|s| s.as_str())); let mut ls = Lessons::new(&o.tok, tpl, &rows, 512.min(o.m.cfg.max_pos), false)?;
     let title = match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } };

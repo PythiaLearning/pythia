@@ -54,19 +54,21 @@ const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma
 /** The name of a version: the one it was given, or "My SmolLM2 135M 2". */
 const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
-const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09]];
+const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here, and the slowest to arrive. It answers on the processor, from 16 GB of memory and a fast disk, and cannot be taught yet.', 18.6]];
 /** The one for this computer. */
 const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : 0];
 /** Learning takes more room than answering: the weights in full in memory, or beside everything else on the card. The same sums as the test in Settings. */
 const needs = b => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb ? b * 1.2 + .85 : b * 5.75 + 1.9, holds = () => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb || PC.ram_gb || 16, learns = b => holds() >= needs(b);
 /** The best one that can also be taught here. */
-const pupil = () => SHELF.find(([r]) => r !== 'Qwen/Qwen3-4B' && learns(+/([\d.]+)([BM])/.exec(r)[1] / (/\dM/.test(r) ? 1000 : 1))) || SHELF[3];
+const pupil = () => SHELF.find(([r, , g]) => r !== 'Qwen/Qwen3-4B' && g < 10 && learns(+/([\d.]+)([BM])/.exec(r)[1] / (/\dM/.test(r) ? 1000 : 1))) || SHELF[3];
+/** The large one keeps a third of its experts in memory at the least, beside everything else that runs. */
+const fits = g => g < 10 || (PC.ram_gb || 16) >= 11;
 const size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
 const SUGG = [['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen3-0.6B', '382 MB'], ['unsloth/gemma-3-270m-it', '540 MB'], ['unsloth/gemma-3-1b-it', '2.0 GB'], ['HuggingFaceTB/SmolLM2-1.7B-Instruct', '3.4 GB']];
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button type="button" data-r="${r}">${nice(r)} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
 let have = []; function shelf() {
-  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${r === best()[0] || g > 2 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : r === pupil()[0] && best() !== pupil() ? ' <em>can also be taught here</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
+  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${!fits(g) ? ' <em>too large for this computer</em>' : r === best()[0] || g > 10 && PC.ram_gb >= 15 || g > 2 && g < 10 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : r === pupil()[0] && best() !== pupil() ? ' <em>can also be taught here</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on || !fits(g) ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
   $('shelf').querySelectorAll('button').forEach(b => b.onclick = () => getModel(b.dataset.r));
 }
 
@@ -97,7 +99,7 @@ async function openModel(dir) {
   return m;
 }
 /** Put the weights where they will answer before the first question is there. */
-function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, () => {}).finally(() => { if (warming === w) warming = null; }); return w; }
+function warm() { if (!S.model) return; const m = S.model, w = warming = T.core.invoke('warm').then(d => { if (d && S.model === m) { m.device = d; showModel(); } }, e => { if (S.model === m && m.moe) fail(e); }).finally(() => { if (warming === w) warming = null; }); return w; }
 function showModel() {
   const m = S.model;
   $('modeRow').hidden = !m.chat; if (m.chat && $('prompt').value === 'The market') $('prompt').value = 'What should I check before buying a new token?';
@@ -105,7 +107,7 @@ function showModel() {
   if ($('oLr').dataset.user !== '1') $('oLr').value = 'auto';
   $('minfo').innerHTML = `<p class="mid" style="font-size:13.5px">In use</p><h1 style="font-size:28px;margin:2px 0 6px">${esc(m.title ? titled(m.title) : nice(m.name))}</h1>
     <p class="mid">${m.title ? `Taught by you, from ${esc(nice(m.name))}. ` : ''}Runs on ${esc(/^CPU/.test(m.device) ? 'the processor' : m.device.split(' · ')[0])}. ${m.chat ? 'It holds a conversation.' : 'It only continues text.'}</p>
-    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach"${m.moe ? ' hidden' : ''}>Teach it</button></div>
     <details><summary>Technical details</summary><dl class="spec" style="margin-top:8px">
       <dt>model</dt><dd>${esc(m.name)}</dd>
       <dt>architecture</dt><dd>${esc(m.arch)}, ${m.layers} layers, ${m.heads} heads${m.kv_heads !== m.heads ? ` (${m.kv_heads} key/value)` : ''}</dd>
@@ -115,10 +117,10 @@ function showModel() {
       <dt>runs on</dt><dd>${esc(m.device)}</dd>
       <dt>learning rate</dt><dd class="num">${lr} (auto)</dd>
     </dl>
-    <table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
+    ${m.moe ? `<p class="msg">A mixture of experts: each word goes through a few of them only, on the processor, straight from the file in 4 bits. What does not fit in memory is read from the disk when it is needed. It cannot be taught yet.</p></details>` : `<table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
       ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8 bits' : f === 'q4' ? '4 bits' : f === 'f16' ? '16 bits' : '32 bits'}${f === m.recommended ? ', chosen' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`;
+    <p class="msg">On the processor it answers in ${m.cpu_bits} bits, ${mb(m.cpu_mb)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`}`;
   $('mTalk').onclick = () => go('chat'); $('mTeach').onclick = () => go('teach');
   $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title ? titled(m.title) : 'this version';
 }

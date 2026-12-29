@@ -40,7 +40,7 @@ pub fn write_chat(m: &Model, tok: &Tokenizer, name: &str, f16: bool, chat_templa
 pub fn write_fmt(m: &Model, tok: &Tokenizer, name: &str, fmt: Fmt, chat_template: Option<&str>) -> Vec<u8> {
     // in a Q4 file the embeddings stay in Q8: they are read for every token and double as the output layer
     let (f16, emb) = (fmt, if fmt == Fmt::Q4 { Fmt::Q8 } else { fmt }); let plain = Fmt::F32;
-    let c = &m.cfg; let arch = match c.arch.as_str() { "qwen2" => "qwen2", "qwen3" => "qwen3", "gemma3_text" => "gemma3", _ => "llama" };
+    let c = &m.cfg; let arch = match c.arch.as_str() { "qwen2" => "qwen2", "qwen3" => "qwen3", "qwen3_moe" => "qwen3moe", "gemma3_text" => "gemma3", _ => "llama" };
     let mut kv: Vec<(String, V)> = vec![];
     let mut k = |a: &str, v: V| kv.push((a.to_string(), v));
     k("general.architecture", V::Str(arch.into())); k("general.name", V::Str(name.into()));
@@ -51,6 +51,7 @@ pub fn write_fmt(m: &Model, tok: &Tokenizer, name: &str, fmt: Fmt, chat_template
     k(&format!("{arch}.rope.freq_base"), V::F32(c.theta)); k(&format!("{arch}.attention.layer_norm_rms_epsilon"), V::F32(c.eps));
     k(&format!("{arch}.rope.dimension_count"), V::U32(c.head_dim as u32));
     if c.head_dim != c.dim / c.heads { k(&format!("{arch}.attention.key_length"), V::U32(c.head_dim as u32)); k(&format!("{arch}.attention.value_length"), V::U32(c.head_dim as u32)); }
+    if let Some(m) = &c.moe { k("qwen3moe.expert_count", V::U32(m.experts as u32)); k("qwen3moe.expert_used_count", V::U32(m.used as u32)); k("qwen3moe.expert_feed_forward_length", V::U32(m.ffn as u32)) }
     if arch == "llama" { k("llama.vocab_size", V::U32(c.vocab as u32)); }
     if let Some(g) = &c.gemma {
         // llama.cpp takes one layer in six as seeing everything; other layouts are written out layer by layer
@@ -111,9 +112,8 @@ pub fn write_fmt(m: &Model, tok: &Tokenizer, name: &str, fmt: Fmt, chat_template
         for (nm, w, f) in [("attn_q_norm", ly.qn, fix), ("attn_k_norm", ly.kn, 1.0)] { if let Some(w) = w { ts.push((format!("{b}.{nm}.weight"), vec![c.head_dim], m.p[w].iter().map(|x| x * f).collect(), plain)) } }
         for (nm, w) in [("post_attention_norm", ly.pa), ("post_ffw_norm", ly.pf)] { if let Some(w) = w { ts.push((format!("{b}.{nm}.weight"), vec![c.dim], m.p[w].clone(), plain)) } }
         ts.push((format!("{b}.ffn_norm.weight"), vec![c.dim], m.p[ly.n2].clone(), plain));
-        ts.push((format!("{b}.ffn_gate.weight"), vec![ly.g.inp, ly.g.out], merged(&ly.g), f16));
-        ts.push((format!("{b}.ffn_up.weight"), vec![ly.u.inp, ly.u.out], merged(&ly.u), f16));
-        ts.push((format!("{b}.ffn_down.weight"), vec![ly.d.inp, ly.d.out], merged(&ly.d), f16));
+        if let Some(w) = ly.moe { ts.push((format!("{b}.ffn_gate_inp.weight"), sh(&m.shapes[w]), m.weight(w).expect("reading model weights").into_owned(), plain)) }
+        for (n, l) in [("gate", &ly.g), ("up", &ly.u), ("down", &ly.d)] { ts.push(match c.experts(i) { Some(m) => (format!("{b}.ffn_{n}_exps.weight"), vec![l.inp, l.out, m.experts], merged(l), f16), None => (format!("{b}.ffn_{n}.weight"), vec![l.inp, l.out], merged(l), f16) }) }
     }
     ts.push(("output_norm.weight".into(), vec![c.dim], m.p[m.norm].clone(), plain));
     if let Some(h) = m.head { ts.push(("output.weight".into(), sh(&m.shapes[h]), m.weight(h).expect("reading model weights").into_owned(), emb)); }
@@ -178,28 +178,34 @@ pub fn open(data: Bytes) -> Res<StFile> {
     let arch = kv.get("general.architecture").cloned().unwrap_or_default(); let num = |k: &str| kv.get(&format!("{arch}.{k}")).and_then(|v| v.parse::<usize>().ok());
     let heads = num("attention.head_count").ok_or("GGUF: no head count")?; let kv_heads = num("attention.head_count_kv").unwrap_or(heads);
     let (mut tensors, mut meta) = (std::collections::HashMap::new(), std::collections::HashMap::new()); let mut list = vec![];
-    for _ in 0..nt { let n = r.str()?; let d = r.u32()? as usize; if d > 4 { return Err(format!("{n}: {d} dimensions")) } let mut sh = vec![]; for _ in 0..d { sh.push(r.u64()?) } sh.reverse(); let ty = r.u32()?; list.push((n, sh, ty, r.u64()?)) }
+    for _ in 0..nt { let n = r.str()?; let d = r.u32()? as usize; if d > 4 { return Err(format!("{n}: {d} dimensions")) } let mut sh = vec![]; for _ in 0..d { sh.push(r.u64()?) } while sh.len() > 1 && sh.last() == Some(&1) { sh.pop(); } sh.reverse(); let ty = r.u32()?; list.push((n, sh, ty, r.u64()?)) }
     let al = kv.get("general.alignment").and_then(|a| a.parse().ok()).unwrap_or(32usize).max(1); let start = r.p.div_ceil(al) * al;
     for (n, sh, ty, off) in list {
-        let count = sh.iter().try_fold(1usize, |a, b| a.checked_mul(*b)).ok_or("GGUF: a tensor is too large")?; let (dt, len) = match ty { 0 => ("F32", count * 4), 1 => ("F16", count * 2), 30 => ("BF16", count * 2), 14 if sh.last().map_or(false, |n| n % 256 == 0) => ("Q6_K", count / 256 * 210), 2 => ("Q4_0", count / 32 * 18), 3 => ("Q4_1", count / 32 * 20), 6 => ("Q5_0", count / 32 * 22), 7 => ("Q5_1", count / 32 * 24), 8 => ("Q8_0", count / 32 * 34), t => return Err(format!("{n}: this GGUF file uses a weight format (type {t}) that is not supported. F16, Q8_0, Q6_K, Q5_0, Q5_1, Q4_0 and Q4_1 are")) };
+        let count = sh.iter().try_fold(1usize, |a, b| a.checked_mul(*b)).ok_or("GGUF: a tensor is too large")?; let (dt, len) = match ty { 0 => ("F32", count * 4), 1 => ("F16", count * 2), 30 => ("BF16", count * 2), 12 | 13 | 14 if sh.last().map_or(true, |n| n % 256 != 0) => return Err(format!("{n}: rows of a length its format does not allow")), 12 => ("Q4_K", count / 256 * 144), 14 => ("Q6_K", count / 256 * 210), 13 => ("Q5_K", count / 256 * 176), 2 => ("Q4_0", count / 32 * 18), 3 => ("Q4_1", count / 32 * 20), 6 => ("Q5_0", count / 32 * 22), 7 => ("Q5_1", count / 32 * 24), 8 => ("Q8_0", count / 32 * 34), t => return Err(format!("{n}: this GGUF file uses a weight format (type {t}) that is not supported. F16, Q8_0, Q6_K, Q5_K, Q5_0, Q5_1, Q4_K, Q4_0 and Q4_1 are")) };
         let hf = match n.as_str() {
             "token_embd.weight" => "model.embed_tokens.weight".to_string(), "output_norm.weight" => "model.norm.weight".into(), "output.weight" => "lm_head.weight".into(), "rope_freqs.weight" => continue,
             _ => {
                 let mut p = n.splitn(3, '.'); let (Some("blk"), Some(i), Some(rest)) = (p.next(), p.next(), p.next()) else { return Err(format!("GGUF: unknown tensor {n}")) }; let (part, end) = rest.rsplit_once('.').unwrap_or((rest, "weight"));
-                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", p => return Err(format!("GGUF: unknown tensor {p}")) };
-                format!("model.layers.{i}.{part}.{end}")
+                let part = match part { "attn_norm" => "input_layernorm", "ffn_norm" => "post_attention_layernorm", "attn_q" => "self_attn.q_proj", "attn_k" => "self_attn.k_proj", "attn_v" => "self_attn.v_proj", "attn_output" => "self_attn.o_proj", "attn_q_norm" => "self_attn.q_norm", "attn_k_norm" => "self_attn.k_norm", "ffn_gate" => "mlp.gate_proj", "ffn_up" => "mlp.up_proj", "ffn_down" => "mlp.down_proj", "ffn_gate_inp" => "mlp.gate", "ffn_gate_exps" => "mlp.experts.gate_proj", "ffn_up_exps" => "mlp.experts.up_proj", "ffn_down_exps" => "mlp.experts.down_proj", "post_attention_norm" => "post_attention_layernorm", "attn_qkv" => "linear_attn.in_proj_qkv", "attn_gate" => "linear_attn.in_proj_z", "ssm_beta" => "linear_attn.in_proj_b", "ssm_alpha" => "linear_attn.in_proj_a", "ssm_out" => "linear_attn.out_proj", "ssm_conv1d" => "linear_attn.conv1d", "ssm_norm" => "linear_attn.norm", "ssm_dt" => "linear_attn.dt", "ssm_a" => "linear_attn.A", "attn_qkv_gate" | "ssm_beta_alpha" => part,
+                    "ffn_gate_inp_shexp" => "mlp.shared_expert_gate", "ffn_gate_shexp" => "mlp.shared_expert.gate_proj", "ffn_up_shexp" => "mlp.shared_expert.up_proj", "ffn_down_shexp" => "mlp.shared_expert.down_proj", _ if arch == "qwen35moe" => continue, p => return Err(format!("GGUF: unknown tensor {p}")) };
+                match part { "linear_attn.dt" => format!("model.layers.{i}.linear_attn.dt_bias"), "linear_attn.A" => format!("model.layers.{i}.linear_attn.A_log"), _ => format!("model.layers.{i}.{part}.{end}") }
             }
         };
         // llama.cpp stores the rows of these two in another order, for the way it turns the positions
         if arch == "llama" && hf.ends_with("q_proj.weight") { meta.insert(format!("heads:{hf}"), heads.to_string()); } if arch == "llama" && hf.ends_with("k_proj.weight") { meta.insert(format!("heads:{hf}"), kv_heads.to_string()); }
+        // recent files keep two matrices of the linear attention as one, the rows of the second under those of the first
+        if let Some((l, two)) = hf.strip_suffix(".weight").and_then(|h| h.rsplit_once('.')).filter(|x| matches!(x.1, "attn_qkv_gate" | "ssm_beta_alpha")) {
+            let rows = sh[0]; let ((a, b), second) = if two == "ssm_beta_alpha" { (("in_proj_b", "in_proj_a"), rows / 2) } else { (("in_proj_qkv", "in_proj_z"), num("ssm.inner_size").ok_or("GGUF: no size for the linear attention")?) }; if second >= rows || len % rows != 0 { return Err(format!("{hf}: rows that do not fit")) } let cut = len / rows * (rows - second);
+            tensors.insert(format!("{l}.linear_attn.{a}.weight"), (dt.to_string(), vec![rows - second, sh[1]], off, off + cut)); tensors.insert(format!("{l}.linear_attn.{b}.weight"), (dt.to_string(), vec![second, sh[1]], off + cut, off + len)); continue
+        }
         tensors.insert(hf, (dt.to_string(), sh, off, off + len));
     }
-    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
-    Ok(StFile { data, start, tensors, meta })
+    if !matches!(arch.as_str(), "llama" | "qwen2" | "qwen3" | "qwen3moe" | "qwen35moe") { return Err(format!("GGUF files of the {arch} family are not supported yet")) }
+    meta.insert("gguf".into(), arch); Ok(StFile { data, start, tensors, meta, path: None })
 }
 /// Blocks of 32 weights back to f32, on every core. `None` for a format that is not one of these.
 pub fn unpack(dt: &str, b: &[u8]) -> Option<Vec<f32>> {
-    let (size, each) = match dt { "Q8_0" => (34, 32), "Q4_0" => (18, 32), "Q4_1" => (20, 32), "Q5_0" => (22, 32), "Q5_1" => (24, 32), "Q6_K" => (210, 256), _ => return None };
+    let (size, each) = match dt { "Q8_0" => (34, 32), "Q4_0" => (18, 32), "Q4_1" => (20, 32), "Q5_0" => (22, 32), "Q5_1" => (24, 32), "Q6_K" => (210, 256), "Q4_K" => (144, 256), "Q5_K" => (176, 256), _ => return None };
     let n = b.len() / size; let step = 1 << 12; let mut o = vec![0f32; n * each]; let p = crate::util::SPtr(o.as_mut_ptr());
     // SAFETY: each part has its own place
     crate::util::pfor(n.div_ceil(step), |k| if let Some(v) = part(dt, &b[k * step * size..((k + 1) * step).min(n) * size]) { unsafe { p.slice(k * step * each, v.len()) }.copy_from_slice(&v) }); Some(o)
@@ -213,17 +219,28 @@ fn part(dt: &str, b: &[u8]) -> Option<Vec<f32>> {
         "Q4_1" => for c in b.chunks_exact(20) { let (d, m) = (f(c), f(&c[2..])); o.extend((0..32).map(|i| nib(&c[4..], i) as f32 * d + m)) },
         "Q5_0" => for c in b.chunks_exact(22) { let d = f(c); o.extend((0..32).map(|i| ((nib(&c[6..], i) | hi(&c[2..6], i)) as f32 - 16.0) * d)) },
         "Q5_1" => for c in b.chunks_exact(24) { let (d, m) = (f(c), f(&c[2..])); o.extend((0..32).map(|i| (nib(&c[8..], i) | hi(&c[4..8], i)) as f32 * d + m)) },
+        "Q4_K" | "Q5_K" => for c in b.chunks_exact(if dt == "Q4_K" { 144 } else { 176 }) {
+            let (d, m) = (f(c), f(&c[2..])); let (sc, mn) = scales(&c[4..16]); let (h, l) = c[16..].split_at(c.len() - 144);
+            for j in 0..4 { let l = &l[j * 32..j * 32 + 32]; let up = |i: usize, k: usize| if h.is_empty() { 0 } else { (h[i] >> (2 * j + k) & 1) << 4 };
+                o.extend((0..32).map(|i| d * sc[2 * j] as f32 * (l[i] & 15 | up(i, 0)) as f32 - m * mn[2 * j] as f32)); o.extend((0..32).map(|i| d * sc[2 * j + 1] as f32 * (l[i] >> 4 | up(i, 1)) as f32 - m * mn[2 * j + 1] as f32)) }
+        },
         // 256 weights: their low four bits, their high two, sixteen scales, one scale for all
         "Q6_K" => for c in b.chunks_exact(210) { let d = f(&c[208..]); for h in 0..2 { let (l, u, s) = (&c[h * 64..], &c[128 + h * 32..], &c[192 + h * 8..]); for p in 0..4 { for i in 0..32 { let x = l[i + (p % 2) * 32]; let q = (if p < 2 { x & 15 } else { x >> 4 }) | ((u[i] >> (2 * p)) & 3) << 4; o.push(d * s[p * 2 + i / 16] as i8 as f32 * (q as f32 - 32.0)) } } } },
         _ => return None,
     }
     Some(o)
 }
-/// Undo the row order llama.cpp gives the query and key matrices.
+/// The eight scales and the eight minimums of 256 weights in Q4_K and Q5_K, six bits each, packed in 12 bytes.
+#[inline(always)]
+pub(crate) fn scales(b: &[u8]) -> ([u8; 8], [u8; 8]) {
+    let b: &[u8; 12] = b.try_into().unwrap(); let (mut s, mut m) = ([0; 8], [0; 8]);
+    for j in 0..4 { s[j] = b[j] & 63; m[j] = b[j + 4] & 63; s[j + 4] = b[j + 8] & 15 | b[j] >> 6 << 4; m[j + 4] = b[j + 8] >> 4 | b[j + 4] >> 6 << 4 } (s, m)
+}
+/// llama.cpp has its own order for the rows of the query and key matrices, `hd` of them to a head: where row `r` is in its files.
+pub fn row_in_file(r: usize, hd: usize) -> usize { let i = r % hd; r - i + if i < hd / 2 { 2 * i } else { 2 * (i - hd / 2) + 1 } }
+/// The rows of such a matrix, back in their usual order.
 pub fn unpermute(w: &[f32], heads: usize, inp: usize) -> Vec<f32> {
-    let hd = w.len() / inp / heads; let h2 = hd / 2; let mut o = vec![0f32; w.len()];
-    for h in 0..heads { for i in 0..h2 { for j in 0..2 { let (a, b) = (h * hd + i * 2 + j, h * hd + j * h2 + i); o[b * inp..(b + 1) * inp].copy_from_slice(&w[a * inp..(a + 1) * inp]) } } }
-    o
+    let hd = w.len() / inp / heads; (0..w.len() / inp).flat_map(|r| { let a = row_in_file(r, hd); w[a * inp..(a + 1) * inp].iter().copied() }).collect()
 }
 
 #[cfg(test)]

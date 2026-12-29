@@ -34,8 +34,25 @@ pub fn penalized(hist: &[u32], from: usize, stop: &[u32]) -> Vec<u32> {
     worst.into_iter().flat_map(|(t, run)| std::iter::repeat_n(t, 3 * (run - 2))).collect()
 }
 
+/// Guessing the next tokens from the text itself: where the last few were said before, what came then. The guesses are read together with the
+/// word that was just chosen, and one is kept only if the model writes the same, so the answer is the same with or without them.
+struct Guess { sure: f32 }
+impl Guess {
+    /// What a guessed token costs, next to a word read alone: it is worth reading while its chance of being right is higher.
+    const COST: f32 = 0.35;
+    fn next<'a>(&self, hist: &'a [u32], room: usize) -> &'a [u32] {
+        let n = hist.len(); let run = |i: usize| (0..i.min(12)).take_while(|k| hist[i - 1 - k] == hist[n - 1 - k]).count(); // the text before place i, and the text now
+        let Some((at, long)) = (1..n).rev().take(1 << 16).filter(|&i| hist[i - 1] == hist[n - 1]).map(|i| (i, run(i))).filter(|x| x.1 >= 2).max_by_key(|x| (x.1, x.0)) else { return &[] };
+        // a long run that comes again goes on more often than a short one
+        let p = self.sure.powf(3.0 / long as f32).min(0.97); let many = (Self::COST.ln() / p.ln()) as usize; &hist[at..(at + many.min(16).min(room)).min(n)]
+    }
+    fn learn(&mut self, right: usize, wrong: bool) { for _ in 0..right { self.sure += 0.1 * (0.97 - self.sure) } if wrong { self.sure += 0.1 * (0.2 - self.sure) } }
+}
+
 /// How many tokens of a prompt are read at once: a long conversation then never needs one huge attention table.
 pub const READ: usize = 512;
+/// The same for a model used in place: with more tokens at once each expert has more of them, and comes from the disk once for all.
+pub const READ_BIG: usize = 2048;
 /// How many tokens `have` and `want` share from the start, leaving at least the last one of `want` to read.
 pub fn shared(have: &[u32], want: &[u32]) -> usize {
     have.iter().zip(want).take_while(|(a, b)| a == b).count().min(want.len().saturating_sub(1))
@@ -53,19 +70,25 @@ pub fn generate(m: &mut Model, prompt: &[u32], max: usize, s: &Sampler, seed: u6
 /// The same inside a conversation: only the part of `prompt` that `se` has not seen is read.
 /// Returns the new tokens and how many tokens of the prompt were already in mind.
 pub fn generate_in(m: &mut Model, se: &mut Session, prompt: &[u32], max: usize, s: &Sampler, seed: u64, stop: &[u32], mut on_token: impl FnMut(u32) -> bool) -> (Vec<u32>, usize) {
-    let mut ws = Ws::new(); let mut rng = Rng::new(seed); let kept = shared(&se.ids, prompt);
-    se.kv.len = kept; se.ids.truncate(kept);
+    let mut ws = Ws::new(); let mut rng = Rng::new(seed); let kept = shared(&se.ids, prompt); let kept = se.kv.back(m, kept);
+    se.ids.truncate(kept);
     let mut out = vec![]; let mut lg = vec![]; let mut hist: Vec<u32> = prompt.to_vec();
-    for c in prompt[kept..].chunks(READ) { lg = m.infer(c, &mut se.kv, &mut ws); se.ids.extend(c); }
-    if lg.is_empty() { return (out, kept) }
+    for c in prompt[kept..].chunks(if m.is_big() { READ_BIG } else { READ }) { lg = m.infer(c, &mut se.kv, &mut ws); se.ids.extend(c); }
+    if lg.is_empty() { return (out, kept) } se.kv.keep(m);
+    let (v, mut guess, mut ahead) = (m.cfg.vocab, Guess { sure: 0.6 }, std::collections::VecDeque::<u32>::new()); // `ahead`: tokens already read, whose logits follow in `lg`
+    let guesses = m.is_big() && m.cfg.net.is_none() && std::env::var_os("PYTHIA_NO_GUESS").is_none();
     for _ in 0..max {
         let recent = penalized(&hist, prompt.len(), stop);
-        let t = s.pick(&mut lg, &recent, &mut rng);
+        let t = s.pick(&mut lg[..v], &recent, &mut rng);
         if stop.contains(&t) { break; }
         out.push(t); hist.push(t);
         if !on_token(t) { break; }
-        lg = m.infer(&[t], &mut se.kv, &mut ws); se.ids.push(t);
+        if let Some(g) = ahead.pop_front() { let right = g == t; guess.learn(right as usize, !right); if right { se.ids.push(t); lg.drain(..v); continue } ahead.clear() }
+        // forget the guesses that were read for nothing, then read this word, and new guesses with it
+        se.kv.back(m, se.ids.len()); if !guesses { lg = m.infer(&[t], &mut se.kv, &mut ws); se.ids.push(t); continue }
+        let mut read = vec![t]; read.extend(guess.next(&hist, (max - out.len()).min(m.cfg.max_pos.saturating_sub(hist.len() + 1)))); lg = m.infer_last(&read, &mut se.kv, read.len()); se.ids.push(t); ahead.extend(&read[1..]);
     }
+    se.kv.back(m, se.ids.len());
     (out, kept)
 }
 

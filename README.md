@@ -17,9 +17,9 @@
 </p>
 
 Pythia is a small, dependency-light engine written in Rust. It loads Llama-family models straight from
-Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5, Qwen3, Gemma 3), fine-tunes them with LoRA or
-fully, generates text, and exports to the formats everyone else uses: PEFT adapters, Hugging Face
-checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
+Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5, Qwen3, Gemma 3), and the large mixtures of experts
+Qwen3-30B-A3B and Qwen3.6-35B-A3B from their 4-bit files. It fine-tunes the first ones with LoRA or fully, generates text, and exports to the
+formats everyone else uses: PEFT adapters, Hugging Face checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
 
 The same code runs on the CPU (multithreaded), on any GPU through wgpu (Vulkan, Metal, DirectX 12, with the
 frozen base in f16, 8-bit or 4-bit), in a desktop app, and in WebAssembly, so a model can be trained inside a
@@ -310,7 +310,7 @@ code-signed yet.
 
 | | |
 |---|---|
-| Models | `llama`, `mistral`, `qwen2`, `qwen3`, `gemma3` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, QK norm, tied or untied embeddings, Llama 3 RoPE scaling. Gemma 3 with its sliding windows, two rotary bases, four norms per layer and GELU gates; for the sizes that also read images, the text model. Both the classic and the transformers-5 `rope_parameters` config formats. |
+| Models | `llama`, `mistral`, `qwen2`, `qwen3`, `gemma3` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, QK norm, tied or untied embeddings, Llama 3 RoPE scaling. Gemma 3 with its sliding windows, two rotary bases, four norms per layer and GELU gates; for the sizes that also read images, the text model. Both the classic and the transformers-5 `rope_parameters` config formats. `qwen3_moe` and `qwen3_5_moe` (linear attention, gated attention, a shared expert), from GGUF files in Q4_K, Q5_K and Q6_K, to answer: they are not trained yet. |
 | Chat | The model's own chat template (`tokenizer_config.json` or `chat_template.jinja`) rendered with MiniJinja exactly as Transformers renders it, tools and dates included. JSONL conversations (`{"messages":[{"role","content"},...]}`, optional `"tools"`) train with the loss on the assistant's turns only; each training window ends just after an assistant turn and reaches back to the start of its conversation when it fits, so answers are trained with their question. `pythia chat` for a conversation in the terminal, `generate --chat` for one turn; the desktop app switches to chat mode for models that have a template. |
 | Tokenizers | Byte-level BPE from `tokenizer.json`: GPT-2, Llama 3, Qwen2 (with NFC) and SmolLM pre-tokenizers, added/special tokens, `ignore_merges`, BOS from the post-processor. SentencePiece-style BPE with byte fallback (Gemma 3, Llama 2, Mistral). |
 | Share card | The desktop app draws your prompt with the base answer and yours side by side, as an image you save and post. |
@@ -319,9 +319,9 @@ code-signed yet.
 | Paid answers | `pythia serve <model> --price 10 --pay-to 0xWALLET` charges per answer in $PYTHIA on Robinhood Chain, paid straight to the author's wallet. The buyer gets an API key and an exact amount; the transfer that matches it activates the key. No account, no custody, no contract, and Pythia never sees a private key: it only reads the chain. `--token`, `--chain-id` and `--rpc` point it at any other ERC-20. The chain is read in the background, so a slow node never slows an answer; a payment made while the server was off is found when it comes back; one visitor can open 20 invoices an hour. The chat page keeps every key it was given and adds Robinhood Chain to a wallet that does not know it. Use `--public` behind an HTTPS tunnel. New in 0.6: start with small prices. |
 | X archive | `pythia train <model> twitter-archive.zip`, or drop the .zip into the desktop app: Pythia trains on your own posts, one per document. Only the post files (`tweets.js`, `note-tweet.js`) are opened, never the messages or the rest. Reposts, links, leading @names and repeats are left out. |
 | Training | LoRA on any of q/k/v/o/gate/up/down (default: all, r=16, alpha=32, PEFT initialisation), full fine-tuning, or training from scratch from a config. AdamW, cosine schedule with warmup, gradient clipping, held-out evaluation, best checkpoint kept. Plain text (blank-line or one-per-line documents) or JSONL `{"prompt", "completion"}` with loss on completions only. |
-| Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. |
+| Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. Large models, and plain ones in Q4_K_M, answer on the processor straight from the bytes of the file (see [A model larger than the memory](#a-model-larger-than-the-memory)); the others are brought to 4 or 6 bits at opening (see [Small models without a graphics card](#small-models-without-a-graphics-card)). |
 | Memory | Every layer's activations are kept when they fit the budget; otherwise each layer is recomputed during the backward pass (activation checkpointing). Cross-entropy is chunked, so logits never fill memory even with 150k-token vocabularies. |
-| Generation | KV cache, temperature, top-k, top-p, repetition penalty, streaming. |
+| Generation | KV cache, temperature, top-k, top-p, repetition penalty, streaming. On the processor the conversation is kept in 8 bits (the keys in full for models that do not normalize them), and tokens are guessed from the text itself and read together: the answer is the same, to the last bit, with or without. |
 | Export | PEFT `adapter_model.safetensors` + `adapter_config.json` (loads in `peft`; PEFT adapters also load in Pythia), merged Hugging Face checkpoint, GGUF (F16, F32, or Q8 / Q4 with `--weights q8|q4`) with tokenizer, rope factors and the Llama Q/K permutation. |
 | GPU | `crates/gpu`: 15 WGSL compute kernels on wgpu, so one code path covers NVIDIA, AMD, Intel and Apple through Vulkan, DirectX 12 and Metal. Frozen weights stored in f32, f16, Q8 or Q4 (blocks of 32 with an f16 scale) and unpacked inside the matrix kernel. LoRA training (AdamW, clipping, best checkpoint) and generation with a KV cache run on the card. `--gpu --weights f16\|q8\|q4\|f32`, or `PYTHIA_DEVICE=gpu`. |
 | Platforms | Native (Linux, macOS, Windows) with Rayon threads; desktop app (Tauri); WebAssembly with SIMD (2.3 MB). |
@@ -378,6 +378,9 @@ Everything in `tests/` runs against the real libraries. Last run: 26 December 20
 | **GPU backend** (Vulkan): loss, LoRA gradients and greedy generation on the same five layouts, f32 weights, vs PyTorch + PEFT | max relative error 3.0e-6 (30/30) |
 | GPU with f16, Q8 and Q4 weights vs the CPU engine on the same dequantized values | loss within 2e-8, gradients within 3.1e-6 (24/24) |
 | A LoRA training run on the GPU vs the same run on the CPU | identical loss curve to 4 decimals |
+| Mixtures of experts, plain (`qwen3_moe`) and with linear attention (`qwen3_5_moe`), small random models: logits and greedy generation vs Transformers 5.27 | max relative error 4.5e-5, identical tokens (`moe_check.py`) |
+| A plain model of 22 million weights, from a file in 4 bits and from weights in 16: against the same weights in full, with an adapter on, off, on again and merged | logits within 3% and 7%, and the same bits however the text is cut |
+| 4-bit files used in place: portable, AVX2, AVX-VNNI and AVX-512 kernels, any number of tokens read together, experts in memory or on the disk | the same logits, bit for bit |
 | Desktop app, end to end in the real window: download, open, add text, train (CPU and GPU Q4), generate, export adapter / merged / GGUF | passes (`--features selftest`) |
 
 What 4-bit costs, on the 3M demo model (held-out perplexity, `pythia eval`): f32 64.75, f16 64.75, Q8 64.78
@@ -391,6 +394,7 @@ python reference.py && python tokenizer_check.py && python export_check.py
 LLAMA_CPP=/path/to/llama.cpp/build/bin python gguf_check.py
 PYTHIA_DEVICE=gpu PYTHIA_WEIGHTS=f32 python reference.py   # the same checks on the GPU backend
 python sp_check.py GEMMA/tokenizer.json && python gemma_check.py GEMMA   # GEMMA: a folder with Gemma 3's tokenizer files
+LLAMA_CPP=/path/to/llama.cpp/build/bin python moe_check.py   # mixtures of experts, and 4-bit files used in place
 python gpu_quant_check.py                                   # f16 / Q8 / Q4 on the GPU vs the CPU
 TEMPLATES=/path/to/llama.cpp/models/templates python chat_check.py   # chat templates and training masks
 cargo test --release -p pythia-core --features parallel
@@ -418,6 +422,80 @@ is faster on large matrices alone but not yet on the whole step. Profile any run
 GPU numbers on consumer cards are not published yet: the GPU backend was validated here on a software
 Vulkan device (llvmpipe), which says nothing about speed. Small models (under ~50M weights) run faster on
 the CPU because each GPU dispatch has a fixed cost; the desktop app picks the CPU for them automatically.
+
+### Small models without a graphics card
+
+Pythia opens the same files as before, and nothing more is written to the disk. The 4-bit file the app downloads (Q4_0) keeps its own four bits in memory; weights in full are
+brought to 6. A taught AI goes the same way, with its lessons on or off, and learning still uses the weights in full.
+
+GitHub's runners (4 threads), AVX2 only, 29 December 2026, before and after in the same job, two rounds. Tokens a second, **reading / answering**:
+
+| | 512 tokens: before | after | 2,000 tokens: before | after | opens in | memory of its own |
+|---|---|---|---|---|---|---|
+| **Qwen3-1.7B**, 4-bit file | 69-70 / 18-19 | 175-176 / 36-38 | 63 / 15 | 136-138 / 31-32 | 3.4 → 0.9 s | 2.07 → 0.92 GB |
+| the same, taught | 69-73 / 18 | 165-171 / 33-35 | 62-65 / 14-15 | 130-139 / 28-31 | 3.4 → 0.9 s | 2.14 → 0.99 GB |
+| full weights | 69-73 / 19-20 | 137-138 / 30-31 | 63-64 / 15-16 | 111-115 / 26-27 | 4.3 → 4.4 s | 2.06 → 1.47 GB |
+| the same, taught | 69-72 / 18-19 | 122-133 / 24-28 | 63-64 / 12-15 | 103-109 / 23-25 | 4.2 → 4.7 s | 2.13 → 1.54 GB |
+| **Qwen2.5-0.5B**, 4-bit file | 121-123 / 34-36 | 333-336 / 59-60 | 101 / 28-29 | 231-234 / 51-52 | 1.4 → 0.9 s | 0.67 → 0.50 GB |
+| full weights | 122 / 34-35 | 258-260 / 53-54 | 100-101 / 27-28 | 191 / 45-47 | 1.4 → 1.7 s | 0.67 → 0.54 GB |
+
+The 1.7B ran on an AMD EPYC 9V45, the 0.5B on an Intel Xeon 8573C: compare within a line, not between the two models.
+
+What it costs, measured on 3,060 tokens of *Emma* (perplexity) and on a short chat (how far each word is from what the weights in full say, KL; `--example far`):
+
+| | perplexity: before | after | distance on a chat: before | after |
+|---|---|---|---|---|
+| Qwen3-1.7B, 4-bit file | 30.33 | 30.49 | 0.012 | 0.046 |
+| full weights | 29.26 | 29.43 | 0.010 | 0.023 |
+| Qwen2.5-0.5B, 4-bit file | 28.12 | 27.93 | 0.012 | 0.003 |
+| full weights | 25.07 | 25.13 | 0.011 | 0.026 |
+
+The two facts each model was taught came back word for word, before and after, from both kinds of files. Perplexity alone is not enough to judge this: an earlier version was within
+1.5% of it and still made a taught 0.5B repeat a name without end. Where the distance is larger than before, an answer at temperature 0 may be worded differently.
+`PYTHIA_BITS=8` keeps full weights closer (0.012 and 0.007) at about three quarters of the speed, and 5 bits were not kept: 2% of perplexity on the 0.5B. `PYTHIA_OLD=1` takes the older way.
+Gemma 3 and the browser still take it.
+
+### A model larger than the memory
+
+A mixture of experts is a large model of which each word uses a small part: Qwen3-30B-A3B has 6,144 experts and a word goes
+through 384 of them. Pythia answers on the processor straight from the 4-bit file (18.6 GB). The attention and the experts that are used most are
+kept in memory, the others are read from the disk when a word needs them, and the memory goes back when the conversation grows.
+
+```sh
+pythia chat Qwen/Qwen3-30B-A3B-Instruct-2507     # downloads 18.6 GB the first time; also in the list of `pythia` and of the app
+pythia chat Qwen/Qwen3.6-35B-A3B                 # 20.9 GB, linear attention
+```
+
+It takes 16 GB of memory, an SSD, and a processor with AVX2 (most PCs of the last ten years) or an ARM one. A computer with less than 11 GB is told so
+before the download. These models answer; they are not trained yet, and the graphics card is not used for them yet.
+
+Next to llama.cpp (commit 5c9cd37), on GitHub's runners (4 threads, 16 GB of memory), 28 and 29 December 2026: the same Q4_K_M file in the same job,
+turn by turn, both warm, made-up tokens as `llama-bench` does. Tokens a second, **reading / answering**, the range over the warm rounds. For llama.cpp each number is the best one
+over its settings (2 or 4 threads, repacked weights when the file fits), so the two of a cell can come from different settings. Its answers of the first pair start from an
+empty conversation, as its benchmark does; ours after the 512 tokens. On the EPYC 7763 it was tried with 4 threads only.
+
+| | after 512 tokens: Pythia | llama.cpp | after 1,484 tokens: Pythia | llama.cpp |
+|---|---|---|---|---|
+| **The file fits in memory** (Qwen3-16B-A3B, 9.75 GB) | | | | |
+| AMD EPYC 9V45 | 141-159 / 19-22 | 118-122 / 19-21 | 109-120 / 19-20 | 98-106 / 13-14 |
+| AMD EPYC 9V74 | 84-90 / 15-16 | 70-71 / 14-16 | 66-70 / 13-14 | 58-59 / 11-12 |
+| ARM Neoverse-N2 | 38-39 / **13** | 24 / **18** | 31-32 / 11 | 14 / 8 |
+| **It does not** (Qwen3-30B-A3B, 18.6 GB) | | | | |
+| AMD EPYC 9V45 | 144-152 / 20-21 | 91-96 / 15-16 | 104-115 / 18-20 | 75-92 / 12 |
+| Intel Xeon 8573C | 82-83 / 11-12 | 52-56 / 10 | 64 / 11 | 48-50 / 6-7 |
+| AMD EPYC 7763, AVX2 only | 50-52 / 13-14 | 28-30 / 11 | 42-43 / 13 | 28-29 / 6 |
+
+What the table says, also where it is not in our favour:
+
+- When the file fits and the conversation is short, both answer **at the same speed** on the two AMD machines: the memory sets it, not the engine. On ARM llama.cpp answers a short conversation about 40% faster.
+- The longer the conversation, the more ours gains: it is kept in 8 bits, with kernels made for it. llama.cpp's own 8-bit cache made its answers slower (6 to 10). Its answers after 1,484 tokens are with flash attention off on the EPYC 9V45 and 9V74, which costs it about a third of its reading speed; the other three rows were only measured with its default.
+- The first pass over a text is slower than the table, because the experts come from the disk: 10 to 17 tokens a second for 512 tokens, 22 to 52 for 1,484.
+- With less memory it still runs. EPYC 7763, 10 GB allowed: 12 tokens a second (llama.cpp: 3). 7 GB: 6 (llama.cpp: 2 to 6). On Windows, EPYC 9V45: 13 with 16 GB, 3 with 7 GB.
+- Since this table was made, more care for the few very large numbers of a chat costs these models some speed. On the EPYC 7763 the 16B went from 51 to 48 reading and from 14.2 to 13.4 answering; on the EPYC 9V74 the 30B went from 84 to 75 reading, its answers too uneven that day to tell.
+- Runners are servers. Nothing here was measured on a home PC, and a slow disk will show.
+
+The answers are as good as llama.cpp's from the same file: perplexity over 2,040 tokens of *Emma* 6.10 (llama.cpp: 6.21) for the 30B, over 5,100 tokens 13.80 (13.80) for the 16B, before the change above (over 2,040 tokens it took the 16B from 12.42 to 12.52).
+`cargo run --release -p pythia-core --features parallel --example speed -- FOLDER 512 64` measures yours.
 
 ## Build
 
@@ -494,7 +572,8 @@ chain: `python3 tests/app_check.py`. Small models come in 4 bits, a third of the
 ## Layout
 
 ```
-crates/core    the engine: gemm, safetensors, config, model (forward/backward), tokenizer, train, generate, export, gguf, io
+crates/core    the engine: gemm, safetensors, config, model (forward/backward), tokenizer, train, generate, export, gguf, io;
+               block, big, shelf, crew, delta: models used where they lie in their file
 crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training and generation on the GPU
 crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program

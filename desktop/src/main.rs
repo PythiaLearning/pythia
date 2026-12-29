@@ -48,13 +48,15 @@ impl Loaded {
     fn stops(&self) -> Vec<u32> { self.tpl.as_ref().map_or_else(|| self.m.cfg.eos.clone(), |t| t.stop_tokens(&self.tok, &self.m.cfg.eos)) }
     /// Put the weights where the answers will be computed.
     fn ready(&mut self, c: &Compute) -> Res<Dev> {
-        let dev = resolve(c, self.m.n_params());
+        let dev = if self.m.cfg.moe.is_some() { Dev::Cpu } else { resolve(c, self.m.n_params()) };
         match dev {
             Dev::Gpu(f) => if self.gpu.as_ref().map_or(true, |g| g.fmt != f) { self.off_gpu(); self.gpu = Some(GpuModel::new(&mut self.m, f)?) },
             Dev::Cpu => self.m.quicken()?,
         }
         Ok(dev)
     }
+    /// Where it answers, in words: a model larger than the free memory says how much of it is kept there.
+    fn place(&self, c: &Compute) -> String { if self.m.cfg.moe.is_none() { return dev_label(resolve(c, self.m.n_params())) } let d = dev_label(Dev::Cpu); self.m.at_hand().map_or(d.clone(), |s| format!("{d} · {s}")) }
     /// How many tokens the model holds at once there.
     fn context(&self, d: Dev) -> usize { match (d, &self.gpu) { (Dev::Gpu(_), Some(g)) => g.context(), _ => self.m.cfg.max_pos } }
 }
@@ -160,7 +162,7 @@ async fn set_compute(app: AppHandle, device: String, weights: String) -> Res<Str
 async fn warm(app: AppHandle) -> Res<String> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let mut g = st.lock(); let e = &mut *g;
-        e.cur.as_mut().ok_or("Open a model first.")?.ready(&e.compute).map(dev_label)
+        let l = e.cur.as_mut().ok_or("Open a model first.")?; l.ready(&e.compute)?; Ok(l.place(&e.compute))
     }).await
 }
 
@@ -195,14 +197,14 @@ fn list_models(app: AppHandle) -> Vec<Entry> {
 
 #[derive(Serialize)]
 struct ModelInfo { name: String, dir: String, arch: String, params: usize, layers: usize, dim: usize, heads: usize, kv_heads: usize, vocab: usize,
-    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, run: Option<String>, title: Option<String> }
+    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, /** to answer on the processor: bits, and what they take */ cpu_bits: u32, cpu_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, /** a mixture of experts: on the processor, and not taught yet */ moe: bool, run: Option<String>, title: Option<String> }
 
 fn info(l: &Loaded, c: &Compute) -> ModelInfo {
     let m = &l.m; let p = m.n_params();
     let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
     ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
-        heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
-        recommended: auto_format(p).tag().into(), device: dev_label(resolve(c, p)), adapter: l.trained, chat: l.tpl.is_some(),
+        heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6, cpu_bits: m.kept().0, cpu_mb: m.kept().1 as f64 / 1e6,
+        recommended: auto_format(p).tag().into(), device: l.place(c), adapter: l.trained, chat: l.tpl.is_some(), moe: m.cfg.moe.is_some(),
         run: l.run.as_ref().map(|r| r.to_string_lossy().into()), title: l.title.clone() }
 }
 
@@ -235,6 +237,7 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
         let st = app.state::<St>(); if st.getting.load(Ordering::SeqCst) { return Err("Another model is still on its way.".into()) } let _b = Busy::take(&st.getting)?; st.enough.store(false, Ordering::SeqCst);
         let repo = repo.trim().trim_matches('/').to_string();
         if repo.split('/').count() != 2 || repo.contains("..") { return Err("Use the form organisation/model, for example Qwen/Qwen2.5-0.5B-Instruct.".into()) }
+        io::room_for(&repo)?;
         let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into());
         let out = models_dir(&app).join(repo.replace('/', "--")); fs::create_dir_all(&out).map_err(|e| e.to_string())?;
         let from = |url: String, f: &str, required: bool| -> Res<bool> {
@@ -381,7 +384,7 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; st.stop.store(false, Ordering::SeqCst);
         let mut guard = st.lock(); let e = &mut *guard;
-        let l = e.cur.as_mut().ok_or("Open a model first.")?;
+        let l = e.cur.as_mut().ok_or("Open a model first.")?; l.m.can_learn()?;
         if e.data.is_empty() { return Err("Add some text to learn from first.".into()) }
         let (data, held) = build_data(&l.tok, l.tpl.as_ref(), eos_of(&l.m, &l.tok), &e.data)?;
         // a handful of answers to get right is another job than learning from a body of text
@@ -469,7 +472,7 @@ async fn generate_text(app: AppHandle, opts: GenOpts) -> Res<String> {
         };
         let ctx = l.context(dev);
         let room = ctx.saturating_sub(ids.len() + 1); if room == 0 { return Err("The prompt is longer than the model's context.".into()) }
-        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: 1.1 };
+        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: l.m.held_back() };
         let tok = &l.tok; let stop = &st.stop; let mut acc: Vec<u32> = vec![];
         let mut on = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true); if !txt.ends_with('\u{FFFD}') { app.emit("gen", json!({"id": opts.id, "text": txt})).ok(); } !stop.load(Ordering::SeqCst) };
         let max = opts.max.min(room);
