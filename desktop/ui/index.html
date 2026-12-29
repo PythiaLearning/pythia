@@ -26,6 +26,7 @@
   <main class="flush">
     <!-- THE CHAT: talking, 3D and tokens in one place -->
     <section class="view chat on fresh" id="v-chat">
+      <div class="drophere" id="dropHere" hidden><div><b>Drop it here</b><span>and ask about it. It stays on this computer.</span></div></div>
       <header class="top">
         <button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false"><b id="whoName">Your AI</b><small id="whoSub">none yet</small></button>
         <div class="seg" id="sideSeg" role="group" aria-label="Which version answers" hidden><button type="button" data-s="mine" aria-pressed="true">Yours</button><button type="button" data-s="base" aria-pressed="false">Before training</button></div>
@@ -43,8 +44,8 @@
       <div class="thread" id="thread"><div id="flow"></div><iframe id="eye" title="The 3D scene" hidden></iframe></div>
       <div class="foot">
         <div class="lessonbar" id="lessonBar" hidden><i id="lessonFill"></i><span id="lessonText"></span><form id="lessonName" hidden><input class="field" id="lessonAs" maxlength="60" placeholder="Its name" spellcheck="false" autocomplete="off" aria-label="Its name"><button class="btn sm">Name it</button></form><button type="button" class="btn sm hot" id="lessonGo">Teach it</button><button type="button" class="btn sm ghost" id="lessonStop" hidden>Stop</button><button type="button" class="btn sm" id="lessonAsk" hidden>Ask it again</button></div>
-        <form class="ask" id="ask"><textarea id="say" rows="1" placeholder="Ask anything" aria-label="Your message"></textarea>
-          <div class="tools"><button type="button" class="tog" id="to3d" aria-pressed="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3z"/><path d="M3.8 6.4L10 10l6.2-3.6M10 10v7.2"/></svg>3D scene</button><span class="hint" id="askHint"></span><span class="gap"></span><button class="send" id="sendBtn" aria-label="Send"><svg class="ic" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.6M5 9.4l5-5 5 5"/></svg></button><button type="button" class="send" id="haltBtn" aria-label="Stop" hidden><i></i></button></div></form>
+        <form class="ask" id="ask"><div class="docs" id="docs" hidden></div><textarea id="say" rows="1" placeholder="Ask anything" aria-label="Your message"></textarea>
+          <div class="tools"><button type="button" class="tog bare" id="addDoc" aria-label="Add a document" title="Add a document"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.8 9.3l-6 6a3.6 3.6 0 0 1-5.1-5.1l6.5-6.5a2.4 2.4 0 0 1 3.4 3.4l-6.4 6.4a1.2 1.2 0 0 1-1.7-1.7l5.5-5.5"/></svg></button><button type="button" class="tog" id="to3d" aria-pressed="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3z"/><path d="M3.8 6.4L10 10l6.2-3.6M10 10v7.2"/></svg>3D scene</button><span class="hint" id="askHint"></span><span class="gap"></span><button class="send" id="sendBtn" aria-label="Send"><svg class="ic" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.6M5 9.4l5-5 5 5"/></svg></button><button type="button" class="send" id="haltBtn" aria-label="Stop" hidden><i></i></button></div></form>
         <div class="ex" id="ideas"></div>
       </div>
     </section>
@@ -248,6 +249,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
 <script src="app.js"></script>
 <script src="here.js"></script>
 <script src="chat.js"></script>
+<script src="read.js"></script>
 <script src="share.js"></script>
 <script src="coin.js"></script>
 <script src="around.js"></script>

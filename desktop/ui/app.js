@@ -1,7 +1,7 @@
 'use strict';
 const T = window.__TAURI__;
 /** The model getting ready in the background: what needs it waits for its turn. */
-let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open'.split(' '));
+let warming = null; const NEEDS = new Set('rename_run chat generate_text train set_compute open_model add_data clear_data add_lessons export_model pc_test share_ready share_start share_file share_open read_ahead'.split(' '));
 const invoke = async (c, a) => { while (warming && NEEDS.has(c)) await warming; return T.core.invoke(c, a); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -146,7 +146,7 @@ async function getModel(repo) {
   Object.assign(D, { on: repo, want: repo, open: false, file: '', done: 0, total: 0, t0: 0, err: '' }); shelf(); paintGet(); who(); paintThread();
   const dir = await invoke('download_model', { repo }).catch(e => { D.err = /^Download stopped/.test(e) ? '' : String(e); return null; });
   let m = null; if (dir) { D.open = true; paintGet(); await listModels(); while (C.live || C.learning) await new Promise(r => setTimeout(r, 300)); m = await openModel(dir); if (!m) D.err = 'It is here, but it could not be opened.'; } D.on = null; if (m) D.want = '';
-  shelf(); paintGet(); if (m) { $('dlmsg').className = 'msg ok'; $('dlmsg').textContent = nice(repo) + ' is here.'; } who(); paintThread(true); if (m) owed(); return m;
+  shelf(); paintGet(); if (m) { $('dlmsg').className = 'msg ok'; $('dlmsg').textContent = nice(repo) + ' is here.'; } who(); paintThread(true); if (m) owed(); Docs.ahead(); return m;
 }
 $('dl').onclick = () => getModel($('repo').value); $('dlAgain').onclick = () => getModel(D.want);
 
@@ -163,12 +163,13 @@ async function addPaths(paths) { const mine = (paths || []).find(p => /\.pythia$
 $('addFiles').onclick = async () => { const p = await T.dialog.open({ multiple: true, title: 'Text to learn from', filters: [{ name: 'Text', extensions: ['txt', 'md', 'jsonl', 'csv', 'json', 'zip', 'js'] }] }); addPaths(Array.isArray(p) ? p : p ? [p] : []); };
 $('addText').onclick = async () => { const t = $('paste').value; if (!t.trim()) return; const d = await invoke('add_data', { paths: [], text: t }).catch(fail); if (d) { $('paste').value = ''; showData(d); } };
 $('clearData').onclick = async () => showData(await invoke('clear_data').catch(fail));
-T.webview.getCurrentWebview().onDragDropEvent(e => {
-  const p = e.payload; const z = $('drop');
-  if (p.type === 'enter' || p.type === 'over') { z.classList.add('over'); if (p.type === 'enter' && go.at !== 'teach' && !(p.paths || []).some(x => /\.pythia$/i.test(x))) go('teach'); }
-  else if (p.type === 'drop') { z.classList.remove('over'); addPaths(p.paths); }
-  else z.classList.remove('over');
-});
+/** A file over the window: text to learn from on the page that teaches, a document to ask about everywhere else. An archive or a list of examples is always for teaching. */
+function dropped(e) {
+  const p = e.payload, z = $('drop'), h = $('dropHere'), l = p.paths || []; if (p.type === 'over') return;
+  const own = l.some(x => /\.pythia$/i.test(x)), teach = go.at === 'teach' || l.length > 0 && l.every(x => /\.(zip|jsonl)$/i.test(x)); z.classList.toggle('over', p.type === 'enter' && teach); h.hidden = !(p.type === 'enter' && !teach && !own);
+  if (p.type === 'enter') { if (teach && go.at !== 'teach') go('teach'); if (!teach && !own && go.at !== 'chat') go('chat'); } if (p.type === 'drop') return teach || own ? addPaths(l) : Docs.add(l);
+}
+T.webview.getCurrentWebview().onDragDropEvent(dropped);
 
 // ---------- training ----------
 $('effort').querySelectorAll('button').forEach(b => b.onclick = () => { seg('effort', 's', b.dataset.s); $('oSteps').value = b.dataset.s; });

@@ -81,14 +81,21 @@ pub fn stem(w: &str) -> &str {
     if !w.is_ascii() || w.len() < 4 || w.as_bytes()[0].is_ascii_digit() { return w } let mut r = w; for (l, n) in [(&LONG[..], 3), (&SHORT[..], 3)] { if let Some(x) = l.iter().find_map(|s| r.strip_suffix(s).filter(|x| x.len() >= n)) { r = x; if x.len() > 4 && l.len() == SHORT.len() { if let Some(y) = ["e", "s", "i"].iter().find_map(|s| x.strip_suffix(s)) { r = y } } } }
     let b = r.as_bytes(); if b.len() > 3 && b[b.len() - 1] == b[b.len() - 2] && !matches!(b[b.len() - 1], b's' | b'e' | b'o') { r = &r[..r.len() - 1] } r
 }
-/// Words that say nothing of what is asked, in English, French, Spanish, German, Italian and Portuguese.
-pub(crate) fn dull(w: &str) -> bool {
-    static D: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
-    D.get_or_init(|| "a about after all also am an and any are as at be been before but by can could did do does for from had has have he her his how i if in into is it its just like many me more most much my no not of on one or our out over own please she should so some such t s tell than that the their them then there these they this those to under up us was we were what when where which who whom whose why will with would you your document file text say says said mean means give explain
-        au aux avec ce ces cet cette ceci cela c d dans de des du elle elles en est et etait eu fait faire faut il ils j je l la le les leur leurs lui m ma mais me mes mon n ne nos notre nous on ont ou par pas peut peux plus pour qu quand que quel quelle quelles quels qui quoi sa sans se ses si son sont sous sur ta te tes toi ton tu un une vos votre vous y a ai as combien comment pourquoi dit selon fichier texte
-        al algo como con cual cuales cuando cuanto cuanta cuantos cuantas de del desde donde el ella ellos en entre era es esa ese eso esta estan este esto fue ha han hay la las lo los mas mi muy no nos o para pero por porque puede puedo que quien quienes se ser si sin sobre son su sus tiene un una uno y ya
-        aber als am an auch auf aus bei bin bis das dass dem den der des die diese dieser dieses doch du ein eine einem einen einer eines er es fur hat haben ich ihr ihre im in ist kann konnen man mein mit muss nach nicht noch nur oder sein seine sich sie sind so uber um und uns unter von vom vor wann war waren warum was welche welcher welches wenn wer werden wie wieviel wird wo wurde wurden zu zum zur
-        che chi ci come cosa cui da dal dalla dei del della delle di dove e gli ho il io lo ma nel nella non per perche piu quale quali quanto quando questa questo sono su sua suo un uma um os ou das dos ao na nas no nos onde quais qual foi sao seu sua pelo pela em com nao".split_ascii_whitespace().collect()).contains(w)
+/// The words every sentence has, which say nothing of what is asked, and tell the language it is asked in.
+const DULL: [(&str, &str); 7] = [
+    ("", "document documents file files text pdf page pages"),
+    ("English", "a about after all also am an and any are as at be been before but by can could did do does for from had has have he her him his how i if in into is it its just like many me more most much my no not of on or our out over please she should so some such t s tell than that the their them then there these they this those to under up us was we were what when where which who whom whose why will with would you your say says said mean means give explain"),
+    ("French", "au aux avec ce ces cet cette ceci cela c d dans de des du elle elles en est et etait eu fait faire faut il ils j je l la le les leur leurs lui m ma mais me mes mon n ne nos notre nous on ont ou par pas peut peux plus pour puis qu quand que quel quelle quelles quels qui quoi sa sans se ses si son sont sous sur ta te tes toi ton tu un une vos votre vous y a ai as combien comment pourquoi dois dit selon fichier texte"),
+    ("Spanish", "al algo como con cual cuales cuando cuanto cuanta cuantos cuantas de del desde donde el ella ellos en entre era es esa ese eso esta estan este esto fue ha han hay la las lo los mas mi muy no nos o para pero por porque puede puedo que quien quienes se ser si sin sobre son su sus tiene un una uno y ya"),
+    ("German", "aber als am an auch auf aus bei bin bis das dass dem den der des die diese dieser dieses doch du ein eine einem einen einer eines er es fur hat haben ich ihr ihre im in ist kann konnen man mein mit muss nach nicht noch nur oder sein seine sich sie sind so uber um und uns unter von vom vor wann war waren warum was welche welcher welches wenn wer werden wie wieviel wird wo wurde wurden zu zum zur"),
+    ("Italian", "che chi ci come cosa cui da dal dalla dei del della delle di dove e gli ha ho il io in la lo ma mi nel nella non per perche piu puo quale quali quando quanto questa questo se si sono su sua suo un una"),
+    ("Portuguese", "a as ao aos com como da das de do dos e ele ela em essa esse esta este eu foi isso mais mas meu na nas no nos nao o os ou onde para pela pelo por posso qual quais quando quanto quantos que quem sao se sem ser seu sua um uma"),
+];
+pub(crate) fn dull(w: &str) -> bool { static D: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new(); D.get_or_init(|| DULL.iter().flat_map(|l| l.1.split_ascii_whitespace()).collect()).contains(w) }
+/// The language of a sentence, from its small words. None when they do not say.
+pub fn tongue(t: &str) -> Option<&'static str> {
+    let w = fold(&t.chars().take(4000).collect::<String>()); let mut n: Vec<(usize, &str)> = DULL[1..].iter().map(|(l, d)| { let d: HashSet<&str> = d.split_ascii_whitespace().collect(); (w.iter().filter(|w| d.contains(&w[..])).count(), *l) }).collect(); n.sort_by(|a, b| b.0.cmp(&a.0)); let low = t.to_lowercase();
+    if n[0].0 == n[1].0 || n[0].0 * 10 < n[1].0 * 11 { for (l, cs) in [("French", "çœêèùàî"), ("Spanish", "ñ¿¡"), ("German", "ßäöü"), ("Portuguese", "ãõ")] { if low.contains(|c| cs.contains(c)) && n.iter().any(|x| x.1 == l && x.0 >= n[0].0.saturating_sub(1)) { return Some(l) } } } if n[0].0 == 0 || n[0].0 == n[1].0 { None } else { Some(n[0].1) }
 }
 fn pieces(w: &str) -> impl Iterator<Item = String> + '_ { let c: Vec<char> = if w.chars().count() > 4 { format!("_{w}").chars().collect() } else { vec![] }; (0..c.len().saturating_sub(4)).map(move |i| c[i..i + 5].iter().collect()) }
 
@@ -118,6 +125,26 @@ impl Library {
         let ids: Vec<Option<u32>> = q.iter().map(|w| if dull(w) { None } else { self.ids.get(stem(w)).copied() }).collect(); let mut pairs: Vec<(u32, u32)> = vec![]; let mut last = None; for i in ids { if let Some(i) = i { if let Some(l) = last { pairs.push((l, i)) } last = Some(i) } }
         if t.near > 0.0 && !pairs.is_empty() { for (i, o) in self.order.iter().enumerate() { if s[i] == 0.0 { continue } for (a, b) in &pairs { let hit = o.iter().enumerate().any(|(k, x)| x == a && o[k + 1..o.len().min(k + 5)].contains(b)); if hit { s[i] += t.near } } } } s
     }
+    /// The words of a question that are nowhere in the documents, as they were written: nobody has to guess that a lease does
+    /// not speak of a swimming pool. Nothing when the question is in another language than the documents.
+    pub fn absent(&self, question: &str) -> Vec<String> {
+        // words that anybody uses to ask, and that a document has no reason to use
+        const ASK: &str = " get gets got go goes going come comes back call called calls find know need needs want use used make makes made put take takes lose lost happen happens happened allowed long much way thing things keep bring look like happens cost costs exactly really still ever even first last new old good bad best possible important allowed mentioned about happen total number numbers amount name names person people someone anyone everything something anything question questions answer answers information details talk talks write written wrote author title avoir aller venir trouver savoir besoin utiliser prendre donner mettre passe passer arrive arrive-t-il droit coute chose choses nom noms personne montant nombre total question reponse parle ecrit auteur titre dernier premier nouveau important hacer tener poder venir encontrar saber necesito usar cosa cosas nombre persona numero total pregunta machen bekommen brauche finden wissen nehmen geben name person zahl frage passiert kostet ";
+        let ws: Vec<(usize, usize, String)> = spans(question).into_iter().filter(|w| !dull(&w.2) && !ASK.contains(&format!(" {} ", w.2)) && (w.2.len() > 2 || w.2.starts_with(|c: char| c.is_ascii_digit()))).collect(); let told = |w: &str| { if self.words.contains_key(stem(w)) || self.words.contains_key(&format!("={w}")) { return true } let g: Vec<String> = pieces(w).collect(); let hit = g.iter().filter(|g| self.words.contains_key(&format!("~{g}"))).count(); !g.is_empty() && hit * 10 >= g.len() * 6 };
+        let no: Vec<&(usize, usize, String)> = ws.iter().filter(|w| !told(&w.2)).collect(); if no.is_empty() { return vec![] } let here: String = self.all.iter().take(6).map(|p| &p.text[..]).collect::<Vec<_>>().join(" "); if let (Some(a), Some(b)) = (tongue(question), tongue(&here)) { if a != b { return vec![] } }
+        // words side by side make one: "swimming pool"
+        let mut o: Vec<(usize, usize)> = vec![]; for w in no { match o.last_mut() { Some(l) if question[l.1..w.0].chars().all(|c| c == ' ' || c == '-') => l.1 = w.1, _ => o.push((w.0, w.1)) } } o.into_iter().map(|(a, b)| question[a..b].to_string()).collect()
+    }
     /// The passages from the best to the worst, without those that have nothing in common with the question.
     pub fn best(&self, question: &str, before: &str) -> Vec<(usize, f32)> { let s = self.score(question, before); let mut v: Vec<(usize, f32)> = s.into_iter().enumerate().filter(|x| x.1 > 0.0).collect(); v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))); v }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn languages() {
+        for (t, l) in [("When can I leave?", "English"), ("Quand puis-je partir ?", "French"), ("Quel est le montant du loyer ?", "French"), ("¿Cuándo puedo irme?", "Spanish"), ("Wann kann ich ausziehen?", "German"), ("Quanto devo pagare per l'affitto e quando?", "Italian"), ("Quando posso sair e quanto tenho de pagar?", "Portuguese"), ("Y a-t-il un balcon ?", "French")] { assert_eq!(tongue(t), Some(l), "{t}") }
+        assert_eq!(tongue("BSkyB 2007"), None);
+    }
 }
