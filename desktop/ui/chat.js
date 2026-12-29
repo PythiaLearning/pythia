@@ -38,7 +38,8 @@ function md(src) {
       while (i < L.length && !/^\s*```\s*$/.test(L[i])) body.push(L[i++]);
       i++; out.push(`<div class="code"><button type="button" data-copy>Copy</button><pre>${esc(body.join('\n'))}</pre></div>`); continue;
     }
-    if ((m = /^(#{1,4})\s+(.*)$/.exec(l))) { flush(); close(); out.push(`<h4>${inline(m[2])}</h4>`); }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); close(); out.push('<hr>'); }
+    else if ((m = /^(#{1,4})\s+(.*)$/.exec(l))) { flush(); close(); out.push(`<h4>${inline(m[2])}</h4>`); }
     else if ((m = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(l))) {
       flush(); const t = m[1] ? 'ol' : 'ul'; if (list !== t) { close(); out.push(t === 'ol' ? `<ol start="${+m[1]}">` : '<ul>'); list = t; } out.push(`<li>${inline(m[2])}</li>`);
     }
