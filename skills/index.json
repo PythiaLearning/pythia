@@ -1,0 +1,33 @@
+{
+  "pythia": "skills",
+  "skills": [
+    {
+      "file": "pythia-handbook.skill.json",
+      "name": "Pythia handbook",
+      "by": "Pythia",
+      "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
+      "lessons": 25
+    },
+    {
+      "file": "on-chain-words.skill.json",
+      "name": "On-chain words",
+      "by": "Pythia",
+      "about": "25 words of on-chain finance, each in one plain sentence. No advice, only what the words mean.",
+      "lessons": 25
+    },
+    {
+      "file": "patient-teacher.skill.json",
+      "name": "Patient teacher",
+      "by": "Pythia",
+      "about": "Explains things the way a patient teacher does: a picture from daily life, then the idea in short words, then one question to see if it is clear.",
+      "lessons": 25
+    },
+    {
+      "file": "chess-openings.skill.json",
+      "name": "Chess openings",
+      "by": "Pythia",
+      "about": "The names and first moves of 25 chess openings, and the idea behind each one.",
+      "lessons": 25
+    }
+  ]
+}

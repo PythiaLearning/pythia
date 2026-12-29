@@ -14,6 +14,7 @@
     <nav class="steps" aria-label="What to do">
       <button type="button" class="step" data-v="studio" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3z"/><path d="M3.8 6.4L10 10l6.2-3.6M10 10v7.2"/></svg><span>Make it in 3D</span></button>
       <button type="button" class="step" data-v="tokens" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.4"/><path d="M13.2 13.2l4 4"/></svg><span>Check a token</span></button>
+      <button type="button" class="step" data-v="skills" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.4A1.8 1.8 0 0 1 5.8 2.6H16v12.2H5.8A1.8 1.8 0 0 0 4 16.6z"/><path d="M4 16.6a1.8 1.8 0 0 0 1.8 1.8H16v-3.6M12.4 2.6v5.2l-1.7-1.3L9 7.8V2.6"/></svg><span>Skills</span></button>
       <button type="button" class="step" data-v="net" aria-current="false"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.2"/><circle cx="3.8" cy="4.6" r="1.5"/><circle cx="16.2" cy="5.4" r="1.5"/><circle cx="5.4" cy="16.2" r="1.5"/><path d="M4.9 5.6l3.4 2.9M15 6.2l-3.2 2.4M6.3 15l2.4-3.3"/></svg><span>The network</span></button>
     </nav>
     <div class="threads" id="threads"></div>
@@ -182,6 +183,15 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
       </div>
     </section>
 
+    <!-- SKILLS -->
+    <section class="view" id="v-skills">
+      <div class="head"><div><h1>Skills</h1><p id="slIntro"></p></div><button type="button" class="btn ghost" id="slMake">Make one</button></div>
+      <div class="card slhas" id="slHasCard" hidden><h2 id="slHasT"></h2><div class="mlist" id="slHas"></div></div>
+      <div class="slcards" id="slShelf"></div>
+      <form class="row slfrom" id="slFrom"><input class="field" id="slUrl" placeholder="Or paste the link of a skill on GitHub" spellcheck="false" autocomplete="off" aria-label="The link of a skill on GitHub"><button class="btn ghost">Open it</button><button type="button" class="btn ghost" id="slFile">Open a file…</button></form>
+      <p class="msg err" id="slMsg" role="status"></p>
+    </section>
+
     <!-- THE NETWORK -->
     <section class="view" id="v-net">
       <div class="head"><div><h1>The network</h1><p>AIs that people share from their own computers, right now. Pick one and talk to it.</p></div><button type="button" class="btn" id="netMine">Put yours here</button></div>
@@ -243,6 +253,13 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
     <button type="button" class="lnk" id="shStop">Stop sharing</button>
   </div>
 </div></div>
+<div class="sheet" id="slSheet" role="dialog" aria-modal="true" aria-labelledby="slTitle" hidden><div class="sh wide">
+  <button type="button" class="shx" id="slX" aria-label="Close">×</button><h2 id="slTitle"></h2><p class="mid" id="slSub"></p>
+  <div id="slBody"></div>
+  <div class="slrun" id="slRun" hidden><div class="bar"><i id="slBar"></i></div><p class="mid num" id="slWhen" role="status"></p></div>
+  <p class="msg err" id="slErr" role="alert"></p>
+  <div class="row slact" id="slAct"></div>
+</div></div>
 <div id="toast" role="status"></div>
 <script src="card.js"></script>
 <script src="skins.js"></script>
@@ -253,6 +270,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
 <script src="share.js"></script>
 <script src="coin.js"></script>
 <script src="around.js"></script>
+<script src="skills.js"></script>
 <script src="supply.js"></script>
 <script src="film.js"></script>
 <script src="tokens.js"></script>
