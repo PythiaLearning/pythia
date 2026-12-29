@@ -14,7 +14,7 @@ fn dir_of(app: &AppHandle, chat: &str) -> Res<PathBuf> { if ours(chat) { Ok(data
 pub fn forget(app: &AppHandle, chat: &str) { if let Ok(d) = dir_of(app, chat) { fs::remove_dir_all(d).ok(); } }
 /// Documents whose chat was never kept: the app was closed before anything was asked.
 fn sweep(app: &AppHandle) {
-    for e in fs::read_dir(data_dir(app).join("read")).into_iter().flatten().flatten() { let id = e.file_name().to_string_lossy().to_string(); let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(false, |t| t.as_secs() > 86_400); if old && !data_dir(app).join("chats").join(format!("{id}.json")).exists() { fs::remove_dir_all(e.path()).ok(); } }
+    for e in fs::read_dir(data_dir(app).join("read")).into_iter().flatten().flatten() { let id = e.file_name().to_string_lossy().to_string(); let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t.as_secs() > 86_400); if old && !data_dir(app).join("chats").join(format!("{id}.json")).exists() { fs::remove_dir_all(e.path()).ok(); } }
 }
 
 /// Open a document for a chat. It does not wait for the model: an answer can go on meanwhile.

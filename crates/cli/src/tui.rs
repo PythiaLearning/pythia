@@ -413,7 +413,7 @@ impl App {
     }
 }
 /// A file dropped on a terminal arrives as its path, typed.
-fn dropped(s: &str) -> bool { let t = s.trim().trim_matches(['"', '\'']).replace("\\ ", " "); let p = std::path::Path::new(&t); t.len() < 1000 && t.contains(['/', '\\']) && !t.contains('\n') && p.extension().map_or(false, |e| pythia_read::EXTENSIONS.contains(&&*e.to_string_lossy().to_lowercase())) && p.is_file() }
+fn dropped(s: &str) -> bool { let t = s.trim().trim_matches(['"', '\'']).replace("\\ ", " "); let p = std::path::Path::new(&t); t.len() < 1000 && t.contains(['/', '\\']) && !t.contains('\n') && p.extension().is_some_and(|e| pythia_read::EXTENSIONS.contains(&&*e.to_string_lossy().to_lowercase())) && p.is_file() }
 fn wrap(t: &str, w: usize) -> Vec<String> {
     let mut o = vec![]; for raw in t.split('\n') { let mut l = String::new(); for word in raw.split(' ') { let mut word = word.to_string(); if !l.is_empty() && l.width() + 1 + word.width() > w { o.push(std::mem::take(&mut l)) } if !l.is_empty() { l.push(' ') } while word.width() > w { let mut k = 0; let mut n = 0; for c in word.chars() { if n + c.width().unwrap_or(0) > w { break } n += c.width().unwrap_or(0); k += c.len_utf8() } if k == 0 { break } o.push(word[..k].into()); word = word[k..].into() } l.push_str(&word) } o.push(l) } o
 }

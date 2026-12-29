@@ -3,14 +3,17 @@ on:
   push:
     branches: [lab-read]
 jobs:
-  shots:
+  ask:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [q17, q05]
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb webp
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pythia-desktop --features selftest
-      - run: bash lab/get.sh q17
-      - run: bash lab/shots.sh
+      - run: cargo build --release -p pythia-read --examples
+      - run: bash lab/get.sh ${{ matrix.model }}
+      - run: bash lab/run.sh ${{ matrix.model }}
