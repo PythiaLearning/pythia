@@ -2,7 +2,7 @@
 //! mixture of experts only the few that a word goes through are read. What was said before is kept in bytes.
 //!
 //! Nothing here depends on how many tokens are read at once: a prompt read whole, or word by word, gives the same bits.
-use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, model::{Model, Tables}, safetensors::StFile, util::*, Res};
+use crate::{block::{self, Fmt, Kind, Mat, X}, config::Moe, delta, model::{Lin, Model, Tables}, safetensors::StFile, util::*, Res};
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))] use crate::shelf::{self, Part, Shelf};
 
@@ -152,7 +152,7 @@ impl Big {
                 if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); o.copy_within(k * w.out.inp.., 0); x.truncate(last * d); o.truncate(last * w.out.inp); n = last; p0 += k }
                 xq.set(self.kind, &o, n, w.out.inp); self.mul(&[(w.out.w, SPtr(y.as_mut_ptr()))], &xq, &all[..n]);
             } else {
-            self.mul(&[(ly.q.w, if gated { SPtr(q2.as_mut_ptr()) } else { pq }), (ly.k.w, pk), (ly.v.w, SPtr(v.as_mut_ptr()))], &xq, &all);
+            self.mul(&[(ly.q.w, if gated { SPtr(q2.as_mut_ptr()) } else { pq }), (ly.k.w, pk), (ly.v.w, SPtr(v.as_mut_ptr()))], &xq, &all); self.adapt(m, &ly.q, &y, n, &mut q); self.adapt(m, &ly.k, &y, n, &mut k); self.adapt(m, &ly.v, &y, n, &mut v);
             // half of what the first matrix gives is a gate on the answer of each head
             if gated { for (r, t) in q2[..2 * n * qd].chunks_exact(2 * hd).enumerate() { q[r * hd..(r + 1) * hd].copy_from_slice(&t[..hd]) } }
             for (l, y) in [(&ly.q, &mut q), (&ly.k, &mut k), (&ly.v, &mut v)] { if let Some(b) = l.b { for r in y.chunks_exact_mut(l.out) { add(r, &m.p[b]) } } }
@@ -170,21 +170,27 @@ impl Big {
                     // SAFETY: each group of heads of each token has its own place
                     for (r, to) in to.chunks_exact(hd).enumerate() { unsafe { po.slice((i0 + r / heads) * qd + (g * rep + 4 * f + r % heads) * hd, hd) }.copy_from_slice(to) } }) }
             if gated { for (o, t) in o[..n * qd].chunks_exact_mut(hd).zip(q2.chunks_exact(2 * hd)) { gate(o, &t[hd..]) } }
-            xq.set(self.kind, &o, n, qd); self.mul(&[(ly.o.w, SPtr(y.as_mut_ptr()))], &xq, &all[..n]); if let Some(b) = ly.o.b { for r in y.chunks_exact_mut(d) { add(r, &m.p[b]) } }
+            xq.set(self.kind, &o, n, qd); self.mul(&[(ly.o.w, SPtr(y.as_mut_ptr()))], &xq, &all[..n]); self.adapt(m, &ly.o, &o, n, &mut y); if let Some(b) = ly.o.b { for r in y.chunks_exact_mut(d) { add(r, &m.p[b]) } }
             }
             let (py, px) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr())); xq.room(n, d);
             each(n, &|i| unsafe { let (x, y) = (px.slice(i * d, d), py.slice(i * d, d)); add(x, y); norm(x, &m.p[ly.n2], cfg.eps, y); xq.put(self.kind, i, y) });
-            match cfg.experts(li) { Some(e) => { self.experts(m, e, li, &y[..n * d], &xq, n, &mut x); if let Some(e) = &ly.shared { let (mut z, px) = (vec![0f32; n * d], SPtr(x.as_mut_ptr())); self.plain([e.g.w, e.u.w, e.d.w], e.g.out, &xq, &all[..n], &mut z); each(n, &|i| more(unsafe { px.slice(i * d, d) }, &z[i * d..i * d + d], one(&y[i * d..i * d + d], &m.p[e.on]))) } } None => {
-                let mut z = vec![0f32; n * d]; self.plain([ly.g.w, ly.u.w, ly.d.w], cfg.ffn, &xq, &all[..n], &mut z); add(&mut x, &z)
+            match cfg.experts(li) { Some(e) => { self.experts(m, e, li, &y[..n * d], &xq, n, &mut x); if let Some(e) = &ly.shared { let (mut z, px) = (vec![0f32; n * d], SPtr(x.as_mut_ptr())); self.plain(m, [&e.g, &e.u, &e.d], &y, &xq, &all[..n], &mut z); each(n, &|i| more(unsafe { px.slice(i * d, d) }, &z[i * d..i * d + d], one(&y[i * d..i * d + d], &m.p[e.on]))) } } None => {
+                let mut z = vec![0f32; n * d]; self.plain(m, [&ly.g, &ly.u, &ly.d], &y, &xq, &all[..n], &mut z); add(&mut x, &z)
             } }
         }
         let mut y = vec![0f32; last * d]; for i in 0..last { norm(&x[i * d..i * d + d], &m.p[m.norm], cfg.eps, &mut y[i * d..i * d + d]) }
         let mut lg = vec![0f32; last * cfg.vocab]; xq.set(self.kind, &y, last, d); self.mul(&[(m.head.unwrap_or(m.embed), SPtr(lg.as_mut_ptr()))], &xq, &all[..last]); lg
     }
+    /// What an adapter adds to a matrix: y += scale (x A) B, the same way for one token or many.
+    fn adapt(&self, m: &Model, l: &Lin, x: &[f32], n: usize, y: &mut [f32]) {
+        let (Some(a), Some(b), true) = (l.la, l.lb, m.lora_on) else { return }; let (a, b, r, s) = (&m.p[a], &m.p[b], m.lora_r, m.lora_scale); let py = SPtr(y.as_mut_ptr());
+        rows(n, 8, |i, j| { let k = j - i; let mut u = vec![0f32; k * r]; dots(&x[i * l.inp..j * l.inp], a, l.inp, &mut u); let mut o = vec![0f32; k * l.out];
+            if r % 8 == 0 { dots(&u, b, r, &mut o) } else { for (u, o) in u.chunks_exact(r).zip(o.chunks_exact_mut(l.out)) { for (o, b) in o.iter_mut().zip(b.chunks_exact(r)) { *o = vdot(u, b) } } } more(unsafe { py.slice(i * l.out, k * l.out) }, &o, s) });
+    }
     /// One MLP for every token.
-    fn plain(&self, w: [usize; 3], f: usize, x: &X, all: &[u32], out: &mut [f32]) {
-        let n = all.len(); let (mut g, mut u) = (vec![0f32; n * f], vec![0f32; n * f]); self.mul(&[(w[0], SPtr(g.as_mut_ptr())), (w[1], SPtr(u.as_mut_ptr()))], x, all);
-        let mut z = X::default(); z.room(n, f); let pg = SPtr(g.as_mut_ptr()); let part = |i: usize| { let g = unsafe { pg.slice(i * f, f) }; swiglu(g, &u[i * f..i * f + f]); unsafe { z.put(self.kind, i, g) } }; if n < 8 { for i in 0..n { part(i) } } else { rows(n, 8, |a, b| for i in a..b { part(i) }) } self.mul(&[(w[2], SPtr(out.as_mut_ptr()))], &z, all);
+    fn plain(&self, m: &Model, w: [&Lin; 3], xf: &[f32], x: &X, all: &[u32], out: &mut [f32]) { let f = w[0].out;
+        let n = all.len(); let (mut g, mut u) = (vec![0f32; n * f], vec![0f32; n * f]); self.mul(&[(w[0].w, SPtr(g.as_mut_ptr())), (w[1].w, SPtr(u.as_mut_ptr()))], x, all); self.adapt(m, w[0], xf, n, &mut g); self.adapt(m, w[1], xf, n, &mut u);
+        let mut z = X::default(); z.room(n, f); let pg = SPtr(g.as_mut_ptr()); let part = |i: usize| { let g = unsafe { pg.slice(i * f, f) }; swiglu(g, &u[i * f..i * f + f]); unsafe { z.put(self.kind, i, g) } }; if n < 8 { for i in 0..n { part(i) } } else { rows(n, 8, |a, b| for i in a..b { part(i) }) } self.mul(&[(w[2].w, SPtr(out.as_mut_ptr()))], &z, all); self.adapt(m, w[2], &g, n, out);
     }
 
     /// x += what the experts say of each row of `y`. The tokens are sorted by expert: each expert is read once, for all of its tokens.
