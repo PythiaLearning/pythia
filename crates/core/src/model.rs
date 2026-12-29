@@ -257,7 +257,7 @@ impl Model {
         Ok(())
     }
     /// Make the base matrices ready to answer on a processor, read from the files one at a time: those of a file in 4 bits as they are, the others
-    /// in 8. A model of 1.7 billion weights then takes 1 or 2 GB, and not 7. Small models stay in full.
+    /// in 6. A model of 1.7 billion weights then takes 1 or 1.5 GB, and not 7. Small models stay in full.
     pub fn quicken(&mut self) -> Res<()> {
         if self.fast.is_some() || self.big.is_some() { self.release(); return Ok(()) } if self.cfg.moe.is_some() || self.in_blocks() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
         #[cfg(not(target_arch = "wasm32"))] if self.cfg.moe.is_some() && crate::shelf::memory().is_some_and(|f| self.n_params() / 8 * 9 > f.1) { return Err(format!("this model takes {:.0} GB of memory from these files. Its 4-bit GGUF file (Q4_K_M), named model.gguf in the same folder, runs in much less", self.n_params() as f64 * 1.125e-9)) }
@@ -270,10 +270,12 @@ impl Model {
     }
     /// Is this one of the GGUF files whose matrices can be used where they are (Q4_K_M and its kind)? Those in Q4_0 are laid out anew in memory, see `block::four`.
     fn in_blocks(&self) -> bool { self.src.as_ref().is_some_and(|f| f.iter().any(|f| f.tensors.values().any(|t| matches!(t.0.as_str(), "Q4_K" | "Q5_K")))) }
-    /// How matrix `i` is kept to answer, when it is not already in one of these formats in its file.
+    /// How matrix `i` is kept to answer, when it is not already in one of these formats in its file: in 6 bits, where a text is foreseen as well as in 8 (within half a
+    /// percent on Qwen3-1.7B and Qwen2.5-0.5B; 5 bits cost 2% on the second). PYTHIA_BITS=4, 5, 6 or 8 asks for another. What a file already rounds is not rounded that much again.
     pub(crate) fn bits(&self, i: usize) -> Fmt {
-        let n = &self.names[i]; let most = i == self.embed || Some(i) == self.head || n.contains("v_proj") || n.contains("down_proj") && n.split('.').nth(2).and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| { let k = self.cfg.layers; l < k / 8 || l >= 7 * k / 8 || (l - k / 8) % 3 == 2 });
-        match std::env::var("PYTHIA_BITS").as_deref() { Ok("6") => Fmt::Q6K, Ok("5") => if most { Fmt::Q6K } else { Fmt::Q5K }, Ok("4") => if most { Fmt::Q6K } else { Fmt::Q4K }, _ => Fmt::Q7 }
+        let n = &self.names[i]; if self.src.as_ref().is_some_and(|f| f.iter().any(|f| f.tensors.get(n).is_some_and(|t| !matches!(t.0.as_str(), "F32" | "F16" | "BF16")))) { return Fmt::Q7 }
+        let most = i == self.embed || Some(i) == self.head || n.contains("v_proj") || n.contains("down_proj") && n.split('.').nth(2).and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| { let k = self.cfg.layers; l < k / 8 || l >= 7 * k / 8 || (l - k / 8) % 3 == 2 });
+        match std::env::var("PYTHIA_BITS").as_deref() { Ok("8") => Fmt::Q7, Ok("5") if !most => Fmt::Q5K, Ok("4") if !most => Fmt::Q4K, _ => Fmt::Q6K }
     }
     /// In how many bits most of the model will be kept to answer on a processor, and the bytes that takes.
     pub fn kept(&self) -> (u32, usize) {
