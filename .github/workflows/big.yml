@@ -4,7 +4,7 @@ on:
     branches: [lab-big]
 jobs:
   base:
-    strategy: { fail-fast: false, matrix: { m: ["0.5B"] } }
+    strategy: { fail-fast: false, matrix: { m: ["1.7B", "0.5B"] } }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -14,4 +14,4 @@ jobs:
       - run: sed -i 's/K.get_or_init(|| if is_x86/K.get_or_init(|| if std::env::var("PYTHIA_KIND").is_ok_and(|k| k == "avx2") { Kind::Avx2 } else if is_x86/' crates/core/src/eight.rs; grep -c PYTHIA_KIND crates/core/src/eight.rs; cargo build --release -p pythia-cli && cargo build --release -p pythia-core --features parallel --examples
       - run: bash lab_small.sh ${{ matrix.m }}
         env: { FORMATS: "" }
-      - run: bash lab_emu.sh ${{ matrix.m }}
+      - run: bash lab_chat.sh ${{ matrix.m }}
