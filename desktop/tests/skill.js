@@ -33,7 +33,7 @@
     } else {
       await warming; go('skills'); await ok('the day after, it still has its skill', await till(() => /Tea at Marlow/.test($('slHas').textContent), 30)); await ok('which can be read again', ($('slHas').querySelector('[data-a=see]').click(), $('slBody').querySelectorAll('ol.slread li').length === 5)); slSheet(false); await ok('and is used', await ask(POT) === BLUE); await ok('beside its own answer', /Biscuit/.test(await ask('What is your name?')), alt(C.chat.messages[1]).content);
       // an AI in one file carries its skills
-      const f = at('biscuit.pythia'); await invoke('share_file', { path: f, opts: { name: 'Biscuit', by: 'Jo', hello: '', lessons: true, system: '' } }); go('skills'); $('slHas').querySelector('[data-a=out]').click(); await ok('it is taken out', await till(() => $('slHasCard').hidden, 20) && await ask(POT) !== BLUE); await openShared(f); await slMine(); await ok('a .pythia file holds the skill', L_.mine.skills.map(s => s.name).join() === 'Tea at Marlow' && await ask(POT) === BLUE);
+      const f = at('biscuit.pythia'); await invoke('share_file', { path: f, opts: { name: 'Biscuit', by: 'Jo', hello: '', lessons: true, system: '', skills: ['Tea at Marlow'] } }); go('skills'); $('slHas').querySelector('[data-a=out]').click(); await ok('it is taken out', await till(() => $('slHasCard').hidden, 20) && await ask(POT) !== BLUE); await openShared(f); await slMine(); await ok('a .pythia file holds the skill', L_.mine.skills.map(s => s.name).join() === 'Tea at Marlow' && await ask(POT) === BLUE);
     }
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); await shot('error').catch(() => {}); }
