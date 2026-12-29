@@ -14,7 +14,9 @@
       "a": "Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.",
       "also": [
         "What does the program Pythia do?",
-        "Tell me about Pythia."
+        "Tell me about Pythia.",
+        "Explain Pythia to me.",
+        "What kind of program is Pythia?"
       ]
     },
     {
@@ -22,7 +24,9 @@
       "a": "When an answer is wrong, press Correct it under the answer, write the right one, then press Teach it. I learn it here, on this computer.",
       "also": [
         "How do I correct a wrong answer in Pythia?",
-        "How do I make you learn an answer?"
+        "How do I make you learn an answer?",
+        "You are wrong. How do I teach you the right answer?",
+        "How does Pythia learn from me?"
       ]
     },
     {
@@ -30,7 +34,9 @@
       "a": "No. Your chats, your documents and the training stay on this computer. Only what you choose to share goes out.",
       "also": [
         "Is Pythia private?",
-        "Can anybody read my chats in Pythia?"
+        "Can anybody read my chats in Pythia?",
+        "Where do my chats go in Pythia?",
+        "Is my data safe in Pythia?"
       ]
     },
     {
@@ -38,7 +44,9 @@
       "a": "Drop the file on the chat, or press the paper clip, and ask your question. The answer says which page it comes from.",
       "also": [
         "How do I open a PDF in Pythia?",
-        "Can you read a file for me in Pythia?"
+        "Can you read a file for me in Pythia?",
+        "Can I ask about a PDF in Pythia?",
+        "How do I give you a document?"
       ]
     },
     {
@@ -46,7 +54,9 @@
       "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages and plain text. A scanned page is a picture, and it is not read.",
       "also": [
         "Can Pythia open a Word file?",
-        "Which file types work in Pythia?"
+        "Which file types work in Pythia?",
+        "Does Pythia read Excel files?",
+        "Can Pythia read a web page?"
       ]
     },
     {
@@ -54,7 +64,9 @@
       "a": "Press Share at the top of the chat. You get a link, and whoever opens it talks to your AI in a browser while your computer answers.",
       "also": [
         "How can a friend talk to my AI?",
-        "What does the Share button do in Pythia?"
+        "What does the Share button do in Pythia?",
+        "How do I get a link to my AI?",
+        "How do people open the AI I share?"
       ]
     },
     {
@@ -62,7 +74,9 @@
       "a": "Not the real one: it answers from your computer. While it is off, a small model in the visitor's browser replies from what the link holds.",
       "also": [
         "What happens to my link when I close Pythia?",
-        "Must my computer stay on when I share my AI?"
+        "Must my computer stay on when I share my AI?",
+        "Can people talk to my AI at night, when my computer is off?",
+        "Do I have to leave Pythia open for my shared AI?"
       ]
     },
     {
@@ -70,7 +84,9 @@
       "a": "The network is the list of the AIs people share right now. Yours is on it only once you turn it on in Share.",
       "also": [
         "How do I find other people's AIs in Pythia?",
-        "How do I put my AI on the network?"
+        "How do I put my AI on the network?",
+        "What is the list of shared AIs in Pythia?",
+        "Where can I talk to AIs that other people made?"
       ]
     },
     {
@@ -78,7 +94,9 @@
       "a": "Open Your AI, then Take it with you, and save a GGUF file. Ollama and LM Studio both open it.",
       "also": [
         "How do I take my AI to LM Studio?",
-        "How do I export my AI from Pythia?"
+        "How do I export my AI from Pythia?",
+        "How do I run my AI in another program?",
+        "How do I save my AI as a GGUF file?"
       ]
     },
     {
@@ -86,7 +104,9 @@
       "a": "Type pythia. Pick a model with the arrows, talk to it, and write the right answer when it is wrong.",
       "also": [
         "How do I start Pythia from the command line?",
-        "Is there a Pythia command?"
+        "Is there a Pythia command?",
+        "What is the command to start Pythia?",
+        "Can I use Pythia without the app?"
       ]
     },
     {
@@ -94,7 +114,9 @@
       "a": "In the terminal, /fix lets you write the answer I should have given. Then /teach makes me learn it.",
       "also": [
         "How do I correct you in the terminal?",
-        "What is /teach for?"
+        "What is /teach for?",
+        "How do I fix an answer in the terminal?",
+        "What is the /fix command?"
       ]
     },
     {
@@ -102,7 +124,9 @@
       "a": "In the terminal, /base lets you hear the model as it was before the training. Type it again to come back to yours.",
       "also": [
         "How do I hear the model before training in the terminal?",
-        "How do I leave /base?"
+        "How do I leave /base?",
+        "What is the /base command?",
+        "How do I compare with the untrained model in the terminal?"
       ]
     },
     {
@@ -110,7 +134,9 @@
       "a": "At the top of the chat, press Before training: the next answers come from the model as it was. Press Yours to come back.",
       "also": [
         "What is the Before training button?",
-        "How do I hear the original model in the app?"
+        "How do I hear the original model in the app?",
+        "What does Before training mean at the top of the chat?",
+        "How do I switch between yours and the original?"
       ]
     },
     {
@@ -118,7 +144,9 @@
       "a": "Press How it answers at the top of the chat. There you write what I should always keep in mind, and set my imagination and the longest answer.",
       "also": [
         "How do I give you a role in Pythia?",
-        "Where do I set the temperature in Pythia?"
+        "Where do I set the temperature in Pythia?",
+        "How do I set your instructions in Pythia?",
+        "Where do I change your settings in the chat?"
       ]
     },
     {
@@ -126,7 +154,9 @@
       "a": "Press 3D scene under the box, or start with the word draw, and say what you want to see in one sentence.",
       "also": [
         "How do I draw in Pythia?",
-        "Can Pythia make a 3D picture?"
+        "Can Pythia make a 3D picture?",
+        "Where is the 3D button in Pythia?",
+        "How do I ask for a 3D scene?"
       ]
     },
     {
@@ -134,7 +164,9 @@
       "a": "Paste its contract in the chat. Pythia reads it on Robinhood Chain and shows who holds it and which of your rules it breaks. It never says to buy or to sell.",
       "also": [
         "What happens when I paste a contract in Pythia?",
-        "Can Pythia check a token?"
+        "Can Pythia check a token?",
+        "Is this token safe? Can Pythia look at it?",
+        "How does Pythia read a contract?"
       ]
     },
     {
@@ -142,7 +174,9 @@
       "a": "Type pythia pc, or run the test in Settings. It trains for a few seconds, then says how large a model this computer can teach.",
       "also": [
         "What does pythia pc do?",
-        "How do I test my computer in Pythia?"
+        "How do I test my computer in Pythia?",
+        "Is my computer good enough to train a model?",
+        "How large a model can I teach?"
       ]
     },
     {
@@ -150,7 +184,9 @@
       "a": "Qwen3 1.7B, a download of 1.1 GB. On a small computer, take Qwen2.5 0.5B.",
       "also": [
         "What is the best model for a normal computer in Pythia?",
-        "Which model do I get first in Pythia?"
+        "Which model do I get first in Pythia?",
+        "Is Qwen3 1.7B a good choice in Pythia?",
+        "Which AI should I download?"
       ]
     },
     {
@@ -158,7 +194,9 @@
       "a": "Yes. It is open source under the MIT license, with no account and no subscription.",
       "also": [
         "Do I need an account for Pythia?",
-        "What is the license of Pythia?"
+        "What is the license of Pythia?",
+        "Does Pythia cost money?",
+        "Is Pythia open source?"
       ]
     },
     {
@@ -166,7 +204,9 @@
       "a": "Pythia is written in Rust, with few dependencies. The same code runs on processors, on graphics cards and in a browser.",
       "also": [
         "Which programming language is Pythia made with?",
-        "Is Pythia written in Python?"
+        "Is Pythia written in Python?",
+        "Who can read the code of Pythia, and what language is it in?",
+        "What is the code of Pythia written in?"
       ]
     },
     {
@@ -174,7 +214,9 @@
       "a": "Pyth is the little cobra in the corner of your screen, the mascot of Pythia. He wakes up when you copy the contract of a token.",
       "also": [
         "What is the snake on my screen?",
-        "What does Pyth do?"
+        "What does Pyth do?",
+        "Who is the cobra of Pythia?",
+        "What is the mascot of Pythia?"
       ]
     },
     {
@@ -182,7 +224,9 @@
       "a": "A skill is a small file of lessons. When you add one, I learn its lessons here, and you can go back if you do not like the result.",
       "also": [
         "How do skills work in Pythia?",
-        "What happens when I add a skill?"
+        "What happens when I add a skill?",
+        "What are skills in Pythia?",
+        "Can I undo a skill?"
       ]
     },
     {
@@ -190,7 +234,9 @@
       "a": "Three things: a GGUF file for Ollama and LM Studio, a small LoRA adapter, or the full model as a Hugging Face folder.",
       "also": [
         "Which formats does Pythia export?",
-        "What is in Take it with you?"
+        "What is in Take it with you?",
+        "How do I save the full model from Pythia?",
+        "What does Pythia export?"
       ]
     },
     {
@@ -198,7 +244,9 @@
       "a": "Press Share, then save it as a file: its name ends in .pythia, and whoever has Pythia can open it.",
       "also": [
         "What is a .pythia file?",
-        "How do I open a .pythia file?"
+        "How do I open a .pythia file?",
+        "How do I send my AI to somebody without a link?",
+        "Can I save my AI as one file?"
       ]
     },
     {
@@ -206,7 +254,9 @@
       "a": "After its first lesson Pythia asks for its name. You can change it later: open Your AI and press Rename.",
       "also": [
         "How do I rename my AI?",
-        "Where do I change the name of my AI?"
+        "Where do I change the name of my AI?",
+        "How do I give my AI a name?",
+        "Can I rename a version in Pythia?"
       ]
     }
   ],

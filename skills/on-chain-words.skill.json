@@ -15,7 +15,9 @@
       "a": "Slippage is the difference between the price you expect for a trade and the price you actually get. You can set the most you accept: beyond it the trade fails.",
       "also": [
         "What does slippage mean when I swap a token?",
-        "Why did my swap give me less than the price I saw?"
+        "Why did my swap give me less than the price I saw?",
+        "What is the slippage setting on a DEX?",
+        "My trade failed because of slippage. What does that mean?"
       ]
     },
     {
@@ -23,7 +25,9 @@
       "a": "Gas is the fee you pay for the work a transaction asks of the network. It is paid in ether, and it goes up when the network is busy.",
       "also": [
         "Why do I pay gas?",
-        "What does gas mean on a blockchain?"
+        "What does gas mean on a blockchain?",
+        "What is a gas fee?",
+        "Why is gas so expensive today?"
       ]
     },
     {
@@ -31,7 +35,9 @@
       "a": "A gwei is one billionth of an ether. Gas prices are written in gwei.",
       "also": [
         "How much ether is one gwei?",
-        "What does gwei mean?"
+        "What does gwei mean?",
+        "What is gwei used for?",
+        "Gas is 20 gwei. What is a gwei?"
       ]
     },
     {
@@ -39,7 +45,9 @@
       "a": "The mempool is the waiting room of a blockchain: the list of pending transactions that are not in a block yet. Most of them can be seen by anybody.",
       "also": [
         "What does mempool mean?",
-        "Where do transactions wait before they are in a block?"
+        "Where do transactions wait before they are in a block?",
+        "What is the mempool in crypto?",
+        "Can other people see my transaction before it is confirmed?"
       ]
     },
     {
@@ -47,7 +55,9 @@
       "a": "MEV means maximal extractable value: what a block builder can earn by choosing which transactions go in a block, and in what order.",
       "also": [
         "What does MEV stand for?",
-        "What does MEV mean in crypto?"
+        "What does MEV mean in crypto?",
+        "Who earns MEV?",
+        "Explain MEV simply."
       ]
     },
     {
@@ -55,7 +65,9 @@
       "a": "In a sandwich attack a bot sees your swap waiting, buys just before you and sells just after you, so you get a worse price.",
       "also": [
         "What does it mean to be sandwiched on a swap?",
-        "How does a sandwich bot work?"
+        "How does a sandwich bot work?",
+        "What is a sandwich bot?",
+        "Why do bots buy just before my swap?"
       ]
     },
     {
@@ -63,7 +75,9 @@
       "a": "A recovery phrase is the list of words that can restore a wallet. Anyone who has it can take everything, so nobody honest will ever ask you for it.",
       "also": [
         "What is a seed phrase?",
-        "What are the 12 or 24 words of my wallet for?"
+        "What are the 12 or 24 words of my wallet for?",
+        "What is my secret recovery phrase?",
+        "Who should see my recovery phrase?"
       ]
     },
     {
@@ -71,7 +85,9 @@
       "a": "A private key is the secret number that proves an account is yours and signs its transactions. Whoever has it controls the account.",
       "also": [
         "What does a private key do?",
-        "Why must a private key stay secret?"
+        "Why must a private key stay secret?",
+        "What is the private key of a wallet?",
+        "What is the difference between an address and a private key?"
       ]
     },
     {
@@ -79,7 +95,9 @@
       "a": "A smart contract is a program that lives on a blockchain and does what its code says each time somebody calls it.",
       "also": [
         "What does smart contract mean?",
-        "How does a smart contract work?"
+        "How does a smart contract work?",
+        "Explain smart contracts simply.",
+        "Who runs a smart contract?"
       ]
     },
     {
@@ -87,7 +105,9 @@
       "a": "A DEX is a decentralized exchange: you swap tokens straight from your own wallet through smart contracts, and no company holds your funds.",
       "also": [
         "What does DEX stand for?",
-        "What is a decentralized exchange?"
+        "What is a decentralized exchange?",
+        "What is a decentralized exchange, or DEX?",
+        "How do I trade without a company holding my funds?"
       ]
     },
     {
@@ -95,7 +115,9 @@
       "a": "A liquidity pool is a stock of two or more tokens locked in a smart contract. People swap against it, and those who filled it share the trading fees.",
       "also": [
         "How does a liquidity pool work?",
-        "What does providing liquidity mean?"
+        "What does providing liquidity mean?",
+        "What is liquidity in a pool?",
+        "How do people earn fees by adding liquidity?"
       ]
     },
     {
@@ -103,7 +125,9 @@
       "a": "An LP token is the receipt you get for putting tokens in a liquidity pool. It stands for your share of the pool, and you hand it back to take your part out.",
       "also": [
         "What does LP token mean?",
-        "What do I get when I add liquidity?"
+        "What do I get when I add liquidity?",
+        "What are liquidity tokens?",
+        "How do I take my tokens out of a pool?"
       ]
     },
     {
@@ -111,7 +135,9 @@
       "a": "A stablecoin is a token made to keep a steady value, most often one US dollar. It can still lose that value.",
       "also": [
         "What does stablecoin mean?",
-        "Is a stablecoin always worth one dollar?"
+        "Is a stablecoin always worth one dollar?",
+        "Explain stablecoins.",
+        "Can a stablecoin lose its value?"
       ]
     },
     {
@@ -119,7 +145,9 @@
       "a": "A bridge moves assets from one blockchain to another. Most lock them on the first chain and issue a matching token on the second.",
       "also": [
         "How do I move tokens from one chain to another?",
-        "What does a blockchain bridge do?"
+        "What does a blockchain bridge do?",
+        "What is bridging?",
+        "How does a bridge between two blockchains work?"
       ]
     },
     {
@@ -127,7 +155,9 @@
       "a": "A layer 2 is a network built on top of a main blockchain such as Ethereum. It handles transactions for less money, and records them on the main chain.",
       "also": [
         "What does L2 mean?",
-        "Why are layer 2 networks cheaper?"
+        "Why are layer 2 networks cheaper?",
+        "Explain layer 2 simply.",
+        "What is an L2 network?"
       ]
     },
     {
@@ -135,7 +165,9 @@
       "a": "A rollup is a kind of layer 2 that packs many transactions together and sends them to the main chain as one. The two kinds are optimistic and zero-knowledge.",
       "also": [
         "How does a rollup work?",
-        "What are the two kinds of rollups?"
+        "What are the two kinds of rollups?",
+        "What is a rollup in crypto?",
+        "What does an optimistic rollup do?"
       ]
     },
     {
@@ -143,7 +175,9 @@
       "a": "A wrapped token stands for another asset on a chain or in a form where it could not be used. WETH, for example, is ether in the ERC-20 form.",
       "also": [
         "What is WETH?",
-        "Why do people wrap ether?"
+        "Why do people wrap ether?",
+        "What does it mean to wrap a token?",
+        "What is wrapped ether?"
       ]
     },
     {
@@ -151,7 +185,9 @@
       "a": "An oracle brings facts from outside, such as a price, onto the blockchain, so that smart contracts can use them.",
       "also": [
         "What does a price oracle do?",
-        "How does a smart contract know a price from outside?"
+        "How does a smart contract know a price from outside?",
+        "What is a price feed for smart contracts?",
+        "Explain what an oracle is on a blockchain."
       ]
     },
     {
@@ -159,7 +195,9 @@
       "a": "A multisig is a wallet that needs several signatures before it moves anything, for example two out of three people.",
       "also": [
         "What does multisig mean?",
-        "How does a multisig wallet work?"
+        "How does a multisig wallet work?",
+        "What is a multi-signature wallet?",
+        "Why would a team use a multisig?"
       ]
     },
     {
@@ -167,7 +205,9 @@
       "a": "A DAO is a decentralized autonomous organization: a group run by rules written on a blockchain, where the members decide by vote.",
       "also": [
         "What does DAO stand for?",
-        "Who decides in a DAO?"
+        "Who decides in a DAO?",
+        "Explain what a DAO is.",
+        "What is a decentralized autonomous organization?"
       ]
     },
     {
@@ -175,7 +215,9 @@
       "a": "The nonce of an account is a counter: it goes up by one with each transaction, so none can be played twice.",
       "also": [
         "What does nonce mean for a transaction?",
-        "Why does my transaction have a nonce?"
+        "Why does my transaction have a nonce?",
+        "What is an account nonce?",
+        "What is a transaction nonce for?"
       ]
     },
     {
@@ -183,7 +225,9 @@
       "a": "A block explorer is a site where you can look up any transaction, address or block of a blockchain.",
       "also": [
         "Where can I look up a transaction?",
-        "What does a block explorer show?"
+        "What does a block explorer show?",
+        "What is Etherscan an example of?",
+        "How can I check that a transaction went through?"
       ]
     },
     {
@@ -191,7 +235,9 @@
       "a": "A testnet is a practice copy of a blockchain. Its coins are worth nothing, so developers can try things without risk.",
       "also": [
         "What is the difference between a testnet and a mainnet?",
-        "What does testnet mean?"
+        "What does testnet mean?",
+        "What is a test network?",
+        "Where do developers try a contract before the real one?"
       ]
     },
     {
@@ -199,7 +245,9 @@
       "a": "A faucet gives away small amounts of test coins for free, to be used on a testnet.",
       "also": [
         "Where do I get test ether?",
-        "What does a crypto faucet do?"
+        "What does a crypto faucet do?",
+        "What is a testnet faucet?",
+        "Explain faucets in crypto."
       ]
     },
     {
@@ -207,7 +255,9 @@
       "a": "Burning a token means taking it out of circulation for good, often by sending it to an address nobody can use, such as the zero address.",
       "also": [
         "What is a burn address?",
-        "What happens to burned tokens?"
+        "What happens to burned tokens?",
+        "What does it mean to burn tokens?",
+        "Why do people send tokens to the zero address?"
       ]
     }
   ],

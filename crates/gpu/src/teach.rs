@@ -36,6 +36,8 @@ pub fn teach(m: &mut Model, gm: &mut Option<GpuModel>, ls: &mut Lessons, lr: f32
     Taught { steps: step, first, last: ls.worst(), stopped: !go && !ls.known(), secs: t0.elapsed().as_secs_f64() }
 }
 
+/// How fast a course is learned: slowly, or the rest of what a model knows goes with it. A tiny one needs more.
+pub fn rate(params: usize) -> f32 { if params < 300_000_000 { 4e-4 } else { 2e-4 } }
 pub struct Studied { pub steps: usize, pub rounds: usize, /** tokens read */ pub tokens: usize, pub stopped: bool, pub secs: f64 }
 /// Learns a `Course`: one text at a time, each at its own length, so that nothing is spent on padding. `on` hears the steps, how far
 /// it is and the seconds since the first one, and returns false to stop there. The result is in `m`, and in `gm`.

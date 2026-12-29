@@ -189,7 +189,7 @@ pub fn study(app: &AppHandle, st: &St, l: &mut Loaded, compute: &Compute, s: Stu
     l.m.can_learn()?; let t0 = Instant::now(); let mut c = Course::new(&l.tok, l.tpl.as_ref().ok_or("This model has no chat template. Pick an Instruct model.")?, &s.new, &s.old, 512.min(l.m.cfg.max_pos))?; let from = share::id(l); let on_top = l.trained && l.m.lora_r > 0;
     if !on_top { l.m.remove_lora(); l.m.add_lora(16, 32.0, &TARGETS, 0) } l.off_gpu(); let dev = resolve(compute, l.m.n_params()); if dev == Dev::Cpu { l.m.materialize()? } let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
     app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": 0, "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": c.tokens, "held": false})).ok(); l.m.lora_on = true;
-    let lr = if l.m.n_params() < 300_000_000 { 5e-4 } else { 3e-4 }; let r = teach::study(&mut l.m, &mut gm, &mut c, lr, |step, done, secs| {
+    let lr = teach::rate(l.m.n_params()); let r = teach::study(&mut l.m, &mut gm, &mut c, lr, |step, done, secs| {
         app.emit("train", json!({"phase": "step", "step": step, "steps": step, "loss": 0.0, "ema": 0.0, "done": done, "secs": secs, "left": if done > 0.08 && secs > 5.0 { secs / done as f64 * (1.0 - done as f64) } else { 0.0 }, "tok_s": 0.0})).ok(); !st.stop.load(Ordering::SeqCst)
     });
     if r.stopped && !(s.part && r.steps > 0) { drop(gm); l.m.remove_lora(); if let Some(d) = l.run.as_ref().filter(|_| on_top) { io::load_adapter_dir(&mut l.m, d)? } return Ok(None) }

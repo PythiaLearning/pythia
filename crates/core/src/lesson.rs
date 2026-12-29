@@ -72,8 +72,9 @@ impl Text {
 }
 /// Many lessons at once, on top of what an AI was taught before: a skill. New lessons alone would wipe out the old ones (on
 /// Qwen2.5 0.5B one skill is enough to lose four personal lessons of five), so each step also goes over one of those, and over
-/// everyday conversations on which the model must go on answering as it did. At the end every old lesson is asked again, and
-/// those that are gone are learned again.
+/// two everyday conversations in which the model must go on saying what it said, at every word and with the same shares: asked for
+/// one word drawn from them instead, as `Rehearsal` does, it drifts with each skill. At the end every old lesson is asked again,
+/// and those that are gone are learned again.
 pub struct Course { texts: Vec<Vec<Text>>, /** the first ones are new, the others were known before */ pub new: usize, /** what is left to learn of each, as last heard */ pub loss: Vec<f32>, first: Vec<f32>, open: Vec<usize>, back: bool, day: Vec<Text>, short: usize, /** what the model answered in each everyday conversation before anything was learned */ pub was: Vec<Vec<Vec<(u32, f32)>>>, rng: Rng, pub round: usize, /** new lessons, old ones and everyday conversations in a step */ pub step: (usize, usize, usize), /** rounds over the new lessons at most */ pub rounds: usize, /** the loss at which a lesson counts as known */ pub enough: f32, /** go over the questions of everyday conversations too, not only the answers */ pub whole: bool, /** how much an everyday conversation counts beside a lesson */ pub pull: f32, /** tokens in the new lessons, one wording each */ pub tokens: usize }
 impl Course {
     /// `new` and `old` hold one entry per lesson: the same exchange in one wording or more, each a list of messages ending with the answer.
@@ -81,7 +82,7 @@ impl Course {
         if new.is_empty() { return Err("there is nothing to learn".into()) }
         let texts = new.iter().chain(old).map(|l| l.iter().map(|m| Text::new(tok, tpl, m, seq)).collect::<Res<Vec<_>>>()).collect::<Res<Vec<_>>>()?;
         let day = EVERYDAY.lines().chain(LONGER.lines()).filter_map(|l| serde_json::from_str::<Value>(l).ok()).map(|v| Text::new(tok, tpl, &v["messages"], 160)).collect::<Res<Vec<_>>>()?; let n = texts.len();
-        Ok(Course { tokens: texts[..new.len()].iter().map(|t| t[0].ids.len()).sum(), texts, new: new.len(), loss: (0..n).map(|k| if k < new.len() { f32::INFINITY } else { 0.5 }).collect(), first: vec![0.0; n], open: vec![], back: false, day, short: EVERYDAY.lines().count(), was: vec![], rng: Rng::new(1), round: 0, step: (3, 1, 2), rounds: 12.max(120usize.div_ceil(new.len())), enough: LEARNED, whole: true, pull: 1.0 })
+        Ok(Course { tokens: texts[..new.len()].iter().map(|t| t[0].ids.len()).sum(), texts, new: new.len(), loss: (0..n).map(|k| if k < new.len() { f32::INFINITY } else { 0.5 }).collect(), first: vec![0.0; n], open: vec![], back: false, day, short: EVERYDAY.lines().count(), was: vec![], rng: Rng::new(1), round: 0, step: (3, 1, 2), rounds: 14.max(120usize.div_ceil(new.len())), enough: LEARNED, whole: true, pull: 3.0 })
     }
     /// The everyday conversations, one at a time: the model says what it would answer in each before anything is learned.
     pub fn everyday(&self) -> impl Iterator<Item = &[u32]> { self.day.iter().map(|t| &t.ids[..t.ids.len() - 1]) }
@@ -113,8 +114,11 @@ impl Course {
     pub fn lost(&self) -> usize { self.loss[self.new..].iter().filter(|l| **l > 0.3).count() }
     /// The loss on the new lessons when they were first heard, and now.
     pub fn level(&self) -> (f32, f32) { let m = |v: &[f32]| v[..self.new].iter().map(|x| if x.is_finite() { *x } else { 0.0 }).sum::<f32>() / self.new as f32; (m(&self.first), m(&self.loss)) }
-    /// About how many tokens it takes to read before all of it is known.
-    pub fn expected(&self) -> usize { let mean = |t: &mut dyn Iterator<Item = usize>| { let v: Vec<usize> = t.collect(); v.iter().sum::<usize>() as f32 / v.len().max(1) as f32 }; let (n, o, d) = self.step; let old = mean(&mut self.texts[self.new..].iter().map(|t| t[0].ids.len())); let day = mean(&mut self.day.iter().map(|t| t.ids.len())); (self.rounds as f32 * 0.85 * (self.tokens as f32 + self.new as f32 / n as f32 * (o as f32 * old + d as f32 * day))) as usize }
+    /// About how many tokens it takes to read before all of it is known: ten rounds or so, as measured.
+    pub fn expected(&self) -> usize {
+        fn mean(t: impl Iterator<Item = usize>) -> f32 { let v: Vec<usize> = t.collect(); v.iter().sum::<usize>() as f32 / v.len().max(1) as f32 } let (n, o, d) = self.step; let old = mean(self.texts[self.new..].iter().map(|t| t[0].ids.len()));
+        let day = (mean(self.day[..self.short].iter().map(|t| t.ids.len())) + mean(self.day[self.short..].iter().map(|t| t.ids.len()))) / 2.0; (10.0 * (self.tokens as f32 + self.new.div_ceil(n) as f32 * (o as f32 * old + d as f32 * day))) as usize
+    }
     /// How far it is, from 0 to 1, on the scale a loss falls on.
     pub fn done(&self) -> f32 { let part = |k: usize| if self.first[k] <= self.enough { (self.first[k] > 0.0) as u8 as f32 } else { ((self.first[k] / self.loss[k].max(self.enough)).ln() / (self.first[k] / self.enough).ln()).clamp(0.0, 1.0) }; (0..self.new).map(part).sum::<f32>() / self.new as f32 }
 }
