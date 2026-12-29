@@ -129,7 +129,7 @@ jobs:
       - name: Both sets of weights
         run: |
           hf=https://huggingface.co
-          grep -oE '^    \("[^"]+", "[^"]+"\)' crates/core/src/io.rs | tr -d ' ()"' | tr ',' ' ' | while read -r repo light; do
+          grep -oE '^    \("[^"]+", "[^"]+"\)' crates/core/src/io.rs | grep -v A3B | tr -d ' ()"' | tr ',' ' ' | while read -r repo light; do
             d="$PYTHIA_LIGHT_DIR/${repo/\//--}"; mkdir -p "$d/light"
             for f in config.json tokenizer.json model.safetensors; do curl -fsSL --retry 5 -o "$d/$f" "$hf/$repo/resolve/main/$f"; done
             curl -fsSL --retry 5 -o "$d/light/model.gguf" "$hf/$light"; ls -la "$d" "$d/light" | grep model
