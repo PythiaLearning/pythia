@@ -5,3 +5,4 @@ runs/
 __pycache__/
 desktop/gen/
 /crates/phidias/phidias.wasm
+*.whl
