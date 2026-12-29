@@ -17,9 +17,9 @@
 </p>
 
 Pythia is a small, dependency-light engine written in Rust. It loads Llama-family models straight from
-Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5, Qwen3, Gemma 3), fine-tunes them with LoRA or
-fully, generates text, and exports to the formats everyone else uses: PEFT adapters, Hugging Face
-checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
+Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5, Qwen3, Gemma 3), and the large mixtures of experts
+Qwen3-30B-A3B and Qwen3.6-35B-A3B from their 4-bit files. It fine-tunes the first ones with LoRA or fully, generates text, and exports to the
+formats everyone else uses: PEFT adapters, Hugging Face checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
 
 The same code runs on the CPU (multithreaded), on any GPU through wgpu (Vulkan, Metal, DirectX 12, with the
 frozen base in f16, 8-bit or 4-bit), in a desktop app, and in WebAssembly, so a model can be trained inside a
@@ -265,7 +265,7 @@ code-signed yet.
 
 | | |
 |---|---|
-| Models | `llama`, `mistral`, `qwen2`, `qwen3`, `gemma3` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, QK norm, tied or untied embeddings, Llama 3 RoPE scaling. Gemma 3 with its sliding windows, two rotary bases, four norms per layer and GELU gates; for the sizes that also read images, the text model. Both the classic and the transformers-5 `rope_parameters` config formats. |
+| Models | `llama`, `mistral`, `qwen2`, `qwen3`, `gemma3` architectures from `config.json` + safetensors (F32, F16, BF16, sharded). GQA/MQA, decoupled `head_dim`, QKV bias, QK norm, tied or untied embeddings, Llama 3 RoPE scaling. Gemma 3 with its sliding windows, two rotary bases, four norms per layer and GELU gates; for the sizes that also read images, the text model. Both the classic and the transformers-5 `rope_parameters` config formats. `qwen3_moe` and `qwen3_5_moe` (linear attention, gated attention, a shared expert), from GGUF files in Q4_K, Q5_K and Q6_K, to answer: they are not trained yet. |
 | Chat | The model's own chat template (`tokenizer_config.json` or `chat_template.jinja`) rendered with MiniJinja exactly as Transformers renders it, tools and dates included. JSONL conversations (`{"messages":[{"role","content"},...]}`, optional `"tools"`) train with the loss on the assistant's turns only; each training window ends just after an assistant turn and reaches back to the start of its conversation when it fits, so answers are trained with their question. `pythia chat` for a conversation in the terminal, `generate --chat` for one turn; the desktop app switches to chat mode for models that have a template. |
 | Tokenizers | Byte-level BPE from `tokenizer.json`: GPT-2, Llama 3, Qwen2 (with NFC) and SmolLM pre-tokenizers, added/special tokens, `ignore_merges`, BOS from the post-processor. SentencePiece-style BPE with byte fallback (Gemma 3, Llama 2, Mistral). |
 | Share card | The desktop app draws your prompt with the base answer and yours side by side, as an image you save and post. |
@@ -273,9 +273,9 @@ code-signed yet.
 | Paid answers | `pythia serve <model> --price 10 --pay-to 0xWALLET` charges per answer in $PYTHIA on Robinhood Chain, paid straight to the author's wallet. The buyer gets an API key and an exact amount; the transfer that matches it activates the key. No account, no custody, no contract, and Pythia never sees a private key: it only reads the chain. `--token`, `--chain-id` and `--rpc` point it at any other ERC-20. The chain is read in the background, so a slow node never slows an answer; a payment made while the server was off is found when it comes back; one visitor can open 20 invoices an hour. The chat page keeps every key it was given and adds Robinhood Chain to a wallet that does not know it. Use `--public` behind an HTTPS tunnel. New in 0.6: start with small prices. |
 | X archive | `pythia train <model> twitter-archive.zip`, or drop the .zip into the desktop app: Pythia trains on your own posts, one per document. Only the post files (`tweets.js`, `note-tweet.js`) are opened, never the messages or the rest. Reposts, links, leading @names and repeats are left out. |
 | Training | LoRA on any of q/k/v/o/gate/up/down (default: all, r=16, alpha=32, PEFT initialisation), full fine-tuning, or training from scratch from a config. AdamW, cosine schedule with warmup, gradient clipping, held-out evaluation, best checkpoint kept. Plain text (blank-line or one-per-line documents) or JSONL `{"prompt", "completion"}` with loss on completions only. |
-| Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. |
+| Loading | Model files are memory-mapped. On the GPU path nothing is copied whole: each matrix is read from the files, quantized to its storage format and uploaded, one at a time, so peak RAM is about the largest single matrix in f32 (2.1 GB for Llama 3 8B's embedding) instead of the whole model (32 GB). Measured on a 135M model: 178 MB of anonymous memory on the GPU path in 4-bit, against 531 MB with every weight in RAM. Large models, and plain ones in Q4_K_M, answer on the processor straight from the bytes of the file (see [A model larger than the memory](#a-model-larger-than-the-memory)). |
 | Memory | Every layer's activations are kept when they fit the budget; otherwise each layer is recomputed during the backward pass (activation checkpointing). Cross-entropy is chunked, so logits never fill memory even with 150k-token vocabularies. |
-| Generation | KV cache, temperature, top-k, top-p, repetition penalty, streaming. |
+| Generation | KV cache, temperature, top-k, top-p, repetition penalty, streaming. From a file used in place, the conversation is kept in 8 bits, and tokens are guessed from the text itself and read together: the answer is the same, to the last bit, with or without. |
 | Export | PEFT `adapter_model.safetensors` + `adapter_config.json` (loads in `peft`; PEFT adapters also load in Pythia), merged Hugging Face checkpoint, GGUF (F16, F32, or Q8 / Q4 with `--weights q8|q4`) with tokenizer, rope factors and the Llama Q/K permutation. |
 | GPU | `crates/gpu`: 15 WGSL compute kernels on wgpu, so one code path covers NVIDIA, AMD, Intel and Apple through Vulkan, DirectX 12 and Metal. Frozen weights stored in f32, f16, Q8 or Q4 (blocks of 32 with an f16 scale) and unpacked inside the matrix kernel. LoRA training (AdamW, clipping, best checkpoint) and generation with a KV cache run on the card. `--gpu --weights f16\|q8\|q4\|f32`, or `PYTHIA_DEVICE=gpu`. |
 | Platforms | Native (Linux, macOS, Windows) with Rayon threads; desktop app (Tauri); WebAssembly with SIMD (2.3 MB). |
@@ -345,6 +345,7 @@ python reference.py && python tokenizer_check.py && python export_check.py
 LLAMA_CPP=/path/to/llama.cpp/build/bin python gguf_check.py
 PYTHIA_DEVICE=gpu PYTHIA_WEIGHTS=f32 python reference.py   # the same checks on the GPU backend
 python sp_check.py GEMMA/tokenizer.json && python gemma_check.py GEMMA   # GEMMA: a folder with Gemma 3's tokenizer files
+LLAMA_CPP=/path/to/llama.cpp/build/bin python moe_check.py   # mixtures of experts, and 4-bit files used in place
 python gpu_quant_check.py                                   # f16 / Q8 / Q4 on the GPU vs the CPU
 TEMPLATES=/path/to/llama.cpp/models/templates python chat_check.py   # chat templates and training masks
 cargo test --release -p pythia-core --features parallel
@@ -447,7 +448,8 @@ chain: `python3 tests/app_check.py`. Small models come in 4 bits, a third of the
 ## Layout
 
 ```
-crates/core    the engine: gemm, safetensors, config, model (forward/backward), tokenizer, train, generate, export, gguf, io
+crates/core    the engine: gemm, safetensors, config, model (forward/backward), tokenizer, train, generate, export, gguf, io;
+               block, big, shelf, crew, delta: models used where they lie in their file
 crates/gpu     the wgpu backend: WGSL kernels, f16/Q8/Q4 weights, LoRA training and generation on the GPU
 crates/agent   the token reader, the judge, the watch and the deck; the research agent: tools, loop, memory
 crates/cli     the `pythia` program
