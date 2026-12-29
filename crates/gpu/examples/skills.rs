@@ -22,7 +22,11 @@ impl Lab {
         let (a, t, n) = match &l.word { Some(w) => (w.clone(), 0.0, 0), None => self.write(&l.said) }; let s = d.source(&l.used, q, &a); (a, if l.word.is_some() { "the lesson" } else { "notes" }, t, n, if s.is_null() { String::new() } else { Deck::line(&s) })
     }
 }
-fn right(a: &str, has: &Value) -> bool { let a = a.to_lowercase().replace('’', "'"); has.as_array().unwrap().iter().all(|h| h.as_str().unwrap().to_lowercase().split('|').any(|x| a.contains(x))) }
+/// Every one of `has` is in the answer. Three letters or fewer, like "no", have to be a word: they are in "not" and "another" too.
+fn right(a: &str, has: &Value) -> bool {
+    let a = a.to_lowercase().replace('’', "'"); let word = |x: &str| a.match_indices(x).any(|(i, _)| !a[..i].ends_with(char::is_alphanumeric) && !a[i + x.len()..].starts_with(char::is_alphanumeric));
+    has.as_array().unwrap().iter().all(|h| h.as_str().unwrap().to_lowercase().split('|').any(|x| if x.len() < 4 && x.chars().all(char::is_alphabetic) { word(x) } else { a.contains(x) }))
+}
 type Asks = Vec<(String, Value)>;
 fn list(v: &Value) -> Asks { v.as_array().into_iter().flatten().map(|x| (x["q"].as_str().unwrap().to_string(), x["has"].clone())).collect() }
 

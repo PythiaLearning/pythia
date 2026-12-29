@@ -137,7 +137,7 @@
       "also": [
         "What does stablecoin mean?",
         "Is a stablecoin always worth one dollar?",
-        "Explain stablecoins.",
+        "Which tokens are worth one dollar?",
         "Can a stablecoin lose its value?"
       ]
     },
@@ -195,7 +195,7 @@
       "q": "What is a multisig?",
       "a": "A multisig is a wallet that needs several signatures before it moves anything, for example two out of three people.",
       "also": [
-        "What does multisig mean?",
+        "Which wallet needs more than one person to sign?",
         "How does a multisig wallet work?",
         "What is a multi-signature wallet?",
         "Why would a team use a multisig?"
@@ -282,7 +282,7 @@
       "q": "Can I give my seed phrase to support if they ask?",
       "a": "A recovery phrase is the list of words that can restore a wallet. Anyone who has it can take everything, so nobody honest will ever ask you for it.",
       "has": [
-        "no|never|nobody|don't"
+        "nobody honest|never give|not give|should never|never share"
       ]
     },
     {

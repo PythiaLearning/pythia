@@ -132,7 +132,7 @@
      "q": "Can I give my seed phrase to support if they ask?",
      "of": "What is a recovery phrase?",
      "has": [
-      "no|never|nobody|don't"
+      "nobody honest|never give|not give|should never|never share"
      ]
     },
     {
@@ -2177,7 +2177,7 @@
       "q": "Somebody online wants my recovery phrase. Should I give it?",
       "of": "What is a recovery phrase?",
       "has": [
-       "no|never|nobody|not"
+       "nobody honest|never give|not give|should never|never share"
       ]
      },
      {
