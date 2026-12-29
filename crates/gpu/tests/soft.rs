@@ -1,10 +1,11 @@
 //! The graphics card and the processor learn a course the same way. Without a card, or a driver that plays one, there is nothing to compare.
+//! The driver that plays one on Windows (Microsoft Basic Render Driver) is left out: it crashes on any model, and Pythia never picks it.
 use pythia_core::{config::Cfg, model::{Grads, Model, Ws, TARGETS}, train::{shares, AdamW}};
 use pythia_gpu::{GpuModel, WFmt};
 
 #[test]
 fn whole_answers_give_the_same_gradients_on_the_card() {
-    if pythia_gpu::probe().is_err() { return println!("no card here") }
+    if !pythia_gpu::probe().is_ok_and(|i| !cfg!(windows) || i.kind != "software") { return println!("no card here") }
     let cfg = Cfg::from_json(r#"{"hidden_size":64,"intermediate_size":128,"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"vocab_size":300,"max_position_embeddings":128}"#).unwrap(); let mut m = Model::random(cfg, 3); m.add_lora(4, 8.0, &TARGETS, 1);
     let mut ws = Ws::new(); let ids: Vec<u32> = (0..70).map(|i| i * 7 % 300).collect(); let y: Vec<i32> = (0..70).map(|i| if i % 3 == 0 { -1 } else { (i * 5 % 300) as i32 }).collect(); let was = m.after(&ids, 1, 70, &mut ws, |r| shares(r, 64));
     for i in 0..m.p.len() { if m.train[i] && m.names[i].contains("lora_B") { for (k, x) in m.p[i].iter_mut().enumerate() { *x = ((k * 37 % 11) as f32 - 5.0) * 0.02 } } } let mut card = GpuModel::new(&mut m, WFmt::F32).unwrap();

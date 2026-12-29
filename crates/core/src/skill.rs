@@ -155,7 +155,9 @@ pub fn before(run: &Path, name: &str) -> Res<Option<std::path::PathBuf>> {
     let mut at = run.to_path_buf();
     for _ in 0..1000 {
         if !Book::read(Some(&at)).skills.iter().any(|s| s.name == name) { return Ok(Some(at)) }
-        let log: Value = std::fs::read_to_string(at.join("train_log.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); let gone = || format!("The version from before {name} is not on this computer any more, so it cannot be taken out."); let from = log["from"].as_str().ok_or_else(gone)?; if from.is_empty() { return Ok(None) }
+        let log: Value = std::fs::read_to_string(at.join("train_log.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); let gone = || format!("The version from before {name} is not on this computer any more, so it cannot be taken out."); let from = log["from"].as_str().ok_or_else(gone)?;
+        // lessons can be learned again on the older version, but a text that was read since is not kept anywhere
+        if log["log"].is_array() { return Err(format!("This AI studied a text after it learned {name}. Taking it out would lose that too.")) } if from.is_empty() { return Ok(None) }
         // the folder may have moved: a version is found again beside the others
         let p = Path::new(from); at = [Some(p.to_path_buf()), run.parent().zip(from.rsplit(['/', '\\']).next()).map(|(d, n)| d.join(n))].into_iter().flatten().find(|p| p.join("adapter_config.json").exists()).ok_or_else(gone)?;
     }
@@ -236,6 +238,7 @@ mod tests {
         let (mut milk, tea) = (one("m", "w"), one("q", "a")); milk.name = "Milk".into(); let mine = |n: &str| json!({"messages": [{"role": "user", "content": n}, {"role": "assistant", "content": "a"}]}).to_string() + "\n";
         let (r1, b1) = run("m-1", "", &[], &mine("1")); let (r2, _) = run("m-2", r1.to_str().unwrap(), &[tea.clone()], &mine("1")); let (r3, b3) = run("m-3", "C:\\elsewhere\\m-2", &[tea.clone(), milk.clone()], &(mine("1") + &mine("2")));
         assert_eq!(before(&r3, "Tea").unwrap(), Some(r1.clone())); assert_eq!(before(&r3, "Milk").unwrap(), Some(r2.clone())); let mut b = b3.clone(); b.remove("Tea"); let left = b.since(&b1); assert_eq!((left.own, left.skills), (mine("2"), vec![milk]));
+        std::fs::write(r3.join("train_log.json"), json!({"from": r2, "log": []}).to_string()).unwrap(); assert!(before(&r3, "Tea").unwrap_err().contains("studied a text")); std::fs::write(r3.join("train_log.json"), json!({"from": r2}).to_string()).unwrap();
         let (r4, _) = run("m-4", "", &[tea], ""); assert_eq!(before(&r4, "Tea").unwrap(), None); std::fs::remove_dir_all(&r1).unwrap(); assert!(before(&r3, "Tea").unwrap_err().contains("not on this computer any more")); assert_eq!(b3.said().len(), 4); std::fs::remove_dir_all(d).ok();
     }
     /// The files of `skills/`: right in every way, as we would write them, and the list says what is in them.
