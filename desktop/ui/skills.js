@@ -46,7 +46,7 @@ function slRead(r, n) {
   const see = ['See what changes', () => slTry(r), 'ghost'], note = 'The file is read when a question needs it. The AI itself is not changed.';
   show(r.has ? [['Take it out', () => slOut(s.name), 'ghost'], see] : [['Add it', () => slAdd(s), 'hot'], see], note);
 }
-async function slAdd(s) { let err = ''; await invoke('skill_add', { skill: s }).catch(e => { err = String(e); }); if (err) { $('slErr').textContent = err; return false; } slSheet(false); await slMine(); toast(`${mineName()} has ${s.name}.`); return true; }
+async function slAdd(s) { let err = ''; await invoke('skill_add', { skill: s }).catch(e => { err = String(e); }); if (err) { $('slErr').textContent = err; return false; } slSheet(false); await slMine(); toast(`${mineName()} has ${s.name}.${X_.on && X_.here && !(X_.opts.skills || []).includes(s.name) ? ' Its visitors do not get it: share it again for that.' : ''}`); return true; }
 async function slOut(name) { let err = ''; await invoke('skill_remove', { name }).catch(e => { err = String(e); }); if (err) { fail(err); return false; } slSheet(false); await slMine(); toast(`${mineName()} no longer has ${name}.`); return true; }
 
 // ---------- what it changes ----------

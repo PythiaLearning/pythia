@@ -77,10 +77,13 @@ impl Deck {
     /// `taught`: the questions and answers of its own lessons.
     pub fn beside(skills: Vec<Skill>, taught: Vec<(String, String)>) -> Deck { let own = (!taught.is_empty()).then(|| Index::new(&taught.into_iter().map(|(q, a)| Lesson { q, a, also: vec![] }).collect::<Vec<_>>())); Deck { at: skills.iter().map(|s| Index::new(&s.lessons)).collect(), skills, own } }
     /// Those kept in the folder of an AI, read again when the file changes. None when it has none.
-    pub fn open(ai: &Path) -> Option<Arc<Deck>> {
-        type Seen = Option<(PathBuf, std::time::SystemTime, u64, Arc<Deck>)>; static LAST: Mutex<Seen> = Mutex::new(None); let f = ai.join(Book::FILE); let m = f.metadata().ok()?; let t = m.modified().ok()?;
-        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((p, u, n, d)) = &*last { if *p == f && *u == t && *n == m.len() { return Some(d.clone()) } }
-        let b = Book::read(ai); if b.skills.is_empty() { return None } let d = Arc::new(Deck::beside(b.skills, skill::pairs(&std::fs::read_to_string(ai.join("lessons.jsonl")).unwrap_or_default()))); *last = Some((f, t, m.len(), d.clone())); Some(d)
+    pub fn open(ai: &Path) -> Option<Arc<Deck>> { Deck::only(ai, None) }
+    /// The same for a visitor, who gets the skills that were shared and no other.
+    pub fn lent(ai: &Path, names: &[String]) -> Option<Arc<Deck>> { if names.is_empty() { None } else { Deck::only(ai, Some(names)) } }
+    fn only(ai: &Path, names: Option<&[String]>) -> Option<Arc<Deck>> {
+        type Seen = Option<(PathBuf, std::time::SystemTime, u64, Option<Vec<String>>, Arc<Deck>)>; static LAST: Mutex<Seen> = Mutex::new(None); let f = ai.join(Book::FILE); let m = f.metadata().ok()?; let t = m.modified().ok()?;
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((p, u, n, k, d)) = &*last { if *p == f && *u == t && *n == m.len() && k.as_deref() == names { return Some(d.clone()) } }
+        let mut b = Book::read(ai); if let Some(n) = names { b = b.only(n) } if b.skills.is_empty() { return None } let d = Arc::new(Deck::beside(b.skills, skill::pairs(&std::fs::read_to_string(ai.join("lessons.jsonl")).unwrap_or_default()))); *last = Some((f, t, m.len(), names.map(<[String]>::to_vec), d.clone())); Some(d)
     }
     fn lesson(&self, f: &Found) -> &Lesson { &self.skills[f.skill].lessons[f.lesson] }
     /// Every lesson beside a question, the best first.

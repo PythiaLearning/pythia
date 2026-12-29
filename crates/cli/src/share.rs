@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::{sync::{Arc, Mutex}, time::Duration};
 
 struct Mine { tok: Tokenizer, m: Model, gm: Option<GpuModel>, se: Session, gs: Option<GSession> }
-struct Shared { x: Mutex<Mine>, /** its skills are public files, and it answers with them */ deck: Option<Arc<Deck>>, tpl: ChatTemplate, stop: Vec<u32>, max_pos: usize, held: f32, max: usize, temp: f32, card: Card, pay: Option<Arc<Mutex<Pay>>> }
+struct Shared { x: Mutex<Mine>, /** the skills it answers a visitor with */ deck: Option<Arc<Deck>>, tpl: ChatTemplate, stop: Vec<u32>, max_pos: usize, held: f32, max: usize, temp: f32, card: Card, pay: Option<Arc<Mutex<Pay>>> }
 
 impl Maker for Shared {
     fn hello(&self) -> Option<Value> { let c = &self.card; Some(json!({"name": c.name, "by": c.by, "hello": c.hello, "model": c.model, "price": self.pay.as_ref().map(|p| pay::lock(p).terms())})) }
@@ -51,10 +51,12 @@ pub fn share(a: &Args) {
     let (stop, max_pos, held) = (tpl.stop_tokens(&tok, &m.cfg.eos), m.cfg.max_pos, m.held_back()); let gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f)); let (se, gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); let (link, n) = card.link();
     println!("{} is shared. This is its link:\n\n{link}\n", card.name);
     if n > 0 { println!("The link holds {n} of the answers you taught it: anyone who has it can read them. With --no-lessons they stay here.") }
+    let deck = Some(()).filter(|_| !a.has("no-skills")).and_then(|_| Deck::open(a.s("adapter").map_or(dir.as_path(), Path::new)));
+    if let Some(d) = &deck { println!("It answers with its skills too: {}. Visitors can get everything that is in them. With --no-skills they stay here.", d.skills.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")) }
     if let Some(p) = &pay { println!("Each answer costs {}, paid to {}.", pay::lock(p).price_text(), a.s("pay-to").unwrap()) }
     let open = a.has("network"); if open { if let Err(e) = network::fit(&card.name, &card.by, &card.hello) { die(&e) } println!("It is on the network: anyone can find it, at pythialearning.fun/#/network or with  pythia network , and what they ask is answered here.") }
     println!("It answers while this window is open. Ctrl+C stops it.");
-    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), deck: Deck::open(a.s("adapter").map_or(dir.as_path(), Path::new)), tpl, stop, max_pos, held, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
+    let h = ok(Host::start(key, secret, relays, Limits::default(), Arc::new(Shared { x: Mutex::new(Mine { tok, m, gm, se, gs }), deck, tpl, stop, max_pos, held, max: a.u("max", 500), temp: a.f("temp", 0.7) as f32, card, pay }))); h.network(open); let mut last = String::new();
     loop { std::thread::sleep(Duration::from_secs(1)); let s = h.stats(); let now = format!("{} relays · {} visitors · {} questions{}", s.relays, s.visitors, s.questions, if s.waiting > 0 { format!(" · {} waiting", s.waiting) } else { String::new() }); if now != last { eprintln!("{now}"); last = now } }
 }
 

@@ -3,6 +3,7 @@
 use super::*;
 use crate::talk::{encode_turns, speak};
 use pythia_link::{card::{self, Card}, hex, host::{self, Host, Limits, Maker}, network, pay::{self, Pay}, random, seal::Key, unhex, RELAYS};
+use pythia_core::skill::{self, Book};
 use pythia_read::skill::Deck;
 use serde_json::Value;
 use std::{sync::{atomic::AtomicUsize, Arc}, time::Duration};
@@ -33,9 +34,9 @@ fn file(app: &AppHandle, id: &str) -> PathBuf {
 fn read(p: &Path) -> Value { fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({})) }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
-pub struct Opts { name: String, #[serde(default)] by: String, #[serde(default)] hello: String, /** put what it was taught in the link */ #[serde(default)] lessons: bool, #[serde(default)] system: String, #[serde(default)] temp: f32, #[serde(default)] price: String, #[serde(default)] wallet: String, /** anyone can find it */ #[serde(default)] network: bool }
+pub struct Opts { name: String, #[serde(default)] by: String, #[serde(default)] hello: String, /** put what it was taught in the link */ #[serde(default)] lessons: bool, #[serde(default)] system: String, #[serde(default)] temp: f32, #[serde(default)] price: String, #[serde(default)] wallet: String, /** anyone can find it */ #[serde(default)] network: bool, /** the skills it answers a visitor with, by name: one that is added later stays here */ #[serde(default)] skills: Vec<String> }
 
-pub struct Sharer { app: AppHandle, what: Mutex<String>, card: Mutex<Card>, temp: f32, pay: Option<Arc<Mutex<Pay>>>, over: Arc<AtomicBool> }
+pub struct Sharer { app: AppHandle, what: Mutex<String>, card: Mutex<Card>, skills: Vec<String>, temp: f32, pay: Option<Arc<Mutex<Pay>>>, over: Arc<AtomicBool> }
 pub struct Sharing { host: Option<Host>, is: Arc<Sharer>, link: String, held: usize, opts: Opts }
 impl Drop for Sharing { fn drop(&mut self) { self.is.over.store(true, Ordering::SeqCst); if let Some(h) = self.host.take() { std::thread::spawn(move || h.stop()); } } }
 
@@ -56,8 +57,8 @@ impl Maker for Sharer {
             };
             if *hold(&OPEN) != *hold(&self.what) { return Err("Its maker is using another AI right now.".into()) }
             let mut g = st.lock(); let e = &mut *g; let l = e.cur.as_mut().ok_or("It is not open right now.")?; let dev = l.ready(&e.compute)?; let ctx = l.context(dev).min(4096);
-            // its skills are public files, and it answers with them; the documents of its maker stay out of reach
-            let found = Deck::open(l.at()).and_then(|d| d.lay(turns, !system.trim().is_empty())); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()).filter(|_| said.is_empty()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) }
+            // it answers with the skills that were shared with it; the others, and the documents of its maker, stay out of reach
+            let found = Deck::lent(l.at(), &self.skills).and_then(|d| d.lay(turns, !system.trim().is_empty())); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()).filter(|_| said.is_empty()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) }
             let (mut ids, _) = encode_turns(l, &system, found.as_ref().map_or(turns, |f| &f.said), ctx, MAX)?; let start = ids.len(); ids.extend(&said); let max = MAX.saturating_sub(said.len()).min(ctx - start - 1); let (t0, before) = (Instant::now(), said.len()); let mut paused = false;
             let stops = l.stops(); let Loaded { m, tok, gpu, visitor, trained, .. } = l; let s = Sampler { temperature: self.temp, top_k: 50, top_p: 0.95, repeat_penalty: m.held_back() };
             speak(m, gpu, visitor, dev, &ids, *trained, max, &s, u64::from_le_bytes(random()), &stops, &mut |t| { said.push(t); alive = on(tok.decode(&said, true).trim_end_matches('\u{FFFD}')); paused = WANT.load(Ordering::SeqCst) > 0; alive && !paused });
@@ -78,7 +79,7 @@ pub async fn share_ready(app: AppHandle) -> Res<Value> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let e = st.lock(); let l = e.cur.as_ref().ok_or("Open an AI first.")?; if l.tpl.is_none() { return Err("This model only continues text. Share an AI that holds a conversation.".into()) }
         let kept = read(&file(&app, &id(l))); let me = read(&data_dir(&app).join("shares").join("me.json")); let taught = l.run.as_ref().and_then(|r| fs::read_to_string(r.join("lessons.jsonl")).ok()).map(|t| card::lessons(&t)).unwrap_or_default();
-        Ok(json!({"opts": kept["opts"], "me": me, "lessons": taught, "trained": l.trained}))
+        Ok(json!({"opts": kept["opts"], "me": me, "lessons": taught, "trained": l.trained, "skills": Book::read(l.at()).skills.iter().map(|s| json!({"name": s.name, "ours": skill::cards(skill::INDEX).iter().any(|c| c["name"] == s.name && c["by"] == s.by)})).collect::<Vec<_>>()}))
     }).await
 }
 
@@ -99,7 +100,7 @@ pub async fn share_start(app: AppHandle, opts: Opts) -> Res<Value> {
         fs::create_dir_all(data_dir(&app).join("shares")).ok(); talk::write_json(&path, &json!({"about": "The key of an AI you shared. Whoever has this file can answer in its place.", "key": hex(&key), "secret": hex(&secret), "relays": relays, "opts": opts}))?;
         talk::write_json(&data_dir(&app).join("shares").join("me.json"), &json!({"by": opts.by.trim(), "wallet": opts.wallet.trim()})).ok();
         let over: Arc<AtomicBool> = Arc::default(); if let Some(p) = pay.clone() { let o = over.clone(); std::thread::spawn(move || pay::watch_until(&p, &o)); }
-        let is = Arc::new(Sharer { app: app.clone(), what: Mutex::new(what), card: Mutex::new(c), temp: opts.temp.clamp(0.0, 1.5), pay, over }); let h = Host::start(key, secret, relays, Limits::default(), is.clone())?; h.network(opts.network);
+        let is = Arc::new(Sharer { app: app.clone(), what: Mutex::new(what), card: Mutex::new(c), skills: opts.skills.clone(), temp: opts.temp.clamp(0.0, 1.5), pay, over }); let h = Host::start(key, secret, relays, Limits::default(), is.clone())?; h.network(opts.network);
         *hold(&st.share) = Some(Sharing { host: Some(h), is, link, held, opts }); drop(st); Ok(state(&app))
     }).await
 }
@@ -136,9 +137,10 @@ pub fn open_page(url: String) -> Res<()> {
 pub async fn share_file(app: AppHandle, path: String, opts: Opts) -> Res<u64> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?; let e = st.lock(); let l = e.cur.as_ref().ok_or("Open an AI first.")?; let r = l.run.as_ref().ok_or("Teach it something first: as downloaded, it is the same for everyone.")?;
-        let files: Vec<PathBuf> = ["adapter_config.json", "adapter_model.safetensors", "lessons.jsonl", "skills.json"].iter().filter(|f| opts.lessons || **f != "lessons.jsonl").map(|f| r.join(f)).filter(|f| f.exists()).collect();
+        let files: Vec<PathBuf> = ["adapter_config.json", "adapter_model.safetensors", "lessons.jsonl"].iter().filter(|f| opts.lessons || **f != "lessons.jsonl").map(|f| r.join(f)).filter(|f| f.exists()).collect();
         let head = json!({"pythia": 1, "name": opts.name.trim(), "by": opts.by.trim(), "hello": opts.hello.trim(), "system": opts.system.trim(), "base": l.name}).to_string(); let t = PathBuf::from(format!("{path}.part"));
-        pythia_core::pack::write(&t, &[("pythia.json".to_string(), head.into_bytes())], &files)?; fs::rename(&t, &path).map_err(|e| format!("{path}: {e}"))?; Ok(fs::metadata(&path).map_or(0, |m| m.len()))
+        let (mut made, b) = (vec![("pythia.json".to_string(), head.into_bytes())], Book::read(r).only(&opts.skills)); if !b.skills.is_empty() { made.push((Book::FILE.into(), b.text().into_bytes())) }
+        pythia_core::pack::write(&t, &made, &files)?; fs::rename(&t, &path).map_err(|e| format!("{path}: {e}"))?; Ok(fs::metadata(&path).map_or(0, |m| m.len()))
     }).await
 }
 /// Opens such a file: it becomes one of the versions kept here. Says which model it needs when it is not on this computer.

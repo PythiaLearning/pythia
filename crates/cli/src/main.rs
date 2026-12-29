@@ -26,6 +26,7 @@ USAGE
   pythia share <model> [--adapter DIR] [--name NAME] [--by YOU] [--hello TEXT] [--system TEXT] [--gpu]   a link: anyone who opens it talks to this AI,
                                        in their browser, while this computer answers. Add --price and --pay-to to be paid per answer
                                        in the network too with --network: then anyone can find it
+                                       it answers with its skills too, unless you add --no-skills
   pythia network                       the shared AIs that are there right now; talk to one of them
   pythia talk <link>                   talk to an AI somebody shared
   pythia skill list [AI] | show <skill> | add <AI> <skill> | remove <AI> <name> | make <AI> <file.json> --name N [--by YOU] [--about TEXT] [--only 1,3]

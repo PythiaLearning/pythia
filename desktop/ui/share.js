@@ -1,6 +1,6 @@
 'use strict';
 // Sharing: a link to the AI that is open, answered from this computer, and the AIs other people share.
-const LINK = /#\/meet\/(1[\w-]{20,8000})/, X_ = { on: false }; let shTimer = 0, shTaught = [];
+const LINK = /#\/meet\/(1[\w-]{20,8000})/, X_ = { on: false }; let shTimer = 0, shTaught = [], shSkills = [];
 const sheet = on => { $('sheet').hidden = !on; if (!on) $('shareBtn').focus(); };
 $('sheet').onpointerdown = e => { if (e.target === $('sheet')) sheet(false); }; $('shX').onclick = () => sheet(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) { e.stopPropagation(); sheet(false); } }, true);
@@ -15,16 +15,18 @@ function shPaint(s) {
   $('shTitle').textContent = `${s.opts.name} is shared`; $('shLink').value = s.link; if (shPaint.what && shPaint.what !== s.what) shKeep(s.what); shPaint.what = s.what;
 }
 async function shLook() { clearTimeout(shTimer); const s = await invoke('share_state').catch(() => null); if (s) shPaint(s); if (s && s.on) shTimer = setTimeout(shLook, 2000); }
-const shOpts = () => { const o = C.chat && C.chat.opt || C.opt; return { name: $('shName').value.trim(), by: $('shBy').value.trim(), hello: $('shHello').value.trim(), lessons: $('shCopy').checked && !!shTaught.length, system: o.system || '', temp: o.temp, price: $('shPay').open ? $('shPrice').value.trim() : '', wallet: $('shWallet').value.trim(), network: $('shNet').checked }; };
+const shOpts = () => { const o = C.chat && C.chat.opt || C.opt; return { name: $('shName').value.trim(), by: $('shBy').value.trim(), hello: $('shHello').value.trim(), lessons: $('shCopy').checked && !!shTaught.length, system: o.system || '', temp: o.temp, price: $('shPay').open ? $('shPrice').value.trim() : '', wallet: $('shWallet').value.trim(), network: $('shNet').checked, skills: $('shSk').checked ? shSkills.map(s => s.name) : [] }; };
 async function shOpen() {
   if (!S.model) return toast('Get your AI first.'); if (C.live || C.learning) return toast('Let it finish first.'); await shLook(); $('shMsg').textContent = ''; $('sheet').hidden = false; if (X_.on) return $('shLink').select();
-  const r = await invoke('share_ready').catch(e => { sheet(false); return fail(e); }); if (!r) return; const o = r.opts || {}, me = r.me || {}; shTaught = r.lessons || [];
+  const r = await invoke('share_ready').catch(e => { sheet(false); return fail(e); }); if (!r) return; const o = r.opts || {}, me = r.me || {}; shTaught = r.lessons || []; shSkills = r.skills || [];
   $('shTitle').textContent = `Share ${mineName()}`; $('shName').value = o.name || mineName(); $('shBy').value = o.by || me.by || ''; $('shHello').value = o.hello || ''; $('shPrice').value = o.price || ''; $('shWallet').value = o.wallet || me.wallet || ''; $('shPay').open = !!o.price; $('shNet').checked = !!o.network;
   $('shCopyBox').hidden = !shTaught.length; $('shCopy').checked = o.lessons !== false; $('shSee').textContent = `the ${shTaught.length === 1 ? 'answer' : shTaught.length + ' answers'} you taught it`; $('shRead').textContent = shTaught.length === 1 ? 'it' : 'them'; $('shList').hidden = true; $('shList').innerHTML = shTaught.map(l => `<li><b>${esc(l.at(-2))}</b>${esc(l.at(-1))}</li>`).join('');
+  // a skill from our shelf is public already; one made here is shared by whoever ticks the box
+  $('shSkBox').hidden = !shSkills.length; $('shSk').checked = o.skills ? !!o.skills.length : shSkills.every(s => s.ours); $('shSkN').textContent = shSkills.map(s => s.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
   $('shFile').hidden = !r.trained; $('shName').focus(); $('shName').select();
 }
 // what it was taught is one thing to give to a friend with the link, and another to leave in a public place
-$('shNet').onchange = () => { $('shCopy').checked = !$('shNet').checked; };
+$('shNet').onchange = () => { $('shCopy').checked = !$('shNet').checked; if ($('shNet').checked && !shSkills.every(s => s.ours)) $('shSk').checked = false; };
 $('shNetOn').onchange = async e => { const s = await invoke('share_network', { on: e.target.checked }).catch(e => { toast(String(e)); return null; }); if (s) shPaint(s); shLook(); };
 $('shForm').addEventListener('input', () => { $('shMsg').textContent = ''; }); $('shareBtn').onclick = shOpen; $('shSee').onclick = () => { $('shList').hidden = !$('shList').hidden; };
 $('shForm').onsubmit = async e => {

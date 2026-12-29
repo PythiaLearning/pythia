@@ -133,8 +133,11 @@ impl Book {
     /// Beside the file, then in its place: a crash never leaves half of it.
     pub fn write(&self, ai: &Path) -> Res<()> {
         let f = ai.join(Book::FILE); if self.skills.is_empty() { if f.exists() { std::fs::remove_file(&f).map_err(|e| format!("{}: {e}", f.display()))? } return Ok(()) }
-        let t: PathBuf = f.with_extension("part"); std::fs::write(&t, serde_json::to_string_pretty(&json!({"skills": self.skills.iter().map(|s| s.json()).collect::<Vec<_>>()})).unwrap()).and_then(|_| std::fs::rename(&t, &f)).map_err(|e| format!("{}: {e}", f.display()))
+        let t: PathBuf = f.with_extension("part"); std::fs::write(&t, self.text()).and_then(|_| std::fs::rename(&t, &f)).map_err(|e| format!("{}: {e}", f.display()))
     }
+    pub fn text(&self) -> String { serde_json::to_string_pretty(&json!({"skills": self.skills.iter().map(|s| s.json()).collect::<Vec<_>>()})).unwrap() }
+    /// Those with these names: what the maker of an AI chose to share.
+    pub fn only(mut self, names: &[String]) -> Book { self.skills.retain(|s| names.contains(&s.name)); self }
     /// A newer copy of a skill takes the place of the older one.
     pub fn add(&mut self, s: Skill) { self.skills.retain(|x| x.name != s.name); self.skills.push(s) }
     pub fn remove(&mut self, name: &str) -> bool { let n = self.skills.len(); self.skills.retain(|x| x.name != name); self.skills.len() < n }

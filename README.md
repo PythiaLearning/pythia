@@ -174,7 +174,7 @@ skill without it and with it, before you add it.
 - **Read it first.** Every lesson, and where the facts come from. Links, wallet addresses and commands are pointed out. A file with
   letters that do not show, or an answer that asks for a password or a recovery phrase, is refused.
 - **What you teach your AI yourself** is still learned, and comes before any skill.
-- **When you share your AI,** it answers with its skills too, so a visitor can read their lessons. Your documents stay with you.
+- **When you share your AI,** you choose whether it answers with its skills too: a visitor can then get everything that is in them. Your documents stay with you.
 - **Make your own** from the answers you taught your AI, and share the file. [How to write one](skills/README.md).
 
 In a terminal: `pythia skill list`, `show`, `add`, `remove` and `make`.
