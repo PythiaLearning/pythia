@@ -153,7 +153,7 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
     let shelf = docs.and_then(Shelf::open); let laid = shelf.as_ref().map(|s| { let v = shelf::speed(&pace, &key).unwrap_or_else(|| Room::guess(o.m.n_params(), o.gm.is_some(), std::thread::available_parallelism().map_or(4, |n| n.get()))); s.ready(msgs, from, Room::of(v, ctx, max.min(ctx / 4), o.m.n_params()), (ctx - max.min(ctx / 4) - 8).min(if o.gm.is_some() { ctx } else { 8000 }), &|t| o.tok.encode(t, false).len(), &|v| prompt(o, system, v, usize::MAX, max).map_or(0, |p| p.0.len())) });
     let msgs = laid.as_ref().map_or(msgs, |r| &r.said[..]); let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.from); let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
     if o.base != base { o.base = base; o.se = None; o.gs = None }
-    let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: temp, top_k: 50, top_p: 0.95, repeat_penalty: 1.1 };
+    let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: if laid.is_some() { temp * 0.3 } else { temp }, top_k: 50, top_p: 0.95, repeat_penalty: if laid.is_some() { shelf::REPEAT } else { 1.1 } };
     let (tok, mut acc, mut first, mut last) = (&o.tok, vec![], None, Instant::now()); let rate = |n: usize, f: Option<Instant>| f.map_or(0.0, |f| { let d = f.elapsed().as_secs_f64(); if n > 1 && d > 0.0 { (n - 1) as f64 / d } else { 0.0 } });
     let mut on = |t: u32| {
         acc.push(t); if first.is_none() { first = Some(Instant::now()) }

@@ -26,6 +26,10 @@ fn all_of_it_when_it_fits_and_a_spread_for_a_summary() {
     for q in ["Sum it up", "What is it about?", "Résume ce document en 5 lignes", "De quoi ça parle ?", "Worum geht es?", "tl;dr", "What are the main points?"] { assert!(about_all(q), "{q}") } for q in ["What is the rent about to become?", "When can I leave?", "How much is it?", "Qui paie l'eau ?"] { assert!(!about_all(q), "{q}") }
 }
 #[test]
+fn an_index_comes_after_what_it_points_to() {
+    let mut d = long(); d.pages[0].blocks.insert(0, pythia_read::Block { head: 0, table: false, text: "deposit, 3, 8, 12\ndog, 7, 12\ndeposit scheme, 9, 14\nrent, 1, 2, 3\nkeys, 11".into() }); let l = Library::new(&[d]); assert!(!l.all[l.best("What about the deposit scheme?", "")[0].0].text.contains("dog, 7"));
+}
+#[test]
 fn dates_and_amounts() {
     for q in ["List the important dates and amounts", "Quelles sont les dates et les montants importants ?", "What are the deadlines?"] { assert!(about_numbers(q), "{q}") } assert!(!about_numbers("What is the date of the inspection?"));
     let l = Library::new(&[lease()]); let g = l.give("List the important dates and amounts", "", &HashSet::new(), 700, &size); let t = l.lay(&g.new, false); assert!(t.contains("£1,340") && t.contains("1 April 2025"), "{t}");
@@ -55,5 +59,5 @@ fn each_question_on_its_own() {
     m.push(json!({"role": "user", "content": "And when do I get it back?"})); let r = s.ready(&m, 0, Room { some: 400, whole: 400, most: 9000 }, 8000, &size, &count); let t = r.said[0]["content"].as_str().unwrap(); assert!(r.all && r.said.len() == 1); let same = first.bytes().zip(t.bytes()).take_while(|(a, b)| a == b).count(); assert!(same * 10 > first.len() * 9, "{same} of {}", first.len()); assert!(t.contains("How much is the deposit?\nIt is £1,545.\n\nAnd when"));
     m[2] = json!({"role": "user", "content": "Can I keep a dog in the flat?"}); let r = s.ready(&m, 0, room, 8000, &size, &count); assert!(!r.said[0]["content"].as_str().unwrap().contains("1,545.\n\nCan"));
     m[2] = json!({"role": "user", "content": "in French please"}); let r = s.ready(&m, 0, room, 8000, &size, &count); assert_eq!(r.said.len(), 3); assert_eq!(r.said[0]["content"], first); assert_eq!(r.said[2]["content"], "in French please");
-    for (q, l) in [("Quel est le montant de la caution ?", "Réponds seulement avec ce texte"), ("Wie hoch ist die Kaution?", "Antworte nur mit diesem Text"), ("How much is the deposit?", "Answer from this text only")] { let r = s.ready(&[json!({"role": "user", "content": q})], 0, room, 8000, &size, &count); assert!(r.said[0]["content"].as_str().unwrap().contains(l) || r.said[0]["content"].as_str().unwrap().contains(match l { "Réponds seulement avec ce texte" => "Ce texte ne contient", _ => "Vielleicht steht" }), "{q}") }
+    for (q, l) in [("Quel est le montant de la caution ?", "en français"), ("Wie hoch ist die Kaution?", "auf Deutsch"), ("How much is the deposit?", "from this text only")] { let r = s.ready(&[json!({"role": "user", "content": q})], 0, room, 8000, &size, &count); assert!(r.said[0]["content"].as_str().unwrap().contains(l), "{q}") }
 }

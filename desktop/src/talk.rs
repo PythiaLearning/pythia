@@ -67,7 +67,7 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         let ctx = l.context(dev);
         let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let (ids, dropped) = fit(l, &opts.system, laid.as_ref().map_or(&opts.messages, |r| &r.1.said), ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);
         let stops = l.stops();
-        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: 1.1 };
+        let s = Sampler { temperature: opts.temperature.max(0.0), top_k: 50, top_p: opts.top_p.clamp(0.05, 1.0), repeat_penalty: if laid.is_some() { pythia_read::shelf::REPEAT } else { 1.1 } };
 
         let (tok, stop, id) = (&l.tok, &st.stop, &opts.id); let t0 = Instant::now(); let mut first = None; let mut acc: Vec<u32> = vec![]; let mut last = Instant::now();
         let mut on = |t: u32| {

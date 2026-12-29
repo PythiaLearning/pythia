@@ -99,21 +99,27 @@ pub fn tongue(t: &str) -> Option<&'static str> {
 }
 fn pieces(w: &str) -> impl Iterator<Item = String> + '_ { let c: Vec<char> = if w.chars().count() > 4 { format!("_{w}").chars().collect() } else { vec![] }; (0..c.len().saturating_sub(4)).map(move |i| c[i..i + 5].iter().collect()) }
 
+/// An index, a table of contents, the page of a title: names and numbers of pages, without a sentence.
+fn worth(t: &str) -> f32 {
+    let l: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect(); let digit = |c: char| c.is_ascii_digit(); let turn = |l: &&&str| !l.contains(" | ") && l.ends_with(digit) && l.split(' ').count() > 1 && !l.contains(['£', '$', '€', '%', ':']) || l.matches(", ").count() > 0 && l.split(", ").skip(1).filter(|x| x.starts_with(digit)).count() * 2 >= l.matches(", ").count() && l.ends_with(|c: char| digit(c) || c == 'n');
+    if l.len() > 3 && l.iter().filter(turn).count() * 2 > l.len() { 0.35 } else if !t.contains(" | ") && l.len() > 3 && !t.contains(". ") && !t.trim_end().ends_with('.') && t.split_whitespace().count() < l.len() * 6 { 0.7 } else { 1.0 }
+}
+
 // ---------- scores ----------
 #[derive(Clone, Copy, Debug)] pub struct Taste { pub k: f32, pub b: f32, pub head: f32, pub exact: f32, pub piece: f32, pub near: f32, pub dull: f32, pub before: f32 }
 impl Default for Taste { fn default() -> Taste { Taste { k: 1.2, b: 0.4, head: 0.7, exact: 0.4, piece: 0.25, near: 0.5, dull: 0.08, before: 0.35 } } }
 /// Everything that was opened, cut and counted.
-pub struct Library { pub names: Vec<String>, pub units: Vec<Unit>, pub all: Vec<Passage>, /** for each word: the passages it is in, and how much */ words: HashMap<String, Vec<(u32, f32)>>, long: Vec<f32>, mean: f32, order: Vec<Vec<u32>>, ids: HashMap<String, u32>, pub taste: Taste }
+pub struct Library { pub names: Vec<String>, pub units: Vec<Unit>, pub all: Vec<Passage>, /** for each word: the passages it is in, and how much */ words: HashMap<String, Vec<(u32, f32)>>, long: Vec<f32>, mean: f32, /** less than one for an index or a table of contents: it has all the words and says nothing */ worth: Vec<f32>, order: Vec<Vec<u32>>, ids: HashMap<String, u32>, pub taste: Taste }
 impl Library {
     pub fn new(docs: &[Doc]) -> Library { Library::with(docs, Taste::default()) }
     pub fn with(docs: &[Doc], taste: Taste) -> Library {
-        let mut l = Library { names: docs.iter().map(|d| d.name.clone()).collect(), units: docs.iter().map(|d| d.unit).collect(), all: vec![], words: HashMap::new(), long: vec![], mean: 1.0, order: vec![], ids: HashMap::new(), taste }; for (i, d) in docs.iter().enumerate() { l.all.extend(passages(d, i)) }
+        let mut l = Library { names: docs.iter().map(|d| d.name.clone()).collect(), units: docs.iter().map(|d| d.unit).collect(), all: vec![], words: HashMap::new(), long: vec![], mean: 1.0, worth: vec![], order: vec![], ids: HashMap::new(), taste }; for (i, d) in docs.iter().enumerate() { l.all.extend(passages(d, i)) }
         for i in 0..l.all.len() {
             let mut n: HashMap<String, f32> = HashMap::new(); let mut long = 0.0; let mut order = vec![]; let p = &l.all[i];
             for (t, w) in [(&p.text, 1.0), (&p.head, taste.head)] { for x in fold(t) { if w == 1.0 { long += 1.0 } let s = stem(&x).to_string(); if w == 1.0 { let k = l.ids.len() as u32; order.push(*l.ids.entry(s.clone()).or_insert(k)) } for g in pieces(&x) { *n.entry(format!("~{g}")).or_default() += w } *n.entry(format!("={x}")).or_default() += w; *n.entry(s).or_default() += w } }
             for (w, c) in n { l.words.entry(w).or_default().push((i as u32, c)) } l.long.push(long); l.order.push(order);
         }
-        l.mean = (l.long.iter().sum::<f32>() / l.long.len().max(1) as f32).max(1.0); l
+        l.worth = l.all.iter().map(|p| worth(&p.text)).collect(); l.mean = (l.long.iter().sum::<f32>() / l.long.len().max(1) as f32).max(1.0); l
     }
     /// How well each passage answers `question`. The question before it helps a little: "and how much?" is about the same thing.
     pub fn score(&self, question: &str, before: &str) -> Vec<f32> {
@@ -123,7 +129,8 @@ impl Library {
         for (w, by) in q.iter().map(|w| (w, 1.0)).chain(b.iter().map(|w| (w, by2))) { let by = if dull(w) { by * t.dull } else { by }; add(stem(w).into(), by, &mut s); add(format!("={w}"), by * t.exact, &mut s); let g: Vec<String> = pieces(w).collect(); let k = g.len().max(1) as f32; if !dull(w) { for g in g { add(format!("~{g}"), by * t.piece * 2.0 / k.max(2.0), &mut s) } } }
         // words that follow each other in the question and in the passage
         let ids: Vec<Option<u32>> = q.iter().map(|w| if dull(w) { None } else { self.ids.get(stem(w)).copied() }).collect(); let mut pairs: Vec<(u32, u32)> = vec![]; let mut last = None; for i in ids.into_iter().flatten() { if let Some(l) = last { pairs.push((l, i)) } last = Some(i) }
-        if t.near > 0.0 && !pairs.is_empty() { for (i, o) in self.order.iter().enumerate() { if s[i] == 0.0 { continue } for (a, b) in &pairs { let hit = o.iter().enumerate().any(|(k, x)| x == a && o[k + 1..o.len().min(k + 5)].contains(b)); if hit { s[i] += t.near } } } } s
+        if t.near > 0.0 && !pairs.is_empty() { for (i, o) in self.order.iter().enumerate() { if s[i] == 0.0 { continue } for (a, b) in &pairs { let hit = o.iter().enumerate().any(|(k, x)| x == a && o[k + 1..o.len().min(k + 5)].contains(b)); if hit { s[i] += t.near } } } }
+        for (s, w) in s.iter_mut().zip(&self.worth) { *s *= w } s
     }
     /// The words of a question that are nowhere in the documents, as they were written: nobody has to guess that a lease does
     /// not speak of a swimming pool. Nothing when the question is in another language than the documents.

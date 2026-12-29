@@ -8,6 +8,9 @@ use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{Arc
 pub type Ref = (u32, u32);
 /// What somebody said, the model or its owner, with the passages that were laid before that question.
 #[derive(Clone, Debug, Default)] pub struct Turn { pub user: bool, pub text: String, pub given: Vec<Ref> }
+/// The penalty on what an answer already said. An answer about a document says a number twice, and a stronger one changed it the
+/// second time: "£1,545, that is £1,554". This much still ends a loop.
+pub const REPEAT: f32 = 1.01;
 /// How much may be read now, in tokens. A document that fits in `whole` is given whole.
 #[derive(Clone, Copy, Debug)] pub struct Room { pub some: usize, pub whole: usize, /** the longest document worth giving whole, when it can be read while the question is being typed */ pub most: usize }
 impl Room {
@@ -45,14 +48,15 @@ pub fn put(dir: &Path, d: Doc) -> Result<Value, String> {
 pub fn remove(dir: &Path, n: u32) { fs::remove_file(dir.join(format!("{n}.json"))).ok(); }
 
 /// What the model is told, by the language it is asked in: before the text, when the text speaks of all that is asked, when
-/// it speaks of some of it, when it hardly does, and about a word that is nowhere in it.
-const SAY: [(&str, &str, &str, &str, &str, &str); 6] = [
-    ("English", "Here is what {} says.", "Answer from this text only.", "Answer from this text only. If it does not say it, say that the document does not say it.", "This text may not hold the answer. If it does not, say that the document does not say it.", "Not in the document, word for word: {}."),
-    ("French", "Voici ce que dit {}.", "Réponds seulement avec ce texte.", "Réponds seulement avec ce texte. S'il ne le dit pas, dis que le document ne le dit pas.", "Ce texte ne contient peut-être pas la réponse. Dans ce cas, dis que le document ne le dit pas.", "Absent du document, mot pour mot : {}."),
-    ("Spanish", "Esto es lo que dice {}.", "Responde solo con este texto.", "Responde solo con este texto. Si no lo dice, di que el documento no lo dice.", "Puede que este texto no tenga la respuesta. En ese caso, di que el documento no lo dice.", "No está en el documento, palabra por palabra: {}."),
-    ("German", "Das steht in {}.", "Antworte nur mit diesem Text.", "Antworte nur mit diesem Text. Wenn es dort nicht steht, sage, dass das Dokument es nicht sagt.", "Vielleicht steht die Antwort nicht in diesem Text. Dann sage, dass das Dokument es nicht sagt.", "Wörtlich nicht im Dokument: {}."),
-    ("Italian", "Ecco che cosa dice {}.", "Rispondi solo con questo testo.", "Rispondi solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Forse questo testo non contiene la risposta. In quel caso, di' che il documento non lo dice.", "Non è nel documento, parola per parola: {}."),
-    ("Portuguese", "Eis o que diz {}.", "Responde só com este texto.", "Responde só com este texto. Se não o disser, diz que o documento não o diz.", "Talvez este texto não tenha a resposta. Nesse caso, diz que o documento não o diz.", "Não está no documento, palavra por palavra: {}."),
+/// it speaks of some of it, when it hardly does, and about a word that is nowhere in it. The last word is left out when
+/// the answer is a summary or a list.
+const SAY: [(&str, &str, &str, &str, &str, &str, &str); 6] = [
+    ("English", "Here is what {} says.", "Answer briefly, from this text only.", "Answer briefly, from this text only. If it does not say it, say that the document does not say it.", "This text may not hold the answer. If it does not, say that the document does not say it.", "Not in the document, word for word: {}.", " briefly,"),
+    ("French", "Voici ce que dit {}.", "Réponds brièvement, en français, avec ce texte seulement.", "Réponds brièvement, en français, avec ce texte seulement. S'il ne le dit pas, dis que le document ne le dit pas.", "Réponds en français. Ce texte ne contient peut-être pas la réponse : dans ce cas, dis que le document ne le dit pas.", "Absent du document, mot pour mot : {}.", " brièvement,"),
+    ("Spanish", "Esto es lo que dice {}.", "Responde brevemente, en español, solo con este texto.", "Responde brevemente, en español, solo con este texto. Si no lo dice, di que el documento no lo dice.", "Responde en español. Puede que este texto no tenga la respuesta: en ese caso, di que el documento no lo dice.", "No está en el documento, palabra por palabra: {}.", " brevemente,"),
+    ("German", "Das steht in {}.", "Antworte kurz, auf Deutsch, nur mit diesem Text.", "Antworte kurz, auf Deutsch, nur mit diesem Text. Wenn es dort nicht steht, sage, dass das Dokument es nicht sagt.", "Antworte auf Deutsch. Vielleicht steht die Antwort nicht in diesem Text: dann sage, dass das Dokument es nicht sagt.", "Wörtlich nicht im Dokument: {}.", " kurz,"),
+    ("Italian", "Ecco che cosa dice {}.", "Rispondi brevemente, in italiano, solo con questo testo.", "Rispondi brevemente, in italiano, solo con questo testo. Se non lo dice, di' che il documento non lo dice.", "Rispondi in italiano. Forse questo testo non contiene la risposta: in quel caso, di' che il documento non lo dice.", "Non è nel documento, parola per parola: {}.", " brevemente,"),
+    ("Portuguese", "Eis o que diz {}.", "Responde brevemente, em português, só com este texto.", "Responde brevemente, em português, só com este texto. Se não o disser, diz que o documento não o diz.", "Responde em português. Talvez este texto não tenha a resposta: nesse caso, diz que o documento não o diz.", "Não está no documento, palavra por palavra: {}.", " brevemente,"),
 ];
 /// The documents of `dir`, cut and counted once.
 pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str> }
@@ -76,13 +80,13 @@ impl Shelf {
     /// is always told it may find nothing finds nothing, and one that is never told makes something up.
     fn words(&self, given: &[usize], q: &str, said: &str) -> String {
         if given.is_empty() { return said.into() } let at = |l: Option<&str>| SAY.iter().find(|s| Some(s.0) == l).unwrap_or(&SAY[0]); let l = at(tongue(q)); let cover = self.lib.cover(q, given); let no = self.lib.absent(q);
-        let how = if !self.gate { l.3.to_string() } else if about_all(q) || about_numbers(q) || cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate || about_all(q) || about_numbers(q) { String::new() } else { format!(" {}", l.5.replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
+        let how = if !self.gate { l.3.to_string() } else if about_all(q) || about_numbers(q) { l.2.replace(l.6, "") } else if cover >= 0.6 { l.2.into() } else if cover >= 0.3 { l.3.into() } else { l.4.into() }; let hint = if no.is_empty() || !self.gate || about_all(q) || about_numbers(q) { String::new() } else { format!(" {}", l.5.replace("{}", &no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(", "))) };
         format!("{}\n\n{}\n\n{how}{hint}\n\n{said}", at(self.tongue).1.replace("{}", &self.names()), self.lib.lay(given, about_all(q) && given.len() < self.lib.all.len()))
     }
     /// Every turn as the model hears it.
     pub fn say(&self, ts: &[Turn]) -> Vec<Value> {
         let Some(i) = ts.iter().rposition(|t| t.user && !t.given.is_empty()).filter(|_| self.alone) else { return self.whole_talk(ts) }; let q = &ts[i]; let mut said = q.text.clone(); let short = |t: &str, n: usize| t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(n).collect::<String>();
-        if let [.., a, b] = &ts[..i] { if a.user && !b.user && leans(&q.text) { said = format!("{}\n{}\n\n{said}", short(&a.text, 200), short(&b.text, 400)) } }
+        if let [.., a, b] = &ts[..i] { if a.user && !b.user && leans(&q.text) && !about_all(&q.text) && !about_numbers(&q.text) { said = format!("{}\n{}\n\n{said}", short(&a.text, 200), short(&b.text, 400)) } }
         let mut v = vec![json!({"role": "user", "content": self.words(&self.ids(&q.given), &q.text, &said)})]; v.extend(self.whole_talk(&ts[i + 1..])); v // "shorter", "in French": the answer they speak of comes with them
     }
     fn whole_talk(&self, ts: &[Turn]) -> Vec<Value> { ts.iter().map(|t| json!({"role": if t.user { "user" } else { "assistant" }, "content": if t.user { self.words(&self.ids(&t.given), &t.text, &t.text) } else { t.text.clone() }})).collect() }
@@ -115,7 +119,7 @@ impl Shelf {
         if denies(answer) { let near = if all.len() == self.lib.all.len() { return (format!("It read all of {}", self.names()), self.refs(&all), vec![]) } else if new.is_empty() { all } else { new }; return (format!("It looked in {}", self.places(&near)), self.refs(&near), bad) }
         if about_all(&q.text) && all.len() == self.lib.all.len() && all.len() > 1 { return (format!("It read all of {}", self.names()), self.refs(&all), bad) }
         // a word of the question that the document never uses: whatever the answer says of it did not come from there
-        let no = self.lib.absent(&q.text); let no = if no.is_empty() { String::new() } else { let w: Vec<String> = no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect(); format!(". It never says {}", w.join(" or ")) };
+        let no = self.lib.absent(&q.text); let no = if no.is_empty() || about_numbers(&q.text) { String::new() } else { let w: Vec<String> = no.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect(); format!(". It never says {}", w.join(" or ")) };
         let r: Vec<usize> = self.lib.rests_on(answer, &q.text, &all).into_iter().map(|x| x.0).collect(); if r.is_empty() { return (if no.is_empty() { no } else { format!("It looked in {}{no}", self.places(&all)) }, self.refs(&all), bad) } (format!("From {}{no}", self.places(&r)), self.refs(&r), bad)
     }
     /// "lease.pdf, pages 3 and 7".
