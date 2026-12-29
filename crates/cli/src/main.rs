@@ -4,6 +4,7 @@ mod tui;
 mod brain;
 mod share;
 mod launch;
+mod ask;
 use pythia_link::pay;
 use pythia_gpu::{GpuModel, WFmt};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, time::Instant};
@@ -15,6 +16,8 @@ Just type pythia: pick a model with the arrows, talk to it, correct it, and it l
 USAGE
   pythia train <model> <data.txt|data.jsonl|x-archive.zip> [options]
   pythia generate <model> [--adapter DIR] --prompt TEXT [--chat [--system TEXT]] [--max 200] [--temp 0.8] [--top-k 50] [--top-p 0.95] [--seed 0]
+  pythia ask <file...> 'question' [--model M] [--show]   ask a document: pdf, Word, Excel, PowerPoint, LibreOffice, epub, web page, text.
+                                       It is read here, and the answer comes with its pages; --show prints the passages
   pythia chat <model> [--adapter DIR] [--system TEXT] [--gpu|--cpu]   the same with this model already open; --plain for bare lines
   pythia serve <model> [--adapter DIR] [--port 8080] [--api-key SECRET] [--gpu]   a chat page and an OpenAI-style API on this computer
       --price 10 --pay-to 0xWALLET [--public]   charge per answer in $PYTHIA, paid straight to your wallet
@@ -165,6 +168,7 @@ fn main() {
             };
             let f = first.unwrap_or(t0); eprintln!("\n[{} tokens, {:.1} tok/s, first after {:.2} s]", out.len(), out.len().saturating_sub(1) as f64 / f.elapsed().as_secs_f64().max(1e-9), f.duration_since(t0).as_secs_f64());
         }
+        "ask" => ask::ask(&a),
         "chat" => {
             // a conversation in the terminal, with the model's own chat template
             let dir = &resolve(a.p(1, "model")); let (mut m, tok) = load_to_answer(dir, &a);

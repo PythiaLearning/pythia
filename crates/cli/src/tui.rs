@@ -124,14 +124,14 @@ fn clip(l: &Line, w: usize) -> std::borrow::Cow<'_, str> {
 }
 
 // ---------- the app ----------
-const CMDS: [(&str, &str); 20] = [("/check", "check a token on Robinhood Chain: paste its contract"), ("/keep", "you would keep this token: /keep and why, if you like"), ("/pass", "you would pass on it: /pass insiders sold. It learns how you judge"), ("/rules", "what you accept in a token"), ("/rule", "change one: /rule wallet 3"), ("/key", "your own Blockscout key, to also follow where the ether of each wallet came from"), ("/fix", "write the answer it should have given"), ("/teach", "train your corrections into the model"), ("/again", "ask the last question in an empty chat"), ("/good", "keep this answer as an example to learn from"), ("/new", "start an empty chat"), ("/chats", "go back to a chat you had here or in the app"), ("/base", "hear the model from before the training, or yours again"), ("/model", "change model"), ("/system", "tell it who it is: /system You are a pirate"), ("/temp", "how free it is, from 0 to 1.5: /temp 0.7"), ("/name", "name this version: /name Pyth"), ("/export", "one GGUF file for Ollama and LM Studio"), ("/help", "every command"), ("/quit", "leave; your chat is kept")];
+const CMDS: [(&str, &str); 21] = [("/read", "ask a document: /read lease.pdf. It is read here and stays here"), ("/check", "check a token on Robinhood Chain: paste its contract"), ("/keep", "you would keep this token: /keep and why, if you like"), ("/pass", "you would pass on it: /pass insiders sold. It learns how you judge"), ("/rules", "what you accept in a token"), ("/rule", "change one: /rule wallet 3"), ("/key", "your own Blockscout key, to also follow where the ether of each wallet came from"), ("/fix", "write the answer it should have given"), ("/teach", "train your corrections into the model"), ("/again", "ask the last question in an empty chat"), ("/good", "keep this answer as an example to learn from"), ("/new", "start an empty chat"), ("/chats", "go back to a chat you had here or in the app"), ("/base", "hear the model from before the training, or yours again"), ("/model", "change model"), ("/system", "tell it who it is: /system You are a pirate"), ("/temp", "how free it is, from 0 to 1.5: /temp 0.7"), ("/name", "name this version: /name Pyth"), ("/export", "one GGUF file for Ollama and LM Studio"), ("/help", "every command"), ("/quit", "leave; your chat is kept")];
 #[derive(PartialEq, Clone, Copy)] enum Mode { Pick, Wait, Idle, Say, Fix, Learn, Check }
 /// An answer keeps every version it had, in the app's own form: what the model said, then what it should have said.
-struct Msg { user: bool, text: String, alts: Vec<Value>, at: usize, done: bool }
+struct Msg { user: bool, text: String, alts: Vec<Value>, at: usize, done: bool, /** the passages of the documents that went with it */ given: Value }
 impl Msg { fn lesson(&self) -> bool { self.alts.get(self.at).map_or(false, |a| a["lesson"].is_string()) } }
 struct App {
     sc: Screen, ask: Sender<Ask>, tell: Receiver<Tell>, stop: Arc<AtomicBool>, mode: Mode, card: Card, picks: Vec<Choice>, sel: usize, input: Vec<char>, cur: usize, hist: Vec<String>, back: usize, menu: usize,
-    msgs: Vec<Msg>, id: String, chat: Value, resume: Option<PathBuf>, max: usize, system: String, temp: f32, base: bool, text: String, printed: usize, tokens: usize, rate: f64, used: usize, wait: String, bar: f32, step: usize, read: bool, secs: f64, moved: Vec<f32>, t0: Instant, taught: bool, last_q: String, quit: bool, keep: Vec<Line>, warned: bool, opened: bool, queued: bool, old: bool, tells: Sender<Tell>, paste: String, report: Option<Report>, last: Option<serde_json::Value>, halt: Arc<AtomicBool>,
+    msgs: Vec<Msg>, id: String, chat: Value, resume: Option<PathBuf>, max: usize, system: String, temp: f32, base: bool, text: String, printed: usize, tokens: usize, rate: f64, used: usize, wait: String, bar: f32, step: usize, read: bool, secs: f64, moved: Vec<f32>, t0: Instant, taught: bool, last_q: String, quit: bool, keep: Vec<Line>, warned: bool, opened: bool, queued: bool, old: bool, tells: Sender<Tell>, paste: String, report: Option<Report>, last: Option<serde_json::Value>, halt: Arc<AtomicBool>, docs: Vec<Value>, from: usize,
 }
 /// How a message is shown: a token's report is long, and was just printed.
 fn shown(t: &str) -> String { match t.strip_prefix("Token ").and_then(|x| x.split_once(" on Robinhood Chain")) { Some((n, _)) => format!("What do you make of {n}?"), None => t.into() } }
@@ -170,9 +170,15 @@ impl App {
     fn send(&mut self, q: String) {
         let w = self.width() - 4; let p = Pen { d: self.sc.p.d };
         for (i, x) in wrap(&shown(&q), w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(HOT), false), (&x, None, true)]); self.say(l) } self.say(Line::default()); self.report = None;
-        self.last_q = q.clone(); self.msgs.push(Msg { user: true, text: q, alts: vec![], at: 0, done: false }); self.taught = false; self.text.clear(); self.printed = 0; self.tokens = 0; self.mode = Mode::Say; self.t0 = Instant::now();
-        let msgs = self.msgs.iter().map(|m| json!({"role": if m.user { "user" } else { "assistant" }, "content": m.text})).collect(); self.stop.store(false, Ordering::SeqCst);
-        self.ask.send(Ask::Chat { msgs, system: self.system.clone(), max: self.max, temp: self.temp, base: self.base, seed: stamp() as u64 }).ok();
+        self.last_q = q.clone(); self.msgs.push(Msg { user: true, text: q, alts: vec![], at: 0, done: false, given: Value::Null }); self.taught = false; self.text.clear(); self.printed = 0; self.tokens = 0; self.mode = Mode::Say; self.t0 = Instant::now();
+        let msgs = self.msgs.iter().map(|m| json!({"role": if m.user { "user" } else { "assistant" }, "content": m.text, "given": m.given})).collect(); self.stop.store(false, Ordering::SeqCst); let docs = if self.docs.is_empty() { None } else { Some(self.shelf()) };
+        self.ask.send(Ask::Chat { msgs, system: self.system.clone(), max: self.max, temp: self.temp, base: self.base, seed: stamp() as u64, docs, from: self.from }).ok();
+    }
+    /// Where the documents of this chat are kept, for the app too.
+    fn shelf(&self) -> PathBuf { brain::home().join("read").join(&self.id) }
+    fn open_document(&mut self, f: &str) {
+        let f = f.trim().trim_matches(['"', '\'']).replace("\\ ", " "); if f.is_empty() { return self.note("Write a file after it, or drop one on this window: /read lease.pdf", HOT) } let p = match f.strip_prefix("~/") { Some(r) => std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(r), None => PathBuf::from(&f) };
+        self.wait = format!("Opening {}", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(f)); self.bar = 0.0; self.mode = Mode::Wait; self.t0 = Instant::now(); self.ask.send(Ask::Read { file: p, dir: self.shelf() }).ok();
     }
     fn teach(&mut self) {
         if self.fixes() == 0 { return self.note("Nothing to teach yet. When an answer is wrong, /fix lets you write the right one.", HOT) }
@@ -183,15 +189,15 @@ impl App {
     /// The chat, kept where the desktop app keeps its own, in the same form.
     fn store(&mut self) {
         if self.msgs.is_empty() { return } let d = brain::home().join("chats"); std::fs::create_dir_all(&d).ok(); let t = stamp() as u64;
-        let m: Vec<Value> = self.msgs.iter().map(|m| if m.user { json!({"role": "user", "content": m.text}) } else { json!({"role": "assistant", "alts": m.alts, "at": m.at}) }).collect();
+        let m: Vec<Value> = self.msgs.iter().map(|m| if m.user { json!({"role": "user", "content": m.text, "given": m.given}) } else { json!({"role": "assistant", "alts": m.alts, "at": m.at}) }).collect();
         if !self.chat.is_object() { let title: String = shown(&self.msgs[0].text).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect(); self.chat = json!({"title": title, "created": t}) }
-        let c = &mut self.chat; c["updated"] = json!(t); c["model"] = json!(self.card.name); c["dir"] = json!(self.card.dir); c["opt"] = json!({"system": self.system, "temp": (self.temp as f64 * 100.0).round() / 100.0, "max": self.max}); c["messages"] = json!(m);
+        let c = &mut self.chat; c["updated"] = json!(t); c["model"] = json!(self.card.name); c["dir"] = json!(self.card.dir); c["opt"] = json!({"system": self.system, "temp": (self.temp as f64 * 100.0).round() / 100.0, "max": self.max}); c["messages"] = json!(m); c["docs"] = json!(self.docs); c["from"] = json!(self.from);
         let f = d.join(format!("{}.json", self.id)); let tmp = f.with_extension("tmp"); if std::fs::write(&tmp, serde_json::to_string_pretty(c).unwrap()).is_ok() { std::fs::rename(&tmp, &f).ok(); }
     }
     /// A chat from before, printed again and ready to go on.
     fn load(&mut self, f: PathBuf) {
         let Some(c) = std::fs::read_to_string(&f).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return self.note("This chat could not be read.", HOT) };
-        self.msgs = c["messages"].as_array().into_iter().flatten().filter_map(|m| if m["role"] == "user" { Some(Msg { user: true, text: m["content"].as_str()?.into(), alts: vec![], at: 0, done: false }) } else { let a = m["alts"].as_array()?.clone(); let at = (m["at"].as_u64().unwrap_or(0) as usize).min(a.len().checked_sub(1)?); Some(Msg { user: false, text: a[at]["content"].as_str()?.into(), alts: a, at, done: self.card.trained }) }).collect();
+        self.msgs = c["messages"].as_array().into_iter().flatten().filter_map(|m| if m["role"] == "user" { Some(Msg { user: true, text: m["content"].as_str()?.into(), alts: vec![], at: 0, done: false, given: m["given"].clone() }) } else { let a = m["alts"].as_array()?.clone(); let at = (m["at"].as_u64().unwrap_or(0) as usize).min(a.len().checked_sub(1)?); Some(Msg { user: false, text: a[at]["content"].as_str()?.into(), alts: a, at, done: self.card.trained, given: Value::Null }) }).collect(); self.docs = c["docs"].as_array().cloned().unwrap_or_default(); self.from = c["from"].as_u64().unwrap_or(0) as usize;
         self.id = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(); self.system = c["opt"]["system"].as_str().unwrap_or("").into(); self.used = 0; self.base = false; self.taught = false; let l = self.rule(c["title"].as_str().unwrap_or("chat")); self.say(l); self.say(Line::default()); self.chat = c;
         let (p, w) = (Pen { d: self.sc.p.d }, self.width() - 4); let mut o = vec![];
         for m in &self.msgs {
@@ -200,7 +206,7 @@ impl App {
         }
         self.keep.extend(o)
     }
-    fn fresh(&mut self) { self.store(); self.msgs.clear(); self.chat = Value::Null; self.id = format!("t{:x}", stamp()); self.used = 0; self.taught = false; let l = self.rule("empty chat"); self.say(l); self.say(Line::default()) }
+    fn fresh(&mut self) { self.store(); if self.msgs.is_empty() && !self.docs.is_empty() { std::fs::remove_dir_all(self.shelf()).ok(); } self.docs.clear(); self.from = 0; self.msgs.clear(); self.chat = Value::Null; self.id = format!("t{:x}", stamp()); self.used = 0; self.taught = false; let l = self.rule("empty chat"); self.say(l); self.say(Line::default()) }
     fn rule(&self, t: &str) -> Line { let w = self.width(); let p = &self.sc.p; let n = w.saturating_sub(t.width() + 6); p.line(&[("  ── ", Some(FAINT), false), (t, Some(DIM), false), (" ", None, false), (&"─".repeat(n), Some(FAINT), false)]) }
 
     // ---------- a token ----------
@@ -241,7 +247,7 @@ impl App {
         let (c, rest) = s.split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((s, ""));
         match c {
             "/fix" => { if self.msgs.last().map_or(true, |m| m.user) { return self.note("Ask it something first. When the answer is wrong, /fix lets you write the right one.", HOT) } if rest.is_empty() { self.mode = Mode::Fix } else { self.fixed(rest.into()) } }
-            "/teach" => self.teach(),
+            "/teach" => self.teach(), "/read" => self.open_document(rest),
             "/again" => { if self.last_q.is_empty() { return self.note("Nothing was asked yet.", HOT) } let q = self.last_q.clone(); self.fresh(); self.send(q) }
             "/good" => match self.msgs.last_mut().filter(|m| !m.user) { Some(m) => { m.alts[m.at]["lesson"] = json!("good"); m.done = false; self.taught = false; self.store(); self.note("Kept as an example. Enter teaches it.", DIM) } None => self.note("Ask it something first.", HOT) },
             "/check" => self.check(rest),
@@ -269,12 +275,12 @@ impl App {
     }
     fn enter(&mut self) {
         let menu = self.menu(); let mut s: String = self.input.iter().collect::<String>().trim().to_string();
-        if let Some(m) = menu.get(self.menu) { if s != *m && !s.contains(' ') { s = m.to_string(); if ["/system", "/temp", "/name", "/check", "/rule", "/keep", "/pass", "/key"].contains(&s.as_str()) { self.input = format!("{s} ").chars().collect(); self.cur = self.input.len(); return } } }
+        if let Some(m) = menu.get(self.menu) { if s != *m && !s.contains(' ') { s = m.to_string(); if ["/read", "/system", "/temp", "/name", "/check", "/rule", "/keep", "/pass", "/key"].contains(&s.as_str()) { self.input = format!("{s} ").chars().collect(); self.cur = self.input.len(); return } } }
         self.input.clear(); self.cur = 0; self.menu = 0; self.warned = false;
         if s.is_empty() { if self.mode == Mode::Idle { if let Some(r) = self.report.take() { if self.card.chat && self.card.params > 400_000_000 { return self.send(format!("{}\nWhat do you make of this token? Two sentences.", r.text())) } } if self.taught { self.command("/again") } else if self.fixes() > 0 { self.teach() } } return }
         self.hist.push(s.clone()); self.back = 0;
         if self.mode == Mode::Fix { return self.fixed(s) }
-        if s.starts_with('/') { self.command(&s) } else if s.split_whitespace().count() == 1 && chain::find_address(&s).is_some() { self.check(&s) } else { self.send(s) }
+        if s.starts_with('/') { self.command(&s) } else if s.split_whitespace().count() == 1 && chain::find_address(&s).is_some() { self.check(&s) } else if dropped(&s) { self.open_document(&s) } else { self.send(s) }
     }
     fn menu(&self) -> Vec<&'static str> { let s: String = self.input.iter().collect(); if self.mode != Mode::Idle || !s.starts_with('/') || s.contains(' ') { return vec![] } CMDS.iter().map(|c| c.0).filter(|c| c.starts_with(s.as_str())).collect() }
 
@@ -315,10 +321,17 @@ impl App {
             Tell::Checked(r) => { self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; self.show_report(&r); self.report = Some(*r) }
             Tell::CheckFailed(e) => { self.mode = if self.opened { Mode::Idle } else { Mode::Pick }; self.note(&e, HOT) }
             Tell::Token { text, tokens, rate } => { self.text = text; self.tokens = tokens; self.rate = rate; self.flow(false) }
-            Tell::Said { text, rate, used, dropped, cut, stopped } => {
+            Tell::Said { text, rate, used, dropped, cut, stopped, doc } => {
+                if doc.is_object() { self.from = dropped; if let Some(q) = self.msgs.last_mut() { q.given = doc["given"].clone() } }
                 self.text = text; self.rate = rate; self.flow(true); self.used = used; let by = if self.base { self.card.base.clone() } else { self.card.name.clone() };
                 let mut n = format!("    {:.0} tokens a second", rate); if self.base { n.push_str(" · before training") } if cut { n.push_str(" · cut at the length limit") } if stopped { n.push_str(" · stopped") } if dropped > 0 { n.push_str(" · the oldest messages no longer fit") }
-                let l = self.sc.p.line(&[(&n, Some(FAINT), false)]); self.say(l); self.say(Line::default()); let text = self.text.trim().to_string(); let a = json!({"content": text, "by": by, "base": self.base, "tok_s": rate, "end": if stopped { "stopped" } else if cut { "cut" } else { "done" }}); self.msgs.push(Msg { user: false, text, alts: vec![a], at: 0, done: false }); self.mode = Mode::Idle; self.store(); if std::mem::take(&mut self.queued) { self.enter() }
+                let w = self.width() - 4; if let Some(t) = doc["src"].as_str().filter(|t| !t.is_empty()) { for (i, x) in wrap(t, w).into_iter().enumerate() { let l = self.sc.p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(FAINT), false), (&x, Some(DIM), false)]); self.say(l) } }
+                if let Some(b) = doc["bad"].as_array().filter(|b| !b.is_empty()) { let b: Vec<&str> = b.iter().filter_map(|x| x.as_str()).collect(); let t = format!("Not in the document: {}. The model came up with {}.", b.join(", "), if b.len() > 1 { "these numbers" } else { "this number" }); for x in wrap(&t, w) { let l = self.sc.p.line(&[("    ", None, false), (&x, Some(HOT), false)]); self.say(l) } }
+                let l = self.sc.p.line(&[(&n, Some(FAINT), false)]); self.say(l); self.say(Line::default()); let text = self.text.trim().to_string(); let mut a = json!({"content": text, "by": by, "base": self.base, "tok_s": rate, "end": if stopped { "stopped" } else if cut { "cut" } else { "done" }}); if doc.is_object() { for k in ["src", "from", "bad"] { a[k] = doc[k].clone() } } self.msgs.push(Msg { user: false, text, alts: vec![a], at: 0, done: false, given: Value::Null }); self.mode = Mode::Idle; self.store(); if std::mem::take(&mut self.queued) { self.enter() }
+            }
+            Tell::Opened(d) => {
+                self.mode = Mode::Idle; self.docs.retain(|x| x["n"] != d["n"]); let s = |k: &str| d[k].as_str().unwrap_or("").to_string(); let t = format!("**{}**, {}. Ask about it{}{}", s("name"), s("size"), if self.card.chat { ", or try: sum it up in five lines." } else { "." }, if s("note").is_empty() { String::new() } else { format!("\n{}", s("note")) }); self.note(&t, GREEN); self.docs.push(d); self.store();
+                if self.card.params < 400_000_000 { self.note("This AI is very small: it often misreads a document. Qwen3 1.7B does much better.", DIM) }
             }
             Tell::Learning { step, done, read, secs, moved } => { self.step = step; self.bar = done; self.read = read; self.secs = secs; if !read { self.moved = moved } }
             Tell::Taught { card, steps, secs, stopped, known } => {
@@ -399,6 +412,8 @@ impl App {
         self.sc.show(&keep, &v, at)
     }
 }
+/// A file dropped on a terminal arrives as its path, typed.
+fn dropped(s: &str) -> bool { let t = s.trim().trim_matches(['"', '\'']).replace("\\ ", " "); let p = std::path::Path::new(&t); t.len() < 1000 && t.contains(['/', '\\']) && !t.contains('\n') && p.extension().map_or(false, |e| pythia_read::EXTENSIONS.contains(&&*e.to_string_lossy().to_lowercase())) && p.is_file() }
 fn wrap(t: &str, w: usize) -> Vec<String> {
     let mut o = vec![]; for raw in t.split('\n') { let mut l = String::new(); for word in raw.split(' ') { let mut word = word.to_string(); if !l.is_empty() && l.width() + 1 + word.width() > w { o.push(std::mem::take(&mut l)) } if !l.is_empty() { l.push(' ') } while word.width() > w { let mut k = 0; let mut n = 0; for c in word.chars() { if n + c.width().unwrap_or(0) > w { break } n += c.width().unwrap_or(0); k += c.len_utf8() } if k == 0 { break } o.push(word[..k].into()); word = word[k..].into() } l.push_str(&word) } o.push(l) } o
 }
@@ -416,7 +431,7 @@ pub struct Start<'a> { pub model: Option<&'a str>, pub adapter: Option<&'a str>,
 pub fn run(st: Start, comp: Compute) {
     let old = std::panic::take_hook(); let ui = std::thread::current().id(); std::panic::set_hook(Box::new(move |i| if std::thread::current().id() == ui { terminal::disable_raw_mode().ok(); execute!(stdout(), cursor::Show).ok(); old(i) })); // the model's own errors are shown in the chat
     let raw = Raw::on(); let (ask, asks) = channel(); let (tells, tell) = channel(); let tells2: Sender<Tell> = tells.clone(); let stop = Arc::new(AtomicBool::new(false)); { let s = stop.clone(); std::thread::spawn(move || brain::think(asks, tells, s, comp)); }
-    let mut a = App { sc: Screen::new(), ask, tell, stop, mode: Mode::Pick, card: Card::default(), picks: vec![], sel: 0, input: vec![], cur: 0, hist: vec![], back: 0, menu: 0, msgs: vec![], id: format!("t{:x}", stamp()), chat: Value::Null, resume: None, max: st.max, system: st.system.unwrap_or("").into(), temp: st.temp, base: false, text: String::new(), printed: 0, tokens: 0, rate: 0.0, used: 0, wait: String::new(), bar: 0.0, step: 0, read: false, secs: 0.0, moved: vec![], t0: Instant::now(), taught: false, last_q: String::new(), quit: false, keep: vec![], warned: false, opened: false, queued: false, old: false, tells: tells2, paste: String::new(), report: None, last: None, halt: Arc::new(AtomicBool::new(false)) };
+    let mut a = App { sc: Screen::new(), ask, tell, stop, mode: Mode::Pick, card: Card::default(), picks: vec![], sel: 0, input: vec![], cur: 0, hist: vec![], back: 0, menu: 0, msgs: vec![], id: format!("t{:x}", stamp()), chat: Value::Null, resume: None, max: st.max, system: st.system.unwrap_or("").into(), temp: st.temp, base: false, text: String::new(), printed: 0, tokens: 0, rate: 0.0, used: 0, wait: String::new(), bar: 0.0, step: 0, read: false, secs: 0.0, moved: vec![], t0: Instant::now(), taught: false, last_q: String::new(), quit: false, keep: vec![], warned: false, opened: false, queued: false, old: false, tells: tells2, paste: String::new(), report: None, last: None, halt: Arc::new(AtomicBool::new(false)), docs: vec![], from: 0 };
     a.hello(st.anim); match st.adapter.or(st.model) { Some(m) => { let mut c = brain::from_arg(m); if st.adapter.is_some() { c.kind = Kind::Trained; c.on = st.model.map(|b| brain::from_arg(b).dir) } a.open(c) } None => a.pick() } a.draw();
     while !a.quit {
         let mut dirty = matches!(a.mode, Mode::Wait | Mode::Say | Mode::Learn | Mode::Check);
@@ -429,5 +444,5 @@ pub fn run(st: Start, comp: Compute) {
         while let Ok(t) = a.tell.try_recv() { a.hear(t); dirty = true }
         if dirty && !a.quit { a.draw() }
     }
-    a.stop.store(true, Ordering::SeqCst); a.store(); let kept = !a.msgs.is_empty(); let l = a.sc.p.line(&[("  ■ ■  ", Some(HOT), false), (if kept { "This chat is kept. Type pythia, then c, to go on with it." } else { "Type pythia to come back." }, Some(DIM), false)]); let mut k = std::mem::take(&mut a.keep); k.push(l); a.sc.show(&k, &[], None); drop(raw);
+    a.stop.store(true, Ordering::SeqCst); a.store(); if a.msgs.is_empty() && !a.docs.is_empty() { std::fs::remove_dir_all(a.shelf()).ok(); } let kept = !a.msgs.is_empty(); let l = a.sc.p.line(&[("  ■ ■  ", Some(HOT), false), (if kept { "This chat is kept. Type pythia, then c, to go on with it." } else { "Type pythia to come back." }, Some(DIM), false)]); let mut k = std::mem::take(&mut a.keep); k.push(l); a.sc.show(&k, &[], None); drop(raw);
 }

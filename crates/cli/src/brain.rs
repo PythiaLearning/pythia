@@ -3,13 +3,14 @@
 use pythia_core::{chat::ChatTemplate, generate::{generate_in, Sampler, Session}, gguf, io, lesson::{self, Lessons}, model::*, tokenizer::Tokenizer, Res};
 use pythia_agent::{chain::{self, Report, Rules}, judge::Desk};
 use pythia_gpu::{teach::{self, Now}, GSession, GpuModel, WFmt};
+use pythia_read::shelf::{self, Room, Shelf};
 use serde_json::{json, Value};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, mpsc::{Receiver, Sender}, Arc}, time::{Instant, SystemTime, UNIX_EPOCH}};
 
-pub enum Ask { Open(Choice), Chat { msgs: Vec<Value>, system: String, max: usize, temp: f32, base: bool, seed: u64 }, Teach(Vec<Value>), Export(PathBuf), Rename(String) }
+pub enum Ask { Open(Choice), Chat { msgs: Vec<Value>, system: String, max: usize, temp: f32, base: bool, seed: u64, /** the documents of this chat, and the turn it is read from */ docs: Option<PathBuf>, from: usize }, Read { file: PathBuf, dir: PathBuf }, Teach(Vec<Value>), Export(PathBuf), Rename(String) }
 pub enum Tell {
     Download { file: String, done: u64, total: u64 }, Opening, Ready(Card), Fail(String), Token { text: String, tokens: usize, rate: f64 },
-    Said { text: String, rate: f64, used: usize, dropped: usize, cut: bool, stopped: bool }, Learning { step: usize, done: f32, read: bool, secs: f64, moved: Vec<f32> }, Taught { card: Card, steps: usize, secs: f64, stopped: bool, known: bool }, Exported { path: PathBuf, mb: f64 }, Renamed(Card), Reading(String), Checked(Box<Report>), CheckFailed(String),
+    Said { text: String, rate: f64, used: usize, dropped: usize, cut: bool, stopped: bool, /** what was read of the documents, and where the answer comes from */ doc: Value }, Opened(Value), Learning { step: usize, done: f32, read: bool, secs: f64, moved: Vec<f32> }, Taught { card: Card, steps: usize, secs: f64, stopped: bool, known: bool }, Exported { path: PathBuf, mb: f64 }, Renamed(Card), Reading(String), Checked(Box<Report>), CheckFailed(String),
 }
 /// What the terminal shows about the open model.
 #[derive(Clone, Default)]
@@ -146,8 +147,11 @@ fn prompt(o: &Open, system: &str, msgs: &[Value], ctx: usize, max: usize) -> Res
     }
 }
 
-fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: bool, seed: u64, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
-    let ctx = o.card().context; let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
+#[allow(clippy::too_many_arguments)]
+fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: bool, seed: u64, docs: Option<&Path>, from: usize, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
+    let ctx = o.card().context; let (pace, key) = (home().join("reading.json"), format!("{} {}", o.name, if o.gm.is_some() { "card" } else { "processor" }));
+    let shelf = docs.and_then(Shelf::open); let laid = shelf.as_ref().map(|s| { let v = shelf::speed(&pace, &key).unwrap_or_else(|| Room::guess(o.m.n_params(), o.gm.is_some(), std::thread::available_parallelism().map_or(4, |n| n.get()))); s.ready(msgs, from, Room::of(v, ctx, max.min(ctx / 4)), (ctx - max.min(ctx / 4) - 8).min(if o.gm.is_some() { ctx } else { 8000 }), &|t| o.tok.encode(t, false).len(), &|v| prompt(o, system, v, usize::MAX, max).map_or(0, |p| p.0.len())) });
+    let msgs = laid.as_ref().map_or(msgs, |r| &r.said[..]); let (ids, dropped) = prompt(o, system, msgs, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.from); let max = max.min(ctx - ids.len() - 1); let on_ad = !base && o.m.lora_r > 0;
     if o.base != base { o.base = base; o.se = None; o.gs = None }
     let stops = o.tpl.as_ref().map_or_else(|| o.m.cfg.eos.clone(), |t| t.stop_tokens(&o.tok, &o.m.cfg.eos)); let s = Sampler { temperature: temp, top_k: 50, top_p: 0.95, repeat_penalty: 1.1 };
     let (tok, mut acc, mut first, mut last) = (&o.tok, vec![], None, Instant::now()); let rate = |n: usize, f: Option<Instant>| f.map_or(0.0, |f| { let d = f.elapsed().as_secs_f64(); if n > 1 && d > 0.0 { (n - 1) as f64 / d } else { 0.0 } });
@@ -156,11 +160,13 @@ fn say(o: &mut Open, msgs: &[Value], system: &str, max: usize, temp: f32, base: 
         if acc.len() == 1 || last.elapsed().as_millis() > 30 { let text = tok.decode(&acc, true); if !text.ends_with('\u{FFFD}') { last = Instant::now(); tell.send(Tell::Token { text, tokens: acc.len(), rate: rate(acc.len(), first) }).ok(); } }
         !stop.load(Ordering::SeqCst)
     };
-    let out = match o.gm.as_mut() {
-        Some(g) => { g.lora_on = on_ad; let mut se = o.gs.take().unwrap_or_else(|| g.session()); let r = g.generate_in(&mut se, &ids, max, &s, seed, &stops, &mut on).0; o.gs = Some(se); g.lora_on = o.m.lora_r > 0; r }
-        None => { let k = o.m.lora_on; o.m.lora_on = on_ad; let mut se = o.se.take().unwrap_or_else(|| Session::new(&o.m)); let r = generate_in(&mut o.m, &mut se, &ids, max, &s, seed, &stops, &mut on).0; o.se = Some(se); o.m.lora_on = k; r }
+    let t0 = Instant::now(); let (out, kept) = match o.gm.as_mut() {
+        Some(g) => { g.lora_on = on_ad; let mut se = o.gs.take().unwrap_or_else(|| g.session()); let r = g.generate_in(&mut se, &ids, max, &s, seed, &stops, &mut on); o.gs = Some(se); g.lora_on = o.m.lora_r > 0; r }
+        None => { let k = o.m.lora_on; o.m.lora_on = on_ad; let mut se = o.se.take().unwrap_or_else(|| Session::new(&o.m)); let r = generate_in(&mut o.m, &mut se, &ids, max, &s, seed, &stops, &mut on); o.se = Some(se); o.m.lora_on = k; r }
     };
-    let stopped = stop.load(Ordering::SeqCst); tell.send(Tell::Said { text: o.tok.decode(&out, true), rate: rate(out.len(), first), used: ids.len() + out.len(), dropped, cut: !stopped && out.len() >= max, stopped }).ok(); Ok(())
+    if let Some(f) = first { shelf::timed(&pace, &key, ids.len() - kept, f.duration_since(t0).as_secs_f64()) } let text = o.tok.decode(&out, true);
+    let doc = match (&shelf, &laid) { (Some(s), Some(r)) => { let (src, from, bad) = s.source(&r.turns, &text, r.part); json!({"given": r.turns.last().map(|t| &t.given), "src": src, "from": from, "bad": bad}) } _ => Value::Null };
+    let stopped = stop.load(Ordering::SeqCst); tell.send(Tell::Said { text, doc, rate: rate(out.len(), first), used: ids.len() + out.len(), dropped, cut: !stopped && out.len() >= max, stopped }).ok(); Ok(())
 }
 
 fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tell: &Sender<Tell>) -> Res<()> {
@@ -205,7 +211,8 @@ pub fn think(asks: Receiver<Ask>, tell: Sender<Tell>, stop: Arc<AtomicBool>, com
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Res<()> {
             match a {
                 Ask::Open(c) => { o = None; let x = open(&c, comp, &stop, &tell)?; tell.send(Tell::Ready(x.card())).ok(); o = Some(x); Ok(()) }
-                Ask::Chat { msgs, system, max, temp, base, seed } => say(o.as_mut().ok_or("Open a model first")?, &msgs, &system, max, temp, base, seed, &stop, &tell),
+                Ask::Chat { msgs, system, max, temp, base, seed, docs, from } => say(o.as_mut().ok_or("Open a model first")?, &msgs, &system, max, temp, base, seed, docs.as_deref(), from, &stop, &tell),
+                Ask::Read { file, dir } => { tell.send(Tell::Opened(shelf::add(&dir, &file)?)).ok(); Ok(()) }
                 Ask::Teach(rows) => learn(o.as_mut().ok_or("Open a model first")?, &rows, comp, &stop, &tell),
                 Ask::Export(p) => {
                     let o = o.as_mut().ok_or("Open a model first")?; let b = gguf::write_fmt(&o.m, &o.tok, &o.card().name, gguf::Fmt::parse("q8").unwrap(), o.tpl.as_ref().map(|t| t.source.as_str()));

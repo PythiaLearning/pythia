@@ -8,6 +8,7 @@ mod font;
 mod office;
 mod page;
 mod pdf;
+pub mod shelf;
 mod tags;
 mod text;
 mod zip;

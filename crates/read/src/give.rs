@@ -53,14 +53,19 @@ impl Library {
         let mut df: HashMap<String, f32> = HashMap::new(); let ws: Vec<HashSet<String>> = self.all.iter().map(|p| fold(&p.text).iter().filter(|w| !dull(w) && w.len() > 2).map(|w| stem(w).to_string()).collect()).collect(); for w in ws.iter().flatten() { *df.entry(w.clone()).or_default() += 1.0 } let n = self.all.len() as f32;
         ws.iter().map(|w| w.iter().map(|w| { let d = df[w]; if d < 2.0 { 0.0 } else { (n / d).ln().max(0.0) * d.sqrt() } }).sum::<f32>() / (w.len() as f32 + 20.0)).collect()
     }
-    /// Which of the passages in `from` an answer rests on, the best first, and the words to mark in each: from byte to byte.
-    pub fn rests_on(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> {
+    /// The words of an answer, and of its question, in each of the passages of `from`: how much they weigh, and where they are.
+    fn weigh(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(f32, usize, Vec<(usize, usize)>)> {
         let q: HashSet<String> = fold(question).iter().map(|w| stem(w).to_string()).collect(); let n = from.len() as f32; let mut a: HashMap<String, f32> = HashMap::new(); let plain = |w: &str| !dull(w) && (w.len() > 2 || w.starts_with(|c: char| c.is_ascii_digit()) || !w.is_ascii());
-        for w in fold(answer) { if plain(&w) { let s = stem(&w).to_string(); let by = if w.starts_with(|c: char| c.is_ascii_digit()) { 2.0 } else if q.contains(&s) { 0.35 } else { 1.0 }; a.insert(s, by); } for x in number_words(&w) { a.entry((*x).into()).or_insert(1.0); } } for w in &q { if plain(w) { a.entry(w.clone()).or_insert(0.15); } }
+        for w in fold(answer) { if plain(&w) { let s = stem(&w).to_string(); let by = if w.starts_with(|c: char| c.is_ascii_digit()) { 2.0 } else if q.contains(&s) { 0.35 } else { 1.0 }; a.insert(s, by); } for x in number_words(&w) { a.entry(stem(x).into()).or_insert(1.0); } } for w in &q { if plain(w) { a.entry(w.clone()).or_insert(0.15); } }
         let at: Vec<Vec<(usize, usize, String)>> = from.iter().map(|i| spans(&self.all[*i].text).into_iter().map(|(s, e, w)| (s, e, stem(&w).to_string())).filter(|x| a.contains_key(&x.2)).collect()).collect(); let mut df: HashMap<&str, f32> = HashMap::new(); for v in &at { for w in v.iter().map(|x| &x.2[..]).collect::<HashSet<_>>() { *df.entry(w).or_default() += 1.0 } }
-        let mut o: Vec<(f32, usize, Vec<(usize, usize)>)> = from.iter().zip(&at).map(|(i, v)| { let ws: HashSet<&str> = v.iter().map(|x| &x.2[..]).collect(); let s = ws.iter().map(|w| a[*w] * (1.0 + n / df[w]).ln()).sum::<f32>(); (s, *i, v.iter().filter(|x| a[&x.2] >= 0.3).map(|x| (x.0, x.1)).collect()) }).collect();
-        o.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1))); let top = o.first().map_or(0.0, |x| x.0); o.into_iter().take_while(|x| x.0 > 0.0 && x.0 >= top * 0.55).take(3).map(|x| (x.1, x.2)).collect()
+        from.iter().zip(&at).map(|(i, v)| { let ws: HashSet<&str> = v.iter().map(|x| &x.2[..]).collect(); let s = ws.iter().map(|w| a[*w] * (1.0 + n / df[w]).ln()).sum::<f32>(); (s, *i, v.iter().filter(|x| a[&x.2] >= 0.3).map(|x| (x.0, x.1)).collect()) }).collect()
     }
+    /// Which of the passages in `from` an answer rests on, the best first.
+    pub fn rests_on(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> {
+        let mut o = self.weigh(answer, question, from); o.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1))); let top = o.first().map_or(0.0, |x| x.0); o.into_iter().take_while(|x| x.0 > 0.0 && x.0 >= top * 0.55).take(3).map(|x| (x.1, x.2)).collect()
+    }
+    /// The words to mark in each passage: from byte to byte.
+    pub fn marks(&self, answer: &str, question: &str, from: &[usize]) -> Vec<(usize, Vec<(usize, usize)>)> { self.weigh(answer, question, from).into_iter().map(|x| (x.1, x.2)).collect() }
     /// The numbers of an answer that are neither in what the model read nor in the question: it made them up, or worked them out.
     pub fn made_up(&self, answer: &str, question: &str, from: &[usize]) -> Vec<String> {
         let mut have: HashSet<String> = HashSet::new(); let mut add = |t: &str| for w in fold(t) { for x in number_words(&w) { have.insert((*x).into()); } if let Some((a, b)) = w.split_once('.') { have.insert(a.into()); have.insert(b.into()); } have.insert(w); }; add(question); for i in from { add(&self.all[*i].text); add(&self.all[*i].head); add(&self.place(*i)); add(&self.names[self.all[*i].doc]) }
