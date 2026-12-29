@@ -23,7 +23,7 @@ fn all_of_it_when_it_fits_and_a_spread_for_a_summary() {
     let l = Library::new(&[lease()]); let none = HashSet::new(); let g = l.give("When can I leave?", "", &none, 4000, &size); assert!(g.all && g.new.len() == l.all.len()); let t = l.lay(&g.new, false); assert!(t.starts_with("lease.md\n") && t.contains("[Residential Lease Agreement, 4. Deposit]"), "{t}");
     let g = l.give("When can I leave?", "", &none, 500, &size); assert!(!g.all && size(&l.lay(&g.new, false)) <= 520 && g.new.windows(2).all(|w| w[0] < w[1])); let more = l.give("When can I leave?", "", &g.new.iter().copied().collect(), 500, &size); assert!(more.new.iter().all(|i| !g.new.contains(i)), "nothing is given twice");
     let l = Library::new(&[long()]); let g = l.give("Sum it up in five lines", "", &none, 1500, &size); let p: Vec<usize> = g.new.iter().map(|i| l.all[*i].page).collect(); assert!(size(&l.lay(&g.new, true)) <= 1500 && p.len() > 12, "{p:?}"); assert!(p[0] == 1 && *p.last().unwrap() >= 20, "{p:?}"); assert!(g.part.unwrap() < 0.3);
-    for q in ["Sum it up", "What is it about?", "Résume ce document en 5 lignes", "De quoi ça parle ?", "Worum geht es?", "tl;dr", "What are the main points?"] { assert!(about_all(q), "{q}") } for q in ["What is the rent about to become?", "When can I leave?", "How much is it?", "Qui paie l'eau ?"] { assert!(!about_all(q), "{q}") }
+    for q in ["Sum it up", "What is it about?", "Résume ce document en 5 lignes", "De quoi ça parle ?", "Worum geht es?", "tl;dr", "What are the main points?", "What should I pay attention to?", "À quoi dois-je faire attention ?"] { assert!(about_all(q), "{q}") } for q in ["What is the rent about to become?", "When can I leave?", "How much is it?", "Qui paie l'eau ?", "What do I need to know about the deposit?"] { assert!(!about_all(q), "{q}") }
 }
 #[test]
 fn an_index_comes_after_what_it_points_to() {
@@ -32,7 +32,7 @@ fn an_index_comes_after_what_it_points_to() {
 #[test]
 fn dates_and_amounts() {
     for q in ["List the important dates and amounts", "Quelles sont les dates et les montants importants ?", "What are the deadlines?"] { assert!(about_numbers(q), "{q}") } assert!(!about_numbers("What is the date of the inspection?"));
-    let l = Library::new(&[lease()]); let g = l.give("List the important dates and amounts", "", &HashSet::new(), 700, &size); let t = l.lay(&g.new, false); assert!(t.contains("£1,340") && t.contains("1 April 2025"), "{t}");
+    let l = Library::new(&[lease()]); let g = l.give("List the important dates and amounts", "", &HashSet::new(), 700, &size); let t = l.lay(&g.new, false); assert!(t.contains("£1,340") && t.contains("1 April 2025") && t.contains("£1,545"), "{t}"); let g = l.give("What are the amounts?", "", &HashSet::new(), 250, &size); let t = l.lay(&g.new, false); assert!(t.contains("£1,"), "{t}");
 }
 #[test]
 fn what_a_document_never_says() {
