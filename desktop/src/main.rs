@@ -194,14 +194,14 @@ fn list_models(app: AppHandle) -> Vec<Entry> {
 
 #[derive(Serialize)]
 struct ModelInfo { name: String, dir: String, arch: String, params: usize, layers: usize, dim: usize, heads: usize, kv_heads: usize, vocab: usize,
-    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, run: Option<String>, title: Option<String> }
+    context: usize, mem_mb: Vec<(String, f64)>, ram_mb: f64, recommended: String, device: String, adapter: bool, chat: bool, /** a mixture of experts: on the processor, and not taught yet */ moe: bool, run: Option<String>, title: Option<String> }
 
 fn info(l: &Loaded, c: &Compute) -> ModelInfo {
     let m = &l.m; let p = m.n_params();
     let mem_mb = [WFmt::F32, WFmt::F16, WFmt::Q8, WFmt::Q4].iter().map(|f| (f.tag().to_string(), p as f64 * f.bytes_per_weight() / 1e6)).collect();
     ModelInfo { name: l.name.clone(), dir: l.dir.to_string_lossy().into(), arch: m.cfg.arch.clone(), params: p, layers: m.cfg.layers, dim: m.cfg.dim,
         heads: m.cfg.heads, kv_heads: m.cfg.kv_heads, vocab: m.cfg.vocab, context: m.cfg.max_pos, mem_mb, ram_mb: p as f64 * 4.0 / 1e6,
-        recommended: auto_format(p).tag().into(), device: dev_label(if m.cfg.moe.is_some() { Dev::Cpu } else { resolve(c, p) }), adapter: l.trained, chat: l.tpl.is_some(),
+        recommended: auto_format(p).tag().into(), device: if m.cfg.moe.is_some() { m.at_hand().map_or_else(|| dev_label(Dev::Cpu), |s| format!("{} · {s}", dev_label(Dev::Cpu))) } else { dev_label(resolve(c, p)) }, adapter: l.trained, chat: l.tpl.is_some(), moe: m.cfg.moe.is_some(),
         run: l.run.as_ref().map(|r| r.to_string_lossy().into()), title: l.title.clone() }
 }
 
@@ -234,6 +234,7 @@ async fn download_model(app: AppHandle, repo: String) -> Res<String> {
         let st = app.state::<St>(); if st.getting.load(Ordering::SeqCst) { return Err("Another model is still on its way.".into()) } let _b = Busy::take(&st.getting)?; st.enough.store(false, Ordering::SeqCst);
         let repo = repo.trim().trim_matches('/').to_string();
         if repo.split('/').count() != 2 || repo.contains("..") { return Err("Use the form organisation/model, for example Qwen/Qwen2.5-0.5B-Instruct.".into()) }
+        io::room_for(&repo)?;
         let base = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into());
         let out = models_dir(&app).join(repo.replace('/', "--")); fs::create_dir_all(&out).map_err(|e| e.to_string())?;
         let from = |url: String, f: &str, required: bool| -> Res<bool> {

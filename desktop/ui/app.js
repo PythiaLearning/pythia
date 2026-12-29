@@ -107,7 +107,7 @@ function showModel() {
   if ($('oLr').dataset.user !== '1') $('oLr').value = 'auto';
   $('minfo').innerHTML = `<p class="mid" style="font-size:13.5px">In use</p><h1 style="font-size:28px;margin:2px 0 6px">${esc(m.title ? titled(m.title) : nice(m.name))}</h1>
     <p class="mid">${m.title ? `Taught by you, from ${esc(nice(m.name))}. ` : ''}Runs on ${esc(/^CPU/.test(m.device) ? 'the processor' : m.device.split(' · ')[0])}. ${m.chat ? 'It holds a conversation.' : 'It only continues text.'}</p>
-    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach">Teach it</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="mTalk">Talk to it</button><button class="btn ghost" id="mTeach"${m.moe ? ' hidden' : ''}>Teach it</button></div>
     <details><summary>Technical details</summary><dl class="spec" style="margin-top:8px">
       <dt>model</dt><dd>${esc(m.name)}</dd>
       <dt>architecture</dt><dd>${esc(m.arch)}, ${m.layers} layers, ${m.heads} heads${m.kv_heads !== m.heads ? ` (${m.kv_heads} key/value)` : ''}</dd>
@@ -117,10 +117,10 @@ function showModel() {
       <dt>runs on</dt><dd>${esc(m.device)}</dd>
       <dt>learning rate</dt><dd class="num">${lr} (auto)</dd>
     </dl>
-    <table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
+    ${m.moe ? `<p class="msg">A mixture of experts: each word goes through a few of them only, on the processor, straight from the file in 4 bits. What does not fit in memory is read from the disk when it is needed. It cannot be taught yet.</p></details>` : `<table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
       ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8 bits' : f === 'q4' ? '4 bits' : f === 'f16' ? '16 bits' : '32 bits'}${f === m.recommended ? ', chosen' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`;
+    <p class="msg">On the processor it answers in 8 bits, ${mb(m.params * 1.07 / 1e6)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`}`;
   $('mTalk').onclick = () => go('chat'); $('mTeach').onclick = () => go('teach');
   $('tdev').textContent = 'on ' + m.device; $('goOn').hidden = !S.trained; $('goOnName').textContent = m.title ? titled(m.title) : 'this version';
 }

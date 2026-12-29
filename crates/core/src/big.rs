@@ -16,6 +16,8 @@ pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
     #[cfg(not(target_arch = "wasm32"))] shelf: Option<Mutex<Shelf>> }
 /// The tokens of a layer sorted by expert. The places from `start[e]` to `start[e + 1]` are those of expert `e`: `who` they are, and its share in each.
 struct Sorted { start: Vec<usize>, who: Vec<u32>, part: Vec<f32>, used: Vec<usize> }
+/// What a conversation may take before the experts have to make room for it: some five thousand words of Qwen3-30B.
+#[cfg(not(target_arch = "wasm32"))] const ROOM: usize = 256 << 20;
 /// Keys and values in bytes, one list for each layer and head, a scale to each token.
 #[derive(Default)]
 pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>> }
@@ -114,8 +116,8 @@ impl Big {
         #[cfg(not(target_arch = "wasm32"))] let shelf = {
             // the rest of the file, the memory of the conversation and some room to work come first
             let inside = m.layers.iter().filter(|l| l.moe.is_some()).all(|l| [l.g.w, l.u.w, l.d.w].iter().all(|i| matches!(w[*i], W::File { .. }))); let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
-            let parts: Vec<[Part; 3]> = m.layers.iter().filter(|l| inside && l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let all: usize = files.iter().map(|f| f.data.len()).sum(); let work = 700 << 20;
-            match shelf::free() { Some(free) if size > 0 && all + work > free && files.iter().all(|f| f.path.is_some()) => Some(Mutex::new(Shelf::new(&files, parts, n, free.saturating_sub(all - size + work))?)), _ => None }
+            let parts: Vec<[Part; 3]> = m.layers.iter().filter(|l| inside && l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let all: usize = files.iter().map(|f| f.data.len()).sum(); let work = 400 * (1 << 20) + ROOM;
+            match shelf::memory().map(|m| m.1) { Some(free) if size > 0 && all + work > free && files.iter().all(|f| f.path.is_some()) => Some(Mutex::new(Shelf::new(&files, parts, n, free.saturating_sub(all - size + work))?)), _ => None }
         };
         Ok(Some(Big { files, w, kind: block::kind(), #[cfg(not(target_arch = "wasm32"))] shelf }))
     }
@@ -137,6 +139,8 @@ impl Big {
     /// Reads `toks` after what `kv` holds, and says what may come after each of the last `last` of them.
     pub fn infer(&self, m: &Model, toks: &[u32], said: &mut Said, net: &mut Tables, p0: usize, last: usize) -> Vec<f32> {
         let cfg = &m.cfg; let (d, n, qd, kd, hd, nkv, rep) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim, cfg.kv_heads, cfg.heads / cfg.kv_heads); let all: Vec<u32> = (0..n as u32).collect();
+        // a long conversation takes its room from the experts
+        #[cfg(not(target_arch = "wasm32"))] if let Some(s) = &self.shelf { let mut s = s.lock().unwrap(); let more = ((p0 + n) * cfg.layers * nkv * 2 * (hd + 4)).saturating_sub(ROOM + s.lent); if more > 0 { s.give(more.next_multiple_of(ROOM)) } }
         if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l] } }
         let last = last.clamp(1, n); let (mut n, mut p0) = (n, p0); let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { self.mat(&self.w[m.embed]).row(*t as usize, &mut x[i * d..i * d + d]) }
         let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = cfg.turned() / 2; let gated = cfg.net.is_some(); let mut q2 = vec![0f32; if gated { 2 * n * qd } else { 0 }];
@@ -157,7 +161,7 @@ impl Big {
             if gated { for (r, t) in q2[..2 * n * qd].chunks_exact(2 * hd).enumerate() { q[r * hd..(r + 1) * hd].copy_from_slice(&t[..hd]) } }
             for (l, y) in [(&ly.q, &mut q), (&ly.k, &mut k), (&ly.v, &mut v)] { if let Some(b) = l.b { for r in y.chunks_exact_mut(l.out) { add(r, &m.p[b]) } } }
             each(n, &|i| for (p, dim, w) in [(pq, qd, ly.qn), (pk, kd, ly.kn)] { for r in unsafe { p.slice(i * dim, dim) }.chunks_exact_mut(hd) { if let Some(w) = w { let t: &[f32] = unsafe { std::slice::from_raw_parts(r.as_ptr(), hd) }; norm(t, &m.p[w], cfg.eps, r) } let at = (p0 + i) * h2; turn(&mut r[..2 * h2], &cos[at..at + h2], &sin[at..at + h2]) } });
-            for g in 0..nkv { let l = li * nkv + g; for (all, sc, y) in [(&mut said.k[l], &mut said.ks[l], &k), (&mut said.v[l], &mut said.vs[l], &v)] { all.resize((p0 + n) * hd, 0); sc.resize(p0 + n, 0.0); for i in 0..n { let at = p0 + i; sc[at] = small(&y[i * kd + g * hd..i * kd + g * hd + hd], &mut all[at * hd..at * hd + hd]) } } }
+            for g in 0..nkv { let l = li * nkv + g; for (all, sc, y) in [(&mut said.k[l], &mut said.ks[l], &k), (&mut said.v[l], &mut said.vs[l], &v)] { if all.capacity() < (p0 + n) * hd { all.reserve_exact((p0 + n + 1024) * hd - all.len()) } all.resize((p0 + n) * hd, 0); sc.resize(p0 + n, 0.0); for i in 0..n { let at = p0 + i; sc[at] = small(&y[i * kd + g * hd..i * kd + g * hd + hd], &mut all[at * hd..at * hd + hd]) } } }
             // after the last keys and values, only the tokens that somebody asks about go on
             if li + 1 == cfg.layers && last < n { let k = n - last; x.copy_within(k * d.., 0); q.copy_within(k * qd..n * qd, 0); if gated { q2.copy_within(2 * k * qd..2 * n * qd, 0) } x.truncate(last * d); n = last; p0 += k }
             // every head looks back: by groups of heads that share their keys, and by tokens

@@ -260,7 +260,7 @@ impl Model {
     /// a model of 1.5 billion weights takes 1.7 GB and not 6. Small models stay as they are.
     pub fn quicken(&mut self) -> Res<()> {
         if self.fast.is_some() || self.big.is_some() { self.release(); return Ok(()) } if self.cfg.moe.is_some() || self.in_blocks() { if let Some(b) = Big::new(self)? { self.big = Some(Arc::new(b)); self.release(); return Ok(()) } }
-        #[cfg(not(target_arch = "wasm32"))] if self.cfg.moe.is_some() && crate::shelf::free().is_some_and(|f| self.n_params() / 8 * 9 > f) { return Err(format!("this model takes {:.0} GB of memory from these files. Its 4-bit GGUF file (Q4_K_M), named model.gguf in the same folder, runs in much less", self.n_params() as f64 * 1.125e-9)) }
+        #[cfg(not(target_arch = "wasm32"))] if self.cfg.moe.is_some() && crate::shelf::memory().is_some_and(|f| self.n_params() / 8 * 9 > f.1) { return Err(format!("this model takes {:.0} GB of memory from these files. Its 4-bit GGUF file (Q4_K_M), named model.gguf in the same folder, runs in much less", self.n_params() as f64 * 1.125e-9)) }
         if self.n_params() < 20_000_000 || std::env::var_os("PYTHIA_FULL").is_some() { return self.materialize() }
         let mut v = Vec::with_capacity(self.p.len());
         for i in 0..self.p.len() { v.push(if self.shapes[i].len() == 2 && !self.names[i].contains("lora_") && !self.is_router(i) { Some(Q8::new(&self.weight(i)?, self.shapes[i][0], self.shapes[i][1])) } else { None }) }
@@ -274,6 +274,8 @@ impl Model {
     pub fn unquicken(&mut self) { self.fast = None; self.big = None }
     pub fn is_quick(&self) -> bool { self.fast.is_some() || self.big.is_some() }
     pub fn is_big(&self) -> bool { self.big.is_some() }
+    /// For a model larger than the free memory: how much of it is kept there.
+    #[cfg(not(target_arch = "wasm32"))] pub fn at_hand(&self) -> Option<String> { self.shelf().map(|(a, b, _, _)| format!("{}% of its experts in memory, the others on the disk", a * 100 / b)) }
     #[cfg(not(target_arch = "wasm32"))] pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.big.as_ref()?.shelf() }
     pub(crate) fn rope_now(&self) -> (&[f32], &[f32]) { (&self.cos, &self.sin) }
     /// Weights of the base model (LoRA adapters not counted).
