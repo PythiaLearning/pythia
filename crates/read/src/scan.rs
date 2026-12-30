@@ -2,11 +2,15 @@
 //! does not see the difference.
 use crate::page::Letter;
 use pythia_scan::{page, Reader, Word};
+pub use pythia_scan::get::{get, SIZE};
+use std::path::Path;
 
 /// Who reads pictures, and what is told at each page: how many are done, and of how many. `false` stops there.
 pub struct Eyes { pub reader: Reader, pub step: Box<dyn Fn(usize, usize) -> bool + Send + Sync> }
 pub struct Pages(page::Pages);
 impl Eyes {
+    /// With the reader of this folder, when it is there.
+    pub fn open(dir: &Path, step: Box<dyn Fn(usize, usize) -> bool + Send + Sync>) -> Option<Result<Eyes, String>> { Reader::here(dir).then(|| Reader::open(dir).map(|reader| Eyes { reader, step })) }
     pub fn pages(&self, pdf: &[u8]) -> Result<Pages, String> { page::Pages::open(pdf.to_vec()).map(Pages) }
     /// The page `n`, from 0.
     pub fn page(&self, p: &Pages, n: usize) -> Result<Vec<Letter>, String> { let Some((pic, k)) = p.0.draw(n) else { return Ok(vec![]) }; Ok(letters(self.reader.read(&pic)?, Some(k))) }
@@ -19,7 +23,7 @@ fn letters(mut ws: Vec<Word>, k: Option<f32>) -> Vec<Letter> {
     let lines = groups(&ws);
     let mut sizes: Vec<(f32, usize)> = lines.iter().map(|l| (ws[l.0].size, ws[l.0..l.1].iter().map(|w| w.text.len()).sum())).collect(); sizes.sort_by(|a, b| a.0.total_cmp(&b.0)); let half = sizes.iter().map(|x| x.1).sum::<usize>() / 2; let mut n = 0; let usual = sizes.iter().find(|x| { n += x.1; n >= half }).map_or(sizes[0].0, |x| x.0);
     // dots that fill an empty cell, and dust
-    let alone: Vec<bool> = { let mut n: std::collections::HashMap<u32, usize> = Default::default(); for w in &ws { *n.entry(w.line).or_default() += 1 } ws.iter().map(|w| n[&w.line] == 1).collect() }; let mut i = 0; ws.retain(|w| { i += 1; if alone[i - 1] && w.text.chars().all(|c| matches!(c, '.' | ',' | ':' | ';' | '\'' | '`' | '·' | '•' | '_' | '|' | '…')) { return false } let r = w.size / usual; let sign = w.text.chars().any(char::is_alphanumeric); r > 0.75 || sign && (r > 0.6 || w.text.chars().any(|c| c.is_ascii_digit())) || w.text.chars().count() > 3 }); if ws.is_empty() { return vec![] }
+    let alone: Vec<bool> = { let mut n: std::collections::HashMap<u32, usize> = Default::default(); for w in &ws { *n.entry(w.line).or_default() += 1 } ws.iter().map(|w| n[&w.line] == 1).collect() }; let lost: Vec<bool> = (0..ws.len()).map(|i| ws[i].text.chars().all(|c| matches!(c, '.' | '·' | '•' | ':')) && i > 0 && i + 1 < ws.len() && ws[i].x - ws[i - 1].e > 0.25 * usual && ws[i + 1].x - ws[i].e > 0.25 * usual).collect(); let mut i = 0; ws.retain(|w| { i += 1; if lost[i - 1] { return false } if alone[i - 1] && w.text.chars().all(|c| matches!(c, '.' | ',' | ':' | ';' | '\'' | '`' | '·' | '•' | '_' | '|' | '…')) { return false } let r = w.size / usual; let sign = w.text.chars().any(char::is_alphanumeric); r > 0.75 || sign && (r > 0.6 || w.text.chars().any(|c| c.is_ascii_digit())) || w.text.chars().count() > 3 }); if ws.is_empty() { return vec![] }
     let lines = groups(&ws);
     for w in &mut ws { let r = w.size / usual; w.size = if (0.72..1.38).contains(&r) { usual } else { usual * 1.3f32.powf((r.ln() / 1.3f32.ln()).round()) } }
     // a small number over a line belongs to the word before it

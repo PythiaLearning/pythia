@@ -81,7 +81,7 @@ impl Shelf {
                 return Some(json!({"text": format!("{text} Its columns are: {}{}.", names.join(", "), if t.cols.len() > names.len() { "\u{2026}" } else { "" }), "doc": {"given": [], "src": "", "from": []}})) }
             _ => return None } };
         // in a text with tables here and there, only a calculation that names a column is taken for one
-        let d = self.tables[plan.table].doc; if !self.sheets[d] && (plan.op == Op::Look || plan.col.is_none() && plan.tests.is_empty()) { return None }
+        let d = self.tables[plan.table].doc; let one = plan.op == Op::Look && plan.col.is_some() && !plan.tests.is_empty() && self.tables[plan.table].rows.iter().enumerate().filter(|(r, _)| plan.tests.iter().all(|x| x.holds(&self.tables[plan.table], *r))).count() == 1; if !self.sheets[d] && (plan.op == Op::Look && !one || plan.col.is_none() && plan.tests.is_empty()) { return None }
         match reckon::reckon(&self.tables, &plan) {
             Ok(t) => { let place = if self.lib.names.len() > 1 || !self.sheets[d] { format!(", in {}{}", self.lib.names[d], if self.lib.units[d] == Unit::Page { format!(", page {}", self.tables[plan.table].page) } else { String::new() }) } else if self.lib.units[d] == Unit::Sheet && self.tables.iter().filter(|x| x.doc == d).count() > 1 && !self.tables[plan.table].name.is_empty() { format!(", in \u{201c}{}\u{201d}", self.tables[plan.table].name) } else { String::new() };
                 let mut c = serde_json::to_value(&t).unwrap_or_default(); c["plan"] = json!(plan); if let Some(o) = c.as_object_mut() { o.remove("text"); o.remove("line"); } Some(json!({"text": t.text, "doc": {"given": [], "src": format!("{}{place}", t.line), "from": [], "calc": c}})) }

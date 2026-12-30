@@ -1,13 +1,14 @@
 //! The words on a picture of a page. A first network marks where the lines are, a second one reads each line, and the
 //! place of every word on the page is kept, so that columns and tables can be put back together. All of it happens on the
 //! processor of this computer.
+#[cfg(feature = "get")] pub mod get;
 mod lines;
 pub mod page;
 use lines::Quad;
 use rayon::prelude::*;
-use rten::Model;
+use rten::{Model, RunOptions, ThreadPool};
 use rten_tensor::{prelude::*, NdTensor};
-use std::path::Path;
+use std::{path::Path, sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex}};
 
 /// Red, green and blue, one byte each, line after line.
 #[derive(Clone)] pub struct Picture { pub w: usize, pub h: usize, pub rgb: Vec<u8> }
@@ -16,6 +17,8 @@ use std::path::Path;
 
 /// The files of the two networks, as they are named in the folder of the reader.
 pub const FILES: [&str; 2] = ["lines.onnx", "words.onnx"];
+/// What each answer of the second one stands for: 18,708 signs, one to a line.
+const SIGNS: &str = include_str!("signs.txt");
 /// The height of a line for the network that reads it.
 const TALL: usize = 48;
 /// How many guesses are kept for each step along a line.
@@ -29,9 +32,9 @@ struct Read { quad: Quad, steps: Vec<Step>, wide: usize }
 impl Reader {
     pub fn open(dir: &Path) -> Result<Reader, String> {
         let get = |f: &str| Model::load_file(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display())); let (lines, words) = (get(FILES[0])?, get(FILES[1])?);
-        let l = std::fs::read_to_string(dir.join("signs.txt")).map_err(|e| format!("signs.txt: {e}"))?; let mut signs = vec![String::new()]; signs.extend(l.strip_suffix('\n').unwrap_or(&l).split('\n').map(String::from)); signs.push(" ".into()); Ok(Reader { lines, words, signs })
+        let mut signs = vec![String::new()]; signs.extend(SIGNS.split('\n').map(String::from)); signs.push(" ".into()); Ok(Reader { lines, words, signs })
     }
-    pub fn here(dir: &Path) -> bool { FILES.iter().chain(&["signs.txt"]).all(|f| dir.join(f).is_file()) }
+    pub fn here(dir: &Path) -> bool { FILES.iter().all(|f| dir.join(f).is_file()) }
 
     /// Every word of the picture, line by line. The page can lie on its side, or be a little askew.
     pub fn read(&self, p: &Picture) -> Result<Vec<Word>, String> {
@@ -43,22 +46,30 @@ impl Reader {
         self.words(p, quads)
     }
     /// How sure it is of the longest lines.
-    fn sample(&self, p: &Picture, q: &[Quad]) -> Result<f32, String> { let mut l: Vec<&Quad> = q.iter().filter(|q| q.wide > q.high * 2.0).collect(); l.sort_by(|a, b| (b.wide / b.high).total_cmp(&(a.wide / a.high))); l.truncate(6); let r = l.par_iter().map(|q| self.line(p, q)).collect::<Result<Vec<_>, _>>()?; let (mut n, mut s) = (0, 0.0); for r in &r { for x in &r.steps { if x.best[0].0 != 0 { n += 1; s += x.best[0].1 } } } Ok(if n == 0 { 0.0 } else { s / n as f32 }) }
+    fn sample(&self, p: &Picture, q: &[Quad]) -> Result<f32, String> { let mut l: Vec<&Quad> = q.iter().filter(|q| q.wide > q.high * 2.0).collect(); l.sort_by(|a, b| (b.wide / b.high).total_cmp(&(a.wide / a.high))); l.truncate(6); let l: Vec<Quad> = l.into_iter().cloned().collect(); let r = self.all(p, &l)?; let (mut n, mut s) = (0, 0.0); for r in &r { for x in &r.steps { if x.best[0].0 != 0 { n += 1; s += x.best[0].1 } } } Ok(if n == 0 { 0.0 } else { s / n as f32 }) }
 
     fn find(&self, p: &Picture) -> Result<Vec<Quad>, String> {
         let long = p.w.max(p.h) as f32; let k = (1600.0 / long).min(1.0).max((64.0 / p.w.min(p.h) as f32).min(4.0)); let fit = |n: usize| (((n as f32 * k) / 32.0).round() as usize).max(2) * 32; let (w, h) = (fit(p.w), fit(p.h)); let s = p.scaled(w, h);
+        // the numbers it was taught with
         const MEAN: [f32; 3] = [0.485, 0.456, 0.406]; const DEV: [f32; 3] = [0.229, 0.224, 0.225]; let x = NdTensor::<f32, 4>::from_fn([1, 3, h, w], |[_, c, y, x]| (s.rgb[(y * w + x) * 3 + (2 - c)] as f32 / 255.0 - MEAN[c]) / DEV[c]);
         let o = self.lines.run_one(x.view().into(), None).map_err(|e| e.to_string())?; let m: NdTensor<f32, 4> = o.try_into().map_err(|_| "the network answered something else")?; let m: Vec<f32> = m.iter().copied().collect(); if m.len() != w * h { return Err("the network answered something else".into()) }
         Ok(lines::quads(&m, w, h).into_iter().map(|q| q.stretched(p.w as f32 / w as f32, p.h as f32 / h as f32)).collect())
     }
-    fn line(&self, p: &Picture, q: &Quad) -> Result<Read, String> {
+    /// Every line, several at once and each one on a single thread: they are too short to be shared out.
+    fn all(&self, p: &Picture, quads: &[Quad]) -> Result<Vec<Read>, String> {
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).min(quads.len()).max(1); let mut order: Vec<usize> = (0..quads.len()).collect(); order.sort_by(|a, b| (quads[*b].wide / quads[*b].high).total_cmp(&(quads[*a].wide / quads[*a].high)));
+        let (next, out, bad) = (AtomicUsize::new(0), Mutex::new((0..quads.len()).map(|_| None).collect::<Vec<Option<Read>>>()), Mutex::new(None));
+        std::thread::scope(|s| for _ in 0..n { s.spawn(|| { let o = RunOptions::default().with_thread_pool(Some(Arc::new(ThreadPool::with_num_threads(1)))); loop { let Some(i) = order.get(next.fetch_add(1, Ordering::Relaxed)) else { break }; match self.line(p, &quads[*i], &o) { Ok(r) => out.lock().unwrap()[*i] = Some(r), Err(e) => { *bad.lock().unwrap() = Some(e); break } } } }); });
+        if let Some(e) = bad.into_inner().unwrap() { return Err(e) } Ok(out.into_inner().unwrap().into_iter().flatten().collect())
+    }
+    fn line(&self, p: &Picture, q: &Quad, o: &RunOptions) -> Result<Read, String> {
         let wide = ((q.wide / q.high * TALL as f32).round() as usize).clamp(16, 4000); let s = p.cut(q, wide, TALL); let x = NdTensor::<f32, 4>::from_fn([1, 3, TALL, wide], |[_, c, y, x]| s.rgb[(y * wide + x) * 3 + (2 - c)] as f32 / 127.5 - 1.0);
-        let o = self.words.run_one(x.view().into(), None).map_err(|e| e.to_string())?; let m: NdTensor<f32, 3> = o.try_into().map_err(|_| "the network answered something else")?; let n = m.size(2).min(self.signs.len()); let mut steps = Vec::with_capacity(m.size(1));
+        let o = self.words.run_one(x.view().into(), Some(o.clone())).map_err(|e| e.to_string())?; let m: NdTensor<f32, 3> = o.try_into().map_err(|_| "the network answered something else")?; let n = m.size(2).min(self.signs.len()); let mut steps = Vec::with_capacity(m.size(1));
         for t in 0..m.size(1) { let mut best = [(0u16, 0f32); KEPT]; for c in 0..n { let v = m[[0, t, c]]; if v > best[KEPT - 1].1 { let i = best.iter().position(|b| v > b.1).unwrap(); best.copy_within(i..KEPT - 1, i + 1); best[i] = (c as u16, v) } } steps.push(Step { best }) }
         Ok(Read { quad: q.clone(), steps, wide })
     }
     fn words(&self, p: &Picture, quads: Vec<Quad>) -> Result<Vec<Word>, String> {
-        let read = quads.par_iter().map(|q| self.line(p, q)).collect::<Result<Vec<_>, _>>()?;
+        let read = self.all(p, &quads)?;
         // on a page in Latin letters, a sign of another script is a mistake: the next guess is taken
         let (mut latin, mut far) = (0, 0); for r in &read { for s in &r.steps { let c = &self.signs[s.best[0].0 as usize]; if c.chars().any(|c| c.is_ascii_alphanumeric()) { latin += 1 } else if c.chars().any(|c| other(c)) { far += 1 } } } let plain = far * 10 < latin;
         // how much the page leans

@@ -10,7 +10,7 @@ license.workspace = true
 scan = ["dep:pythia-scan"]
 
 [dependencies]
-pythia-scan = { path = "../scan", optional = true }
+pythia-scan = { path = "../scan", optional = true, features = ["get"] }
 # what a .pdf and a .docx are packed with, the only part of them that is not read here
 miniz_oxide = "0.8"
 # the keys of the .pdf files that open without a password and are locked against printing
@@ -22,6 +22,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [dev-dependencies]
-pythia-scan = { path = "../scan" }
 # to ask a real model: examples/
 pythia-core = { path = "../core", features = ["parallel", "chat"] }
