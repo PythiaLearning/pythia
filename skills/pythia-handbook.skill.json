@@ -289,16 +289,6 @@
       ]
     },
     {
-      "q": "Who are you?",
-      "a": "I am an AI that runs on this computer, in Pythia. The model I am built on is the one chosen in the app, and what I am taught here stays here.",
-      "also": [
-        "What are you?",
-        "Who made you?",
-        "Which model are you?",
-        "Introduce yourself."
-      ]
-    },
-    {
       "q": "Can Pythia make images?",
       "a": "No. Pythia writes text, reads documents and tables, and makes objects in 3D. It does not draw pictures.",
       "also": [
