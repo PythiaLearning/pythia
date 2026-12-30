@@ -51,10 +51,10 @@ fn what_it_was_taught_comes_before_its_skills() {
 }
 #[test]
 fn the_skills_of_an_ai_are_read_again_when_they_change() {
-    let dir = std::env::temp_dir().join(format!("pythia-deck-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap(); assert!(Deck::open(&dir).is_none()); let mut b = Book::default(); b.add(ours("on-chain")); b.write(&dir).unwrap(); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 1); b.add(ours("pythia")); b.write(&dir).unwrap(); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 2);
+    let dir = std::env::temp_dir().join(format!("pythia-deck-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap(); assert_eq!(Deck::open(&dir).unwrap().skills.iter().map(|s| &s.name[..]).collect::<Vec<_>>(), ["Pythia handbook"], "one's own AI always has the handbook"); let mut b = Book::default(); b.add(ours("on-chain")); b.write(&dir).unwrap(); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 2); b.add(ours("pythia")); b.write(&dir).unwrap(); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 2, "the handbook is not there twice");
     // a visitor gets what was shared: nothing by itself, and not a skill that was added since
     let on = ["On-chain words".to_string()]; assert!(Deck::lent(&dir, &[]).is_none() && Deck::lent(&dir, &["Another".into()]).is_none()); let d = Deck::lent(&dir, &on).unwrap(); assert_eq!(d.skills.len(), 1); assert!(d.lay(&[user("What is slippage?")], false).is_some() && d.lay(&[user("What is Pythia?")], false).is_none()); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 2); assert_eq!(b.clone().only(&on).skills.len(), 1);
-    b.skills.clear(); b.write(&dir).unwrap(); assert!(Deck::open(&dir).is_none()); std::fs::remove_dir_all(dir).ok();
+    b.skills.clear(); b.write(&dir).unwrap(); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 1); std::fs::remove_dir_all(dir).ok();
 }
 #[test]
 fn a_question_that_asks_for_two_things_gets_both() {

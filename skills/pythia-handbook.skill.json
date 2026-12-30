@@ -287,6 +287,36 @@
         "Can Pythia use several skills at once?",
         "Does Pythia mix skills in one answer?"
       ]
+    },
+    {
+      "q": "Who are you?",
+      "a": "I am an AI that runs on this computer, in Pythia. The model I am built on is the one chosen in the app, and what I am taught here stays here.",
+      "also": [
+        "What are you?",
+        "Who made you?",
+        "Are you ChatGPT?",
+        "Introduce yourself."
+      ]
+    },
+    {
+      "q": "Can Pythia make images?",
+      "a": "No. Pythia writes text, reads documents and tables, and makes objects in 3D. It does not draw pictures.",
+      "also": [
+        "Can Pythia generate images?",
+        "Does Pythia draw pictures?",
+        "Can I make a picture with Pythia?",
+        "Does Pythia make videos?"
+      ]
+    },
+    {
+      "q": "Do I earn money with Pythia?",
+      "a": "No. Pythia pays nobody and takes nothing. If you share your AI at a price, its visitors pay your own wallet directly.",
+      "also": [
+        "Does Pythia reward its users?",
+        "Will Pythia give me money?",
+        "Do I make money by using Pythia?",
+        "Is there a reward for using Pythia?"
+      ]
     }
   ],
   "tests": [

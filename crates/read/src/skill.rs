@@ -14,6 +14,8 @@ fn vague(w: &str) -> bool { let w = format!(" {w} "); ASK.contains(&w) || VAGUE.
 /// How well a lesson must match to be given, how well when the question names what the skill is about, and how well to be the answer itself.
 /// Chosen on the questions of `tests/data/skills.json`, and counted on those under `last`, which were written afterwards.
 const ENOUGH: f32 = 0.5; const NAMED: f32 = 0.4; const SURE: f32 = 0.6;
+/// Words that say a question is about another Pythia than the program: the oracle of Delphi, the generator of particle physics.
+const OTHER: &str = " delphi greece greek oracle apollo ancient temple myth mythology priestess physics particle particles collision collisions cern monte carlo ";
 
 /// A lesson that was found for a question.
 #[derive(Clone, Copy, Debug, PartialEq)] pub struct Found { pub skill: usize, pub lesson: usize, pub score: f32 }
@@ -63,6 +65,8 @@ impl Index {
             // than the "yes" a small model gives to everything, as long as it is about nothing else, "is Uniswap a DEX"
             let more: Vec<&Word> = q.iter().filter(|x| !known(x) && !self.about.contains(&x.word) && (!vague(&x.word) || MORE.contains(&format!(" {} ", x.word)))).collect(); let whole = more.is_empty() || yes_no && more.len() <= 2 && !more.iter().any(|x| x.name);
             let but = if two && !named { 0.65 } else { 1.0 } * if named { 1.0 } else { 1.0 - 0.5 * l.named };
+            // "Who are you?" is made of small words only: it is found when it is asked as it is written
+            if q.is_empty() && l.plain.iter().any(|t| t == all) { return Fit { cover: 1.0, worded: 1.0, heart: 1.0, but: 1.0, named, all: true, further: false } }
             if l.asked.iter().any(|t| t.len() == q.len() && !t.is_empty() && t.iter().all(|x| q.iter().any(|y| y.word == x.word))) { let but = if l.plain.iter().any(|t| t == all) { 1.0 } else { 0.99 }; return Fit { cover: 1.0, worded: 1.0, heart: 1.0, but, named, all: true, further: false } }
             Fit { cover, worded, heart: q.iter().zip(&w).map(|(x, w)| w * l.heart.get(&x.stem).unwrap_or(&0.0)).sum::<f32>() / long / l.long, but, named, all: whole, further: more.iter().any(|x| x.name || MORE.contains(&format!(" {} ", x.word))) }
         }).collect()
@@ -81,9 +85,12 @@ impl Deck {
     /// The same for a visitor, who gets the skills that were shared and no other.
     pub fn lent(ai: &Path, names: &[String]) -> Option<Arc<Deck>> { if names.is_empty() { None } else { Deck::only(ai, Some(names)) } }
     fn only(ai: &Path, names: Option<&[String]>) -> Option<Arc<Deck>> {
-        type Seen = Option<(PathBuf, std::time::SystemTime, u64, Option<Vec<String>>, Arc<Deck>)>; static LAST: Mutex<Seen> = Mutex::new(None); let f = ai.join(Book::FILE); let m = f.metadata().ok()?; let t = m.modified().ok()?;
-        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((p, u, n, k, d)) = &*last { if *p == f && *u == t && *n == m.len() && k.as_deref() == names { return Some(d.clone()) } }
-        let mut b = Book::read(ai); if let Some(n) = names { b = b.only(n) } if b.skills.is_empty() { return None } let d = Arc::new(Deck::beside(b.skills, skill::pairs(&std::fs::read_to_string(ai.join("lessons.jsonl")).unwrap_or_default()))); *last = Some((f, t, m.len(), names.map(<[String]>::to_vec), d.clone())); Some(d)
+        type Seen = Option<(PathBuf, std::time::SystemTime, u64, Option<Vec<String>>, Arc<Deck>)>; static LAST: Mutex<Seen> = Mutex::new(None); let f = ai.join(Book::FILE);
+        // one's own AI always has the handbook of Pythia, so that it answers about Pythia from it and not from memory; a visitor gets what was shared
+        let (t, len) = match f.metadata() { Ok(m) => (m.modified().ok()?, m.len()), Err(_) if names.is_none() => (std::time::UNIX_EPOCH, 0), Err(_) => return None };
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((p, u, n, k, d)) = &*last { if *p == f && *u == t && *n == len && k.as_deref() == names { return Some(d.clone()) } }
+        let mut b = if len > 0 { Book::read(ai) } else { Book::default() }; match names { Some(n) => b = b.only(n), None => if let Some(h) = handbook() { if !b.skills.iter().any(|s| s.name == h.name) { b.skills.push(h) } } }
+        if b.skills.is_empty() { return None } let d = Arc::new(Deck::beside(b.skills, skill::pairs(&std::fs::read_to_string(ai.join("lessons.jsonl")).unwrap_or_default()))); *last = Some((f, t, len, names.map(<[String]>::to_vec), d.clone())); Some(d)
     }
     fn lesson(&self, f: &Found) -> &Lesson { &self.skills[f.skill].lessons[f.lesson] }
     /// Every lesson beside a question, the best first.
@@ -94,7 +101,7 @@ impl Deck {
     pub fn find(&self, q: &str) -> Option<(Vec<Found>, Fit)> {
         let l = self.look(q); let (top, fit) = *l.first()?; if top.score < if fit.named { NAMED } else { ENOUGH } { return None }
         if self.own.as_ref().is_some_and(|x| x.fits(&words(q), &fold(q), wants_yes_or_no(q)).iter().any(|f| f.score() >= top.score)) { return None }
-        Some((l.iter().take(3).map(|x| x.0).filter(|f| f.skill == top.skill && f.score >= top.score * if fit.named { 0.5 } else { 0.7 }).collect(), Fit { all: fit.all && (top.score >= SURE || wants_yes_or_no(q)), ..fit }))
+        Some((l.iter().take(3).map(|x| x.0).filter(|f| f.skill == top.skill && f.score >= top.score * if fit.named { 0.5 } else { 0.7 }).collect(), Fit { all: fit.all && (top.score >= SURE || wants_yes_or_no(q) && top.score >= ENOUGH), ..fit }))
     }
     /// A question can ask for several things, "what is a DEX, and how is porosity measured?": each one is looked for on its own, in all
     /// the skills, and the lessons are put together. True when every part is exactly what a lesson says.
@@ -108,10 +115,20 @@ impl Deck {
     /// an earlier question is not said again: its answer is in the conversation. `own`: the answer has to be in the words of the model, because
     /// it was told how to answer, or was asked for another answer.
     pub fn lay(&self, msgs: &[Value], own: bool) -> Option<Laid> {
-        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let many = self.each(q); let (used, all, further) = match many { Some((u, whole)) => (u, whole, false), None => { let (u, f) = self.find(q)?; (u, f.all, f.further) } }; let split = used.len() > 1 && self.each(q).is_some();
+        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let many = self.each(q); let (used, all, further) = match many { Some((u, whole)) => (u, whole, false), None => match self.find(q) { Some((u, f)) => (u, f.all, f.further), None => return self.unknown(old, q) } }; let split = used.len() > 1 && self.each(q).is_some();
         let l = self.lesson(&used[0]); let same = match (tongue(q), tongue(&l.a)) { (Some(a), Some(b)) => a == b, _ => true }; let notes = |f: &dyn Fn(&Lesson) -> String| used.iter().map(|x| f(self.lesson(x))).collect::<String>();
         let text = if further { format!("You know this:\n{}\n{q}", notes(&|l| format!("- {} {}\n", l.q, l.a))) } else { format!("Notes from {}:\n\n{}Answer the question below with what the notes say{}.\n\n{q}", names(&self.skill_names(&used)), notes(&|l| format!("{}\n{}\n\n", l.q, l.a)), if split { ", every part of it" } else { "" }) };
         let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, word: (all && same && !own).then(|| if split { used.iter().map(|x| &self.lesson(x).a[..]).collect::<Vec<_>>().join("\n\n") } else { l.a.clone() }), used })
+    }
+    /// A question that names what a skill is about, "Pythia", and that no lesson answers: the model is not left to guess. It gets the lessons
+    /// nearest to it, and is told to say that they do not say, rather than make something up. "Who was the Pythia of Delphi" is not about the program.
+    fn unknown(&self, old: &[Value], q: &str) -> Option<Laid> {
+        let w = words(q); if w.iter().any(|x| OTHER.contains(&format!(" {} ", x.word))) { return None }
+        let k = self.at.iter().position(|x| w.iter().any(|y| x.about.contains(&y.word)))?; let n = self.skills[k].name.clone();
+        let used: Vec<Found> = self.look(q).into_iter().filter(|x| x.0.skill == k).take(4).map(|x| x.0).collect(); if used.is_empty() { return None }
+        let notes: String = used.iter().map(|f| { let l = self.lesson(f); format!("{}\n{}\n\n", l.q, l.a) }).collect();
+        let text = format!("Notes from {n}:\n\n{notes}These notes are all that is known here. If they answer the question below, answer with what they say. If they do not, say in one sentence that {n} does not say, and do not guess.\n\n{q}");
+        let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, used, word: None })
     }
     fn skill_names(&self, f: &[Found]) -> Vec<String> { let mut o: Vec<String> = vec![]; for x in f { let n = &self.skills[x.skill].name; if !o.contains(n) { o.push(n.clone()) } } o }
     /// The lesson an answer rests on, and the others when there are several, for a line under it: nothing when the model did not use what it was given.
@@ -124,6 +141,8 @@ impl Deck {
     /// "From the skill On-chain words", in the terminal with the question of the lesson.
     pub fn line(source: &Value) -> String { let l: Vec<&Value> = std::iter::once(source).chain(source["also"].as_array().into_iter().flatten()).collect(); let mut n: Vec<String> = vec![]; for s in &l { let x = s["name"].as_str().unwrap_or("").to_string(); if !n.contains(&x) { n.push(x) } } format!("From the skill{} {}: {}", if n.len() > 1 { "s" } else { "" }, names(&n), l.iter().filter_map(|s| s["lesson"]["q"].as_str()).collect::<Vec<_>>().join(" ")) }
 }
+/// The handbook of Pythia, as it ships in the program.
+fn handbook() -> Option<Skill> { skill::OURS.iter().find(|o| o.0.starts_with("pythia-handbook")).and_then(|o| Skill::read(o.1.replace('\r', "").as_bytes()).ok()) }
 fn names(n: &[String]) -> String { match n { [] => String::new(), [a] => a.clone(), [a @ .., b] => format!("{} and {b}", a.join(", ")) } }
 /// The things a question asks for, when there are several. "And" also stands inside one: whoever calls looks at the whole first.
 fn parts(q: &str) -> Vec<String> {

@@ -186,6 +186,11 @@ nothing behind, an AI can have several, and it works with models that cannot be 
 - **It is further from the lesson, or asks for more:** the lesson is put before the question, and the model answers.
 - **No lesson matches:** the model gets the question exactly as it would without the skill. That is why it does not forget.
 
+**The Pythia handbook is built in.** Every AI of your own has it, whether you added it or not, so a question about Pythia is answered from
+it and not from what a model half remembers: asked what Pythia is for, Qwen3 1.7B alone described a toolkit for particle physics. A question
+that names Pythia and that no lesson answers gets the nearest lessons, and the model is told to say that the handbook does not say rather
+than guess. "Who was the Pythia of Delphi" is left to the model. A visitor to an AI you share gets only the skills you shared.
+
 <p align="center">
   <img src="docs/app-skills.webp" alt="The Pythia desktop app: a question about exchanges, its answer, and under it a line that says From the skill On-chain words, open on the lesson it rests on" width="100%">
 </p>
