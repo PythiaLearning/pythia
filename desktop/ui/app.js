@@ -50,7 +50,7 @@ async function hardware() {
 // ---------- model ----------
 const short = n => String(n || '').split('/').pop();
 /** What people call a model: "Qwen/Qwen2.5-0.5B-Instruct" is Qwen2.5 0.5B. */
-const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma/, 'Gemma').replace(/-(\d+)([bm])\b/i, (_, a, b) => ' ' + a + b.toUpperCase()).replace(/-/g, ' ');
+const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma/, 'Gemma').replace(/-A3B(-\d{4})?/i, '').replace(/-Instruct-\d{4}$/, '').replace(/-(\d+)([bm])\b/i, (_, a, b) => ' ' + a + b.toUpperCase()).replace(/-/g, ' ');
 /** The name of a version: the one it was given, or "My SmolLM2 135M 2". */
 const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
