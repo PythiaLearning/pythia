@@ -1,13 +1,12 @@
 name: lab
 on: { push: { branches: ['lab-19*'] } }
 jobs:
-  eye:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, ubuntu-latest, macos-latest] } }
-    runs-on: ${{ matrix.os }}
+  reports:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pythia-read --features scan --example seen
-      - run: ./target/release/examples/seen reader lab/wells.pdf
-        env: { PYTHONIOENCODING: utf-8 }
+      - run: cargo build --release -p pythia-cli
+      - run: |
+          for t in 0xa1D07bE84428D97Fe4ba1B1827F6916368f340de 0x5a26a63f9b33d67dd1d0cf5d947a86222eb3ab3c 0xe3653d8f49748530e24c3b870eddf284532f8b00; do echo "@@TOKEN $t"; ./target/release/pythia check $t --json; echo "@@END"; done
