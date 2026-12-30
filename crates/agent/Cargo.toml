@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+# the second is for a web page: it checks a token in the browser of the visitor
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
 pythia-core = { path = "../core", features = ["chat"] }
 serde_json = { version = "1", features = ["preserve_order"] }

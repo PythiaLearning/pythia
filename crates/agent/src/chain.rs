@@ -293,6 +293,31 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     Ok(Report { address: token, name, symbol, facts, checks, data })
 }
 
+// ---------- the node, for whoever can send it a text: a computer, or a web page ----------
+/// How long to wait before trying again, in milliseconds.
+fn pause(n: u32) -> u64 { (700u64 << n).min(20_000) }
+/// The answer stopped half way.
+const CUT: u16 = 1;
+/// One request to the node, tried again when it is busy. No address of the caller, no key, nothing about the user.
+/// `post` gives the answer, or the status of a refusal, or 0 when nobody answered.
+fn ask_node(body: &J, post: &dyn Fn(&str) -> Result<String, u16>, wait: &dyn Fn(u32)) -> Res<J> {
+    let b = body.to_string();
+    for n in 0..9 {
+        match post(&b) {
+            Ok(s) => return serde_json::from_str(&s).map_err(|_| "The node sent something that is not JSON".into()),
+            Err(c) if c > CUT && (n == 8 || (c < 500 && c != 429)) => return Err(if c == 429 { "The public node of Robinhood Chain is busy. Try again in a minute".into() } else { format!("The node of Robinhood Chain answered {c}") }),
+            Err(0) if n >= 4 => return Err("The node of Robinhood Chain could not be reached. Check your connection".into()), Err(_) => wait(n),
+        }
+    }
+    Err("The node of Robinhood Chain does not answer".into())
+}
+fn answer(v: &J, m: &str) -> Res<J> { if v["error"].is_null() { Ok(v["result"].clone()) } else { Err(format!("{m}: {}", v["error"]["message"].as_str().unwrap_or("refused"))) } }
+/// Several questions in one request.
+fn ask_many(list: &[(&'static str, J)], node: &dyn Fn(&J) -> Res<J>) -> Vec<Res<J>> {
+    if list.is_empty() { return vec![] } let body = J::Array(list.iter().enumerate().map(|(i, (m, p))| json!({"jsonrpc": "2.0", "id": i, "method": m, "params": p})).collect());
+    match node(&body) { Err(e) => list.iter().map(|_| Err(e.clone())).collect(), Ok(v) => list.iter().enumerate().map(|(i, (m, _))| answer(v.as_array().and_then(|v| v.iter().find(|x| x["id"] == json!(i))).unwrap_or(&json!({"error": {"message": "no answer"}})), m)).collect() }
+}
+
 /// The public node of the chain, politely: it waits when asked to. An explorer is only used when the user gives one:
 /// Blockscout's API with their own free key (PYTHIA_EXPLORER_KEY, or `key`), or an instance of their own (PYTHIA_EXPLORER).
 #[cfg(feature = "net")]
@@ -305,21 +330,16 @@ impl Http {
             http: ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).user_agent(concat!("Pythia/", env!("CARGO_PKG_VERSION"), " (+https://pythialearning.fun)")).build(), record: v("PYTHIA_RECORD").map(Into::into) }
     }
     fn keep(&self, q: String, a: &J) { use std::io::Write; if let Some(p) = &self.record { let s = a.to_string(); let a = if s.len() > 300_000 { json!({"entries": a.as_array().map(|v| v.len()), "bytes": s.len()}) } else { a.clone() }; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { writeln!(f, "{}", json!({"q": q, "a": a})).ok(); } } }
-    fn wait(n: u32) { std::thread::sleep(std::time::Duration::from_millis((700u64 << n).min(20_000))) }
-    /// One request to the node, tried again when it is busy. No address of the caller, no key, nothing about the user.
+    fn wait(n: u32) { std::thread::sleep(std::time::Duration::from_millis(pause(n))) }
     fn node(&self, body: &J) -> Res<J> {
-        let b = body.to_string();
-        for n in 0..9 {
-            match self.http.post(&self.node).set("Content-Type", "application/json").send_string(&b) {
-                Ok(r) | Err(ureq::Error::Status(400, r)) => { use std::io::Read; let mut s = String::new(); if r.into_reader().take(80_000_000).read_to_string(&mut s).is_err() && n < 8 { Self::wait(n); continue } return serde_json::from_str(&s).map_err(|_| "The node sent something that is not JSON".into()) }
-                Err(ureq::Error::Status(c, _)) if n == 8 || (c < 500 && c != 429) => return Err(if c == 429 { "The public node of Robinhood Chain is busy. Try again in a minute".into() } else { format!("The node of Robinhood Chain answered {c}") }), Err(_) if n >= 4 => return Err("The node of Robinhood Chain could not be reached. Check your connection".into()), Err(_) => Self::wait(n),
-            }
-        }
-        Err("The node of Robinhood Chain does not answer".into())
+        ask_node(body, &|b| match self.http.post(&self.node).set("Content-Type", "application/json").send_string(b) {
+            Ok(r) | Err(ureq::Error::Status(400, r)) => { use std::io::Read; let mut s = String::new(); r.into_reader().take(80_000_000).read_to_string(&mut s).map(|_| s).map_err(|_| CUT) }
+            Err(ureq::Error::Status(c, _)) => Err(c), Err(_) => Err(0),
+        }, &Self::wait)
     }
 }
 #[cfg(feature = "net")]
-fn answer(v: &J, m: &str) -> Res<J> { if v["error"].is_null() { Ok(v["result"].clone()) } else { Err(format!("{m}: {}", v["error"]["message"].as_str().unwrap_or("refused"))) } }
+fn told(r: &Res<J>) -> J { r.clone().unwrap_or_else(|e| json!({"message": e})) }
 #[cfg(feature = "net")]
 impl Net for Http {
     fn more(&self) -> bool { self.explorer.is_some() }
@@ -334,15 +354,57 @@ impl Net for Http {
         }
         Err("The explorer does not answer".into())
     }
-    fn rpc(&self, method: &str, params: J) -> Res<J> { let v = self.node(&json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": &params}))?; let r = answer(&v, method); self.keep(format!("rpc {method} {params}"), r.as_ref().unwrap_or(&v["error"])); r }
-    fn many(&self, list: Vec<(&'static str, J)>) -> Vec<Res<J>> {
-        if list.is_empty() { return vec![] } let body = J::Array(list.iter().enumerate().map(|(i, (m, p))| json!({"jsonrpc": "2.0", "id": i, "method": m, "params": p})).collect());
-        match self.node(&body) { Err(e) => list.iter().map(|_| Err(e.clone())).collect(), Ok(v) => list.iter().enumerate().map(|(i, (m, p))| { let x = v.as_array().and_then(|v| v.iter().find(|x| x["id"] == json!(i))).cloned().unwrap_or(json!({"error": {"message": "no answer"}})); let r = answer(&x, m); self.keep(format!("rpc {m} {p}"), r.as_ref().unwrap_or(&x["error"])); r }).collect() }
-    }
+    fn rpc(&self, method: &str, params: J) -> Res<J> { let v = self.node(&json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": &params}))?; let r = answer(&v, method); self.keep(format!("rpc {method} {params}"), &told(&r)); r }
+    fn many(&self, list: Vec<(&'static str, J)>) -> Vec<Res<J>> { let r = ask_many(&list, &|b| self.node(b)); for ((m, p), r) in list.iter().zip(&r) { self.keep(format!("rpc {m} {p}"), &told(r)) } r }
     /// Dollars for one ether, from the public price of an exchange.
     fn ether(&self) -> Res<f64> {
         if let Ok(p) = std::env::var("PYTHIA_ETH_USD") { if let Ok(p) = p.parse() { return Ok(p) } } let get = |u: &str| -> Option<J> { serde_json::from_str(&self.http.get(u).call().ok()?.into_string().ok()?).ok() };
         let p = get("https://api.coinbase.com/v2/prices/ETH-USD/spot").map(|j| f(&j["data"]["amount"])).filter(|p| *p > 0.0).or_else(|| get("https://api.kraken.com/0/public/Ticker?pair=ETHUSD").and_then(|j| j["result"].as_object().and_then(|o| o.values().next().map(|v| f(&v["c"][0]))))).unwrap_or(0.0); self.keep("ether".into(), &json!(p)); Ok(p)
+    }
+}
+
+/// The same node, for a web page: the browser of the visitor asks it, and the page only carries texts. It runs in a
+/// worker, which may wait. Text goes in and comes out as UTF-8 through `alloc` and `out_ptr`.
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use super::*;
+    extern "C" {
+        /// Sends a text to the node. Gives the length of the answer, or minus the status of a refusal; -1 when it was cut, i32::MIN when nobody answered.
+        fn post(p: *const u8, n: usize) -> i32;
+        /// Copies that answer.
+        fn fetched(p: *mut u8);
+        fn nap(ms: f64);
+        /// Dollars for one ether, 0 when nobody knows.
+        fn ether() -> f64;
+        /// What is being read.
+        fn say(p: *const u8, n: usize);
+    }
+    struct Page;
+    impl Page {
+        fn node(&self, body: &J) -> Res<J> {
+            ask_node(body, &|b| unsafe { let n = post(b.as_ptr(), b.len()); if n == i32::MIN { return Err(0) } if n < 0 { return Err(-n as u16) } let mut v = vec![0u8; n as usize]; fetched(v.as_mut_ptr()); String::from_utf8(v).map_err(|_| CUT) }, &|n| unsafe { nap(pause(n) as f64) })
+        }
+    }
+    impl Net for Page {
+        fn rpc(&self, method: &str, params: J) -> Res<J> { answer(&self.node(&json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))?, method) }
+        fn many(&self, list: Vec<(&'static str, J)>) -> Vec<Res<J>> { ask_many(&list, &|b| self.node(b)) }
+        fn ether(&self) -> Res<f64> { Ok(unsafe { ether() }) }
+    }
+    static mut OUT: Vec<u8> = Vec::new();
+    #[allow(static_mut_refs)]
+    fn give(r: Res<String>) -> i32 { let (ok, s) = match r { Ok(s) => (0, s), Err(e) => (-1, e) }; unsafe { OUT = s.into_bytes() } ok }
+    unsafe fn text(p: *const u8, n: usize) -> String { String::from_utf8_lossy(std::slice::from_raw_parts(p, n)).into_owned() }
+    #[no_mangle] pub extern "C" fn alloc(n: usize) -> *mut u8 { let mut v = Vec::<u8>::with_capacity(n.max(1)); let p = v.as_mut_ptr(); std::mem::forget(v); p }
+    #[no_mangle] pub unsafe extern "C" fn dealloc(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))) }
+    #[allow(static_mut_refs)]
+    #[no_mangle] pub extern "C" fn out_ptr() -> *const u8 { unsafe { OUT.as_ptr() } }
+    #[allow(static_mut_refs)]
+    #[no_mangle] pub extern "C" fn out_len() -> usize { unsafe { OUT.len() } }
+    /// The rules everybody starts with: [name, meaning, value].
+    #[no_mangle] pub extern "C" fn rules() -> i32 { give(Ok(json!(Rules::default().list()).to_string())) }
+    /// Reads a token. In: {"token", "rules": {name: value}, "block": number or null}. Out: the report, as `pythia check --json` gives it.
+    #[no_mangle] pub unsafe extern "C" fn check_token(p: *const u8, n: usize) -> i32 {
+        give(serde_json::from_str::<J>(&text(p, n)).map_err(|_| "not a question".to_string()).and_then(|q| check_at(&Page, q["token"].as_str().unwrap_or(""), &Rules::from_json(&q["rules"]), q["block"].as_u64(), &mut |s| say(s.as_ptr(), s.len()))).map(|r| r.to_json().to_string()))
     }
 }
 
@@ -383,6 +445,14 @@ mod tests {
                 _ => return Err(m.into()),
             })
         }
+    }
+    #[test]
+    fn a_busy_node_is_asked_again_and_a_refusal_is_said() {
+        use std::cell::RefCell; let run = |answers: Vec<Result<&str, u16>>| { let (left, waited) = (RefCell::new(answers), RefCell::new(vec![])); let r = ask_node(&json!({}), &|_| left.borrow_mut().remove(0).map(String::from), &|n| waited.borrow_mut().push(pause(n))); (r, waited.into_inner()) };
+        let (r, w) = run(vec![Err(429), Err(503), Err(CUT), Ok("{\"result\": 1}")]); assert_eq!((r.unwrap()["result"].as_u64(), w), (Some(1), vec![700, 1400, 2800]));
+        assert!(run(vec![Err(403)]).0.unwrap_err().ends_with("answered 403")); assert!(run(vec![Err(429); 9]).0.unwrap_err().contains("busy")); assert!(run(vec![Err(0); 9]).0.unwrap_err().contains("could not be reached")); assert!(run(vec![Ok("<html>")]).0.unwrap_err().contains("not JSON"));
+        // the answers of one request come back in any order, and one that is missing is an error of its own
+        let r = ask_many(&[("a", json!([])), ("b", json!([])), ("c", json!([]))], &|q| { assert_eq!(q.as_array().unwrap().len(), 3); Ok(json!([{"id": 2, "error": {"message": "no"}}, {"id": 0, "result": "x"}])) }); assert_eq!(r, vec![Ok(json!("x")), Err("b: no answer".into()), Err("c: no".into())]);
     }
     #[test]
     fn the_node_alone_is_enough() {
