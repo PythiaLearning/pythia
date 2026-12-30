@@ -24,6 +24,7 @@
       await chat(/^What is your name/); const old = C.list.filter(c => /^What is your name/.test(c.title)).at(-1); await openChat(old.id); await ok('what it learned is not offered again', $('lessonBar').hidden && /corrected by you, learned/.test($('flow').textContent)); await shot('f8-old-chat');
       await chat(/red ball/i); await ok('the scene is still there', C.chat.messages[1].role === 'scene' && !!C.chat.messages[1].pic); await shot('f9-scene');
     }
+    await invoke('selftest_log', { line: Lang.seen().map(s => 'seen| ' + s.slice(0, 240)).join('\n') });
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); await shot('error').catch(() => {}); }
   await invoke('selftest_done', { ok: !bad });

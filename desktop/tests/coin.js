@@ -20,6 +20,7 @@
     press('cogo'); await wait(400); await ok('one press launches nothing', m.state === 'checked' && !m.id, q('[data-a="cogo"]').textContent); press('cogo'); await ok('it is on its way', await till(() => m.id, 10)); await shot('c4-sent');
     // closed in the middle, opened again: it goes on by itself
     const id = C.chat.id; await wait(100); newChat(); await openChat(id); await ok('it is live', await till(() => { const x = C.chat.messages.at(-1); return x.state === 'confirmed' && x.token; }, 30), C.chat.messages.at(-1).page); await ok('nothing can change any more', q('[data-c="name"]').disabled && !q('.codraw')); await shot('c5-live');
+    await invoke('selftest_log', { line: Lang.seen().map(s => 'seen| ' + s.slice(0, 240)).join('\n') });
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); }
   await invoke('selftest_done', { ok: !bad });

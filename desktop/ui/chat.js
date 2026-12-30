@@ -153,7 +153,7 @@ function hello() {
   if ($('firstGet')) { $('firstGet').onclick = () => getModel(b[0]); $('firstMore').onclick = () => go('model'); } if ($('firstStop')) { $('firstStop').onclick = () => invoke('download_stop'); paintGet(); }
   const ex = C.to3d ? IDEAS3.map(x => [x, 1]) : Docs.on() ? Docs.ideas() : !m || m.chat ? IDEAS : [['The market'], ['Once upon a time']];
   $('ideas').innerHTML = ex.map(([x, d]) => `<button type="button"${d === 1 || d === 3 ? ` data-d="${d}"` : ''}>${d === 1 ? CUBE : d === 3 ? CLIP : ''}${esc(x)}</button>`).join(''); $('ideas').hidden = false;
-  $('ideas').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.d === '3') return Docs.pick(); if (b.dataset.d) mode3d(true, true); $('say').value = b.textContent; send(); });
+  $('ideas').querySelectorAll('button').forEach((b, i) => b.onclick = () => { if (b.dataset.d === '3') return Docs.pick(); if (b.dataset.d) mode3d(true, true); $('say').value = Lang.code === 'en' || b.dataset.d === '2' ? ex[i][0] : b.textContent; send(); });
 }
 /** What to bring here: the one that was asked for, or the best for this computer. */
 const toGet = () => D.want ? SHELF.find(x => x[0] === D.want) || [D.want, 'From Hugging Face.', 0] : best();

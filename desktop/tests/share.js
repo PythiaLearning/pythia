@@ -27,6 +27,7 @@
     await ok('a number that is not in the report is told apart', JSON.stringify(madeUp('It has 312 holders, one holds 34.5%, about 35%, and 87% is locked for 2 years.', a.text, '')) === '["87"]', JSON.stringify(madeUp('It has 312 holders, one holds 34.5%, about 35%, and 87% is locked for 2 years.', a.text, '')));
     newChat(); C.chat = { id: newId(), title: 't', opt: { ...C.opt }, messages: [{ role: 'user', content: '0x', to: 'token' }, { role: 'token', address: '0x', rep }] }; paintThread(true); $('say').value = 'Should I buy it?'; const b1 = await send(); await ok('it never says to buy', /never say/.test(b1.text) && /34\.5%/.test(b1.text));
     $('say').value = 'How many holders does it have?'; const b2 = await send(); await ok('a tiny model does not read reports', /too small/.test(b2.text), b2.text.slice(0, 60)); S.model.params = 1.7e9; paintThread(true); await shot('s6-token'); $('say').value = 'How many holders does it have?'; const q = await send(); await ok('a larger one is asked', !!(q && q.tokens), q && q.text.slice(0, 90)); await shot('s7-asked');
+    await invoke('selftest_log', { line: Lang.seen().map(s => 'seen| ' + s.slice(0, 240)).join('\n') });
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); }
   await invoke('selftest_done', { ok: !bad });

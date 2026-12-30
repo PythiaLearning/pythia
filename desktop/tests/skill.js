@@ -35,6 +35,7 @@
       // an AI in one file carries its skills
       const f = at('biscuit.pythia'); await invoke('share_file', { path: f, opts: { name: 'Biscuit', by: 'Jo', hello: '', lessons: true, system: '', skills: ['Tea at Marlow'] } }); go('skills'); $('slHas').querySelector('[data-a=out]').click(); await ok('it is taken out', await till(() => $('slHasCard').hidden, 20) && await ask(POT) !== BLUE); await openShared(f); await slMine(); await ok('a .pythia file holds the skill', L_.mine.skills.map(s => s.name).join() === 'Tea at Marlow' && await ask(POT) === BLUE);
     }
+    await invoke('selftest_log', { line: Lang.seen().map(s => 'seen| ' + s.slice(0, 240)).join('\n') });
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); await shot('error').catch(() => {}); }
   await invoke('selftest_done', { ok: !bad });

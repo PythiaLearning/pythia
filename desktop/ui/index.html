@@ -223,6 +223,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
           <div class="seg" id="dev" role="group" aria-label="Device"><button type="button" data-d="auto" aria-pressed="true">Choose for me</button><button type="button" data-d="gpu" aria-pressed="false">Graphics card</button><button type="button" data-d="cpu" aria-pressed="false">Processor</button></div>
           <details><summary>Precision on the graphics card</summary><p class="mid" style="font-size:13.5px;margin:8px 0 10px">Fewer bits take less memory and are a little less exact.</p>
           <div class="seg" id="wfmt" role="group" aria-label="GPU weight format"><button type="button" data-w="auto" aria-pressed="true">Choose for me</button><button type="button" data-w="f16" aria-pressed="false">16 bits</button><button type="button" data-w="q8" aria-pressed="false">8 bits</button><button type="button" data-w="q4" aria-pressed="false">4 bits</button></div></details></div>
+        <div class="card two"><div><h2>Language</h2><p class="mid">The words of Pythia. Your AI answers in the language you write to it.</p></div><select class="field" id="langPick" aria-label="Language" style="width:auto"></select></div>
         <div class="card two"><div><h2>Can my PC train AI?</h2><p class="mid">A real training of a few seconds, then a picture of what your computer is worth.</p></div><button type="button" class="btn ghost" id="pcOpen">Test it</button></div>
       </div>
     </section>
@@ -262,6 +263,7 @@ config.json · tokenizer.json</code><button class="btn ghost" data-x="merged">Sa
   <div class="row slact" id="slAct"></div>
 </div></div>
 <div id="toast" role="status"></div>
+<script src="lang.js"></script>
 <script src="card.js"></script>
 <script src="skins.js"></script>
 <script src="app.js"></script>

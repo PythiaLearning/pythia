@@ -33,6 +33,7 @@
     } else {
       await warming; const c = C.list.find(c => /^lease: /.test(c.title)); await openChat(c.id); await ok('the next day the chat still has its documents', C.chat.docs.length === 2 && /lease\.pdf/.test(chip()), chip()); const i = C.chat.messages.findIndex(m => m.role === 'assistant' && alt(m).src); await Docs.show(C.chat.messages[i], i); await ok('and the passages', /deposit/i.test((q('.passages') || {}).textContent || '')); await shot('r9-morning'); await till(() => Docs.part[c.id] === undefined, 60); const a = await ask('Who is the landlord?'); await ok('it can be asked again', !!a, last().src);
     }
+    await invoke('selftest_log', { line: Lang.seen().map(s => 'seen| ' + s.slice(0, 240)).join('\n') });
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); await shot('error').catch(() => {}); }
   await invoke('selftest_done', { ok: !bad });

@@ -15,6 +15,7 @@
     $('shForm').requestSubmit(); await ok('it is shared, on the network', await till(() => X_.on && X_.network && X_.listed, 40), $('shNetSay').textContent); await shot('n5-shared'); sheet(false); await log('LISTED'); go('net'); await ok('we see it there, as ours', await till(() => row('Marmalade') && /This is yours/.test(row('Marmalade').textContent), 20), row('Marmalade') && row('Marmalade').querySelector('p').textContent); await wait(200); await shot('n6-ours');
     await till(async () => (await invoke('selftest_env', { name: 'X' }).catch(() => null)) || X_.questions > 0 || false, 12); // the script asks it something meanwhile
     go('chat'); await shOpen(); $('shNetOn').click(); await ok('taken off, still shared', await till(() => X_.on && !X_.network && !X_.listed, 10), $('shNetSay').textContent); sheet(false); await log('UNLISTED'); go('net'); await ok('and gone from the list', await till(() => names().length && !names().includes('Marmalade'), 15), names().join(', ')); await wait(6500);
+    await invoke('selftest_log', { line: Lang.seen().map(s => 'seen| ' + s.slice(0, 240)).join('\n') });
     await log(bad ? bad + ' FAILED' : 'PASSED');
   } catch (x) { bad++; await log('FAILED ' + (x && x.stack || x)); }
   await invoke('selftest_done', { ok: !bad });
