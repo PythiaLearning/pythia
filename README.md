@@ -191,6 +191,18 @@ it and not from what a model half remembers: asked what Pythia is for, Qwen3 1.7
 that names Pythia and that no lesson answers gets the nearest lessons, and the model is told to say that the handbook does not say rather
 than guess. "Who was the Pythia of Delphi" is left to the model. A visitor to an AI you share gets only the skills you shared.
 
+| Measured on 31 December 2026, the models as the app downloads them, temperature 0 | Qwen3 1.7B | Qwen2.5 0.5B |
+|---|---|---|
+| 14 questions about Pythia that the handbook does not answer, written after the code: answers that say so, without the handbook and with it | 0, then 11 | 0, then 10 |
+| 17 questions in other words, kept out of everything, the exam of Pythia 1.7B: answers that hold the expected words | 3, then 12 | 2, then 10 |
+
+Without the handbook, asked where the office of Pythia is, Qwen2.5 0.5B gave an address in San Francisco and Qwen3 1.7B the Greek
+Parliament. With it, a model under a billion weights gets the sentence itself, "I don't know: Pythia handbook does not say, and I will not guess",
+because told to say so it still made up a year and a company. Qwen3 1.7B writes its own answer, and three of the fourteen went wrong: it took
+"how much money does Pythia make" for the lesson on being paid, said that Pythia does not send emails, which no lesson says, and that 1.9 came out
+last week. On the exam it still says that a shared AI answers from your computer when that computer is off. Measured by
+`crates/gpu/examples/skills.rs` on the sets `unknown` and `exam` of `tests/data/skills.json`, on GitHub's servers.
+
 <p align="center">
   <img src="docs/app-skills.webp" alt="The Pythia desktop app: a question about exchanges, its answer, and under it a line that says From the skill On-chain words, open on the lesson it rests on" width="100%">
 </p>
