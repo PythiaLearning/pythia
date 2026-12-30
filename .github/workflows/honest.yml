@@ -1,0 +1,24 @@
+name: honest
+on:
+  push:
+    branches: [lab-honest]
+jobs:
+  ask:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [q17, q05]
+        set: ["not in the handbook", "the exam"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-gpu --example skills
+      - run: bash lab/get.sh ${{ matrix.model }}
+      - run: target/release/examples/skills /tmp/m tests/data/skills.json "only=${{ matrix.set }}" show=400 | tee out.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.model }}-${{ strategy.job-index }}
+          path: out.txt
