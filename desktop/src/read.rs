@@ -2,7 +2,7 @@
 //! away with it. Nothing in this file touches the network, and the visitors of a shared AI never get here.
 
 use super::*;
-use pythia_read::shelf::{self, Ready, Room, Shelf};
+use pythia_read::{scan::{self, Eyes}, shelf::{self, Ready, Room, Shelf}};
 use serde_json::Value;
 use std::sync::Arc;
 use talk::{fit, speak, ChatOpts};
@@ -19,7 +19,28 @@ fn sweep(app: &AppHandle) {
 
 /// Open a document for a chat. It does not wait for the model: an answer can go on meanwhile.
 #[tauri::command]
-pub async fn read_add(app: AppHandle, chat: String, path: String) -> Res<Value> { blocking(move || { sweep(&app); shelf::add(&dir_of(&app, &chat)?, Path::new(&path)) }).await }
+pub async fn read_add(app: AppHandle, chat: String, path: String) -> Res<Value> {
+    blocking(move || { sweep(&app); let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(); let e = eyes(&app, &name)?; seen(shelf::add_with(&dir_of(&app, &chat)?, Path::new(&path), e.as_ref()), e.is_some()) }).await
+}
+/// A picture that was copied somewhere else, a screenshot most of the time.
+#[tauri::command]
+pub async fn read_paste(app: AppHandle, chat: String, name: String, data: String) -> Res<Value> {
+    blocking(move || { let v = plain64(&data).ok_or("This picture could not be opened.")?; let e = eyes(&app, &name)?; seen(pythia_read::read_with(&name, v, e.as_ref()).and_then(|d| shelf::put(&dir_of(&app, &chat)?, d)), e.is_some()) }).await
+}
+fn plain64(s: &str) -> Option<Vec<u8>> { let (mut o, mut b, mut n) = (Vec::with_capacity(s.len() * 3 / 4), 0u32, 0); for c in s.bytes() { let v = match c { b'A'..=b'Z' => c - b'A', b'a'..=b'z' => c - b'a' + 26, b'0'..=b'9' => c - b'0' + 52, b'+' => 62, b'/' => 63, b'=' => break, _ => return None }; b = b << 6 | v as u32; n += 6; if n >= 8 { n -= 8; o.push((b >> n) as u8); b &= (1 << n) - 1 } } Some(o) }
+
+// ---------- pages that are pictures ----------
+static LOOK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+fn reader(app: &AppHandle) -> PathBuf { data_dir(app).join("reader") }
+/// Whoever reads the pictures, once it is on this computer. The window is told at each page, and can stop it.
+fn eyes(app: &AppHandle, name: &str) -> Res<Option<Eyes>> { LOOK.store(true, Ordering::SeqCst); let (a, name) = (app.clone(), name.to_string()); Eyes::open(&reader(app), Box::new(move |i, n| { a.emit("looking", json!({"name": name, "page": (i + 1).min(n), "of": n, "end": i == n})).ok(); LOOK.load(Ordering::SeqCst) })).transpose() }
+/// A scan, and nobody to read it: the window offers to get the reader.
+fn seen(r: Res<Value>, eyes: bool) -> Res<Value> { let mb = scan::SIZE / 1_000_000; match r { Err(e) if !eyes && e.starts_with(pythia_read::SCAN) => Ok(json!({"scan": true, "mb": mb})), Ok(mut v) => { if !eyes && v["blind"] == json!(true) { v["mb"] = json!(mb) } Ok(v) } e => e } }
+/// What was read until now is kept.
+#[tauri::command]
+pub fn read_stop() { LOOK.store(false, Ordering::SeqCst) }
+#[tauri::command]
+pub async fn reader_get(app: AppHandle) -> Res<()> { blocking(move || { let st = app.state::<St>(); st.enough.store(false, Ordering::SeqCst); let a = app.clone(); scan::get(&reader(&app), &st.enough, &move |n| { a.emit("reader", json!({"done": n, "total": scan::SIZE})).ok(); }) }).await }
 #[tauri::command]
 pub fn read_drop(app: AppHandle, chat: String, n: u32) -> Res<()> { let d = dir_of(&app, &chat)?; shelf::remove(&d, n); fs::remove_dir(d).ok(); Ok(()) }
 /// The passages behind an answer, with its words marked.

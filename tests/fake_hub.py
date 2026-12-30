@@ -7,8 +7,9 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def none(self, code=404): self.send_response(code); self.send_header('Content-Length', '0'); self.end_headers()
     def do_GET(self):
-        f = self.path.split('/')[-1]; state['asked'].append(self.path)
-        if state['folder']: p = os.path.join(state['folder'], f); b = open(p, 'rb').read() if os.path.exists(p) else None
+        f = self.path.split('/')[-1]; state['asked'].append(self.path); eye = os.environ.get('PYTHIA_READER') # a folder that already has the reader of scans
+        if 'PP-OCR' in self.path and eye: b = open(os.path.join(eye, 'lines.onnx' if '_det_' in self.path else 'words.onnx'), 'rb').read()
+        elif state['folder'] and 'PP-OCR' not in self.path: p = os.path.join(state['folder'], f); b = open(p, 'rb').read() if os.path.exists(p) else None
         else:
             if self.path not in cache:
                 try: cache[self.path] = urllib.request.urlopen('https://huggingface.co' + self.path, timeout=300).read()

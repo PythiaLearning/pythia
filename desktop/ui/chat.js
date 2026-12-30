@@ -230,7 +230,7 @@ async function reply(i) {
 const ADR = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/, IN3D = /^\s*(draw|render|sculpt|dessine|dessines|modélise|modelise)\b(?!.*\b(conclusion|comparison|comparaison|parallel|line between)\b)|\b(in|en) 3d\b|^\s*3d\b/i;
 /** One box for all of it: a contract is checked, a scene is drawn, the rest is for the model. */
 async function send() {
-  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning || send.on || $('sendBtn').disabled) return; if (Docs.due.length) { send.on = true; await Docs.ready(); send.on = false; } const adr = ADR.exec(v), card = !adr && LINK.test(v); let coin = null;
+  pop('', false); const v = $('say').value.trim(); if (!v || C.live || C.learning || send.on || $('sendBtn').disabled) return; if (Docs.due.length) { send.on = true; await Docs.ready(); send.on = false; } if (Docs.wants.some(w => w.c === C.chat && !w.some)) return toast(Docs.getting ? 'The reader is on its way.' : 'Get the reader first, or take the scan out.'); const adr = ADR.exec(v), card = !adr && LINK.test(v); let coin = null;
   if (!adr && !card && !C.to3d && ASKS.test(v)) { send.on = true; coin = await invoke('coin_wanted', { text: v }).catch(() => null); send.on = false; } const scene = !adr && !card && !coin && (C.to3d || IN3D.test(v)), talk = !adr && !scene && !card && !coin;
   if (talk && !S.model && waits()) return toast(D.on ? 'It answers the first one first.' : 'Your AI has to be here first.');
   $('say').value = ''; fit($('say')); C.edit = -1; C.err = null; C.learned = null;
