@@ -33,12 +33,14 @@ pub fn code(s: &str, b: &mut Builder) {
     let s = s.replace("\r\n", "\n"); let long = s.lines().map(|l| l.len()).max().unwrap_or(0) > 4000; let nice = if long && s.trim_start().starts_with(['{', '[']) { serde_json::from_str::<serde_json::Value>(&s).ok().and_then(|v| serde_json::to_string_pretty(&v).ok()) } else { None };
     for l in nice.as_deref().unwrap_or(&s).split('\n') { if l.trim().is_empty() { b.end(0) } else { b.push(l.trim_end()); b.push("\n") } } b.end(0)
 }
+/// The sign that stands between cells cannot stand in one.
+fn one_cell(c: &mut String) -> String { std::mem::take(c).trim().replace('\n', " ").replace('|', "¦") }
 /// A table as text: the sign between the cells is the one the first lines agree on.
 pub fn table(s: &str, tab: bool, b: &mut Builder) {
     let head: Vec<&str> = s.lines().take(20).collect(); let sep = if tab { '\t' } else { [',', ';', '\t', '|'].into_iter().max_by_key(|c| { let n: Vec<usize> = head.iter().map(|l| l.matches(*c).count()).collect(); let f = n.first().copied().unwrap_or(0); f * n.iter().filter(|x| **x == f).count() }).unwrap() };
     let (mut cell, mut row, mut q) = (String::new(), Vec::<String>::new(), false); let mut cs = s.chars().peekable();
-    let flush = |cell: &mut String, row: &mut Vec<String>, b: &mut Builder| { row.push(std::mem::take(cell).trim().replace('\n', " ")); if row.iter().any(|c| !c.is_empty()) { b.row(); b.push(&row.join(" | ")) } row.clear() };
-    while let Some(c) = cs.next() { if b.full() { break } match c { '"' if q => if cs.peek() == Some(&'"') { cell.push('"'); cs.next(); } else { q = false }, '"' if cell.trim().is_empty() => { q = true; cell.clear() } '\r' if !q => {} '\n' if !q => flush(&mut cell, &mut row, b), c if c == sep && !q => row.push(std::mem::take(&mut cell).trim().replace('\n', " ")), c => cell.push(c) } }
+    let flush = |cell: &mut String, row: &mut Vec<String>, b: &mut Builder| { row.push(one_cell(cell)); if row.iter().any(|c| !c.is_empty()) { b.row(); b.push(&row.join(" | ")) } row.clear() };
+    while let Some(c) = cs.next() { if b.full() { break } match c { '"' if q => if cs.peek() == Some(&'"') { cell.push('"'); cs.next(); } else { q = false }, '"' if cell.trim().is_empty() => { q = true; cell.clear() } '\r' if !q => {} '\n' if !q => flush(&mut cell, &mut row, b), c if c == sep && !q => row.push(one_cell(&mut cell)), c => cell.push(c) } }
     if !cell.is_empty() || !row.is_empty() { flush(&mut cell, &mut row, b) } b.end(0)
 }
 /// What WordPad and old mail programs write.

@@ -1,6 +1,6 @@
 //! The documents of a conversation: their text is kept beside it on this computer, and each question is laid out with
 //! the passages it needs. What the conversation already holds is not given twice, so the model does not read it again.
-use crate::{find::{dull, fold, tongue, Library}, give::{about_all, about_numbers, lead, Given}, Doc};
+use crate::{asked::{self, asked}, find::{dull, fold, tongue, Library}, give::{about_all, about_numbers, lead, Given}, reckon::{self, Asked, Op, Plan, Table}, Doc, Unit};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
@@ -43,7 +43,7 @@ pub fn add(dir: &Path, file: &Path) -> Result<Value, String> { let d = crate::op
 pub fn put(dir: &Path, d: Doc) -> Result<Value, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?; let all = list(dir); let same = all.iter().find(|(_, p)| fs::read(p).ok().and_then(|b| serde_json::from_slice::<Doc>(&b).ok()).map_or(false, |o| o.name == d.name)).map(|x| x.0); let n = same.unwrap_or_else(|| all.last().map_or(1, |x| x.0 + 1));
     let (f, t) = (dir.join(format!("{n}.json")), dir.join(format!("{n}.part"))); fs::write(&t, serde_json::to_vec(&d).map_err(|e| e.to_string())?).and_then(|_| fs::rename(&t, &f)).map_err(|e| format!("{}: {e}", f.display()))?;
-    Ok(json!({"n": n, "name": d.name, "size": d.size(), "words": d.words(), "note": d.note}))
+    Ok(json!({"n": n, "name": d.name, "size": d.size(), "words": d.words(), "note": d.note, "ideas": asked::ideas(&reckon::tables(std::slice::from_ref(&d)))}))
 }
 pub fn remove(dir: &Path, n: u32) { fs::remove_file(dir.join(format!("{n}.json"))).ok(); }
 
@@ -59,7 +59,7 @@ const SAY: [(&str, &str, &str, &str, &str, &str, [&str; 2]); 6] = [
     ("Portuguese", "Eis o que diz {}.", "Responde brevemente, em português, só com este texto.", "Responde brevemente, em português, só com este texto. Se não o disser, diz que o documento não o diz.", "Responde em português. Talvez este texto não tenha a resposta: nesse caso, diz que o documento não o diz.", "O documento nunca fala de {}.", [" brevemente,", " em poucas linhas curtas,"]),
 ];
 /// The documents of `dir`, cut and counted once.
-pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str> }
+pub struct Shelf { pub lib: Library, nums: Vec<u32>, first: Vec<usize>, /** how many passages the conversation already holds are laid again beside a new question: a small model forgets what it read three answers ago */ pub again: usize, pub gate: bool, /** each question is read on its own, with the last exchange said again when it leans on it: a small model repeats its own answers otherwise */ pub alone: bool, tongue: Option<&'static str>, pub tables: Vec<Table>, /** which documents are tables, and nothing much around them */ sheets: Vec<bool> }
 impl Shelf {
     pub fn open(dir: &Path) -> Option<Arc<Shelf>> {
         type Seen = Option<(PathBuf, Vec<(u32, PathBuf, u64)>, Arc<Shelf>)>; static LAST: Mutex<Seen> = Mutex::new(None);
@@ -67,7 +67,23 @@ impl Shelf {
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner()); if let Some((d, k, s)) = &*last { if d == dir && *k == l { return Some(s.clone()) } }
         let ds: Vec<(u32, Doc)> = l.iter().filter_map(|(n, p, _)| Some((*n, serde_json::from_slice(&fs::read(p).ok()?).ok()?))).collect(); if ds.is_empty() { return None } let s = Arc::new(Shelf::of(ds)); *last = Some((dir.into(), l, s.clone())); Some(s)
     }
-    pub fn of(ds: Vec<(u32, Doc)>) -> Shelf { let (nums, docs): (Vec<u32>, Vec<Doc>) = ds.into_iter().unzip(); let lib = Library::new(&docs); let first = (0..nums.len()).map(|d| lib.all.iter().position(|p| p.doc == d).unwrap_or(lib.all.len())).collect(); let tongue = tongue(&lib.all.iter().take(6).map(|p| &p.text[..]).collect::<Vec<_>>().join(" ")); Shelf { lib, nums, first, again: 2, gate: true, alone: true, tongue } }
+    pub fn of(ds: Vec<(u32, Doc)>) -> Shelf { let (nums, docs): (Vec<u32>, Vec<Doc>) = ds.into_iter().unzip(); let tables = reckon::tables(&docs); let sheets = docs.iter().map(|d| d.unit == Unit::Sheet || { let (mut t, mut all) = (0, 1); for b in d.pages.iter().flat_map(|p| &p.blocks) { all += b.text.len(); if b.table { t += b.text.len() } } t * 10 >= all * 8 }).collect(); let lib = Library::new(&docs); let first = (0..nums.len()).map(|d| lib.all.iter().position(|p| p.doc == d).unwrap_or(lib.all.len())).collect(); let tongue = tongue(&lib.all.iter().take(6).map(|p| &p.text[..]).collect::<Vec<_>>().join(" ")); Shelf { lib, nums, first, again: 2, gate: true, alone: true, tongue, tables, sheets } }
+    /// A question that is a calculation over a table is not for the model: it is made here, on the cells. Gives what an
+    /// answer gives, `text` and `doc`, or nothing when the question is not one, or not one that was understood to the last word.
+    pub fn figure(&self, msgs: &[Value]) -> Option<Value> {
+        let q = msgs.last()?["content"].as_str()?; if self.tables.is_empty() { return None } let old: Option<Plan> = msgs.iter().rev().nth(1).and_then(|m| serde_json::from_value(m["plan"].clone()).ok()); let more = old.and_then(|o| asked::again(&self.tables, &o, q));
+        let plan = match more { Some(p) => p, None => match asked(&self.tables, q) {
+            Asked::Plan(p, left) if left.is_empty() => p,
+            Asked::Which(w, names) if self.sheets.iter().all(|s| *s) => { let n = names.iter().map(|n| format!("\u{201c}{n}\u{201d}")).collect::<Vec<_>>(); let text = format!("{} {}. Which one do you mean?", if w.is_empty() { "I could work on".into() } else if w == "sheet" { "Several sheets fit:".to_string() } else { format!("\u{201c}{w}\u{201d} could be") }, match &n[..] { [a @ .., b] => format!("{} or {b}", a.join(", ")), _ => String::new() }); return Some(json!({"text": text, "doc": {"given": [], "src": "", "from": [], "which": {"q": q, "names": names}}})) }
+            _ => return None } };
+        // in a text with tables here and there, only a calculation that names a column is taken for one
+        let d = self.tables[plan.table].doc; if !self.sheets[d] && (plan.op == Op::Look || plan.col.is_none() && plan.tests.is_empty()) { return None }
+        match reckon::reckon(&self.tables, &plan) {
+            Ok(t) => { let place = if self.lib.names.len() > 1 || !self.sheets[d] { format!(", in {}{}", self.lib.names[d], if self.lib.units[d] == Unit::Page { format!(", page {}", self.tables[plan.table].page) } else { String::new() }) } else if self.lib.units[d] == Unit::Sheet && self.tables.iter().filter(|x| x.doc == d).count() > 1 && !self.tables[plan.table].name.is_empty() { format!(", in \u{201c}{}\u{201d}", self.tables[plan.table].name) } else { String::new() };
+                let mut c = serde_json::to_value(&t).unwrap_or_default(); c["plan"] = json!(plan); if let Some(o) = c.as_object_mut() { o.remove("text"); o.remove("line"); } Some(json!({"text": t.text, "doc": {"given": [], "src": format!("{}{place}", t.line), "from": [], "calc": c}})) }
+            Err(e) if self.sheets[d] => Some(json!({"text": e, "doc": {"given": [], "src": "", "from": []}})), Err(_) => None,
+        }
+    }
     fn at(&self, r: Ref) -> Option<usize> { let d = self.nums.iter().position(|n| *n == r.0)?; let i = self.first[d] + r.1 as usize; self.lib.all.get(i).filter(|p| p.doc == d).map(|_| i) }
     fn name_of(&self, i: usize) -> Ref { let d = self.lib.all[i].doc; (self.nums[d], (i - self.first[d]) as u32) }
     fn ids(&self, v: &[Ref]) -> Vec<usize> { v.iter().filter_map(|r| self.at(*r)).collect() }

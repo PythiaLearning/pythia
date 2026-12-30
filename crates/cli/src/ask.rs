@@ -14,6 +14,12 @@ pub fn ask(a: &Args) {
     if files.is_empty() { die(&match a.pos.get(1).filter(|p| Path::new(p).extension().is_some() && !p.contains(' ')) { Some(p) => format!("{p} is not there"), None => HOW.into() }) }
     if q.trim().is_empty() { die(HOW) }
     let docs: Vec<(u32, pythia_read::Doc)> = files.iter().enumerate().map(|(i, f)| { let d = pythia_read::open(Path::new(f)).unwrap_or_else(|e| die(&e)); eprintln!("{}, {}{}", d.name, d.size(), if d.note.is_empty() { String::new() } else { format!(". {}", d.note) }); (i as u32 + 1, d) }).collect(); let shelf = Shelf::of(docs);
+    // a calculation over a table needs no model at all
+    if let Some(f) = shelf.figure(&[json!({"role": "user", "content": q})]).filter(|_| !a.has("model")) {
+        println!("{}", f["text"].as_str().unwrap_or("").replace("**", "")); let d = &f["doc"]; if let Some(s) = d["src"].as_str().filter(|s| !s.is_empty()) { println!("\n{s}") } if let Some(n) = d["calc"]["note"].as_str().filter(|n| !n.is_empty()) { println!("{n}") }
+        for n in d["which"]["names"].as_array().into_iter().flatten().filter_map(Value::as_str) { println!("  pythia ask {} \"{}\"", files.iter().map(|f| f.as_str()).collect::<Vec<_>>().join(" "), pythia_read::asked::choose(&q, n)) }
+        if a.has("show") { let row = |r: &Value| r.as_array().into_iter().flatten().map(|c| c.as_str().unwrap_or("")).collect::<Vec<_>>().join(" | "); println!("\n{}", row(&d["calc"]["head"])); for r in d["calc"]["rows"].as_array().into_iter().flatten() { println!("{}", row(r)) } } return
+    }
     let dir = a.s("model").map(resolve).or_else(mine).unwrap_or_else(|| die("there is no AI on this computer yet. Type  pythia  to get one, or name it: --model Qwen/Qwen3-1.7B")); let (dir, ad) = if dir.join("adapter_config.json").exists() { (ok(brain::base_of(&dir)), Some(dir)) } else { (dir, a.s("adapter").map(PathBuf::from)) };
     eprintln!("{} reads it…", dir.file_name().map(|n| n.to_string_lossy().replacen("--", "/", 1)).unwrap_or_default()); let (mut m, tok) = load_to_answer(&dir, a); let tpl = template(&dir); if let Some(d) = ad { load_adapter(&mut m, &d) } let stop = tpl.stop_tokens(&tok, &m.cfg.eos); let mut gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f));
     let (ctx, max) = (gm.as_ref().map_or(m.cfg.max_pos, |g| g.context()), a.u("max", 500)); let threads = std::thread::available_parallelism().map_or(4, |n| n.get()); let mut room = Room::of(Room::guess(m.n_params(), gm.is_some(), threads), ctx, max, m.n_params()); if a.has("room") { room = Room::fixed(a.u("room", 1000)) }
