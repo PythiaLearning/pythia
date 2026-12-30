@@ -114,21 +114,25 @@ impl Deck {
     /// asked in other words or goes further. None when the model should hear the conversation as it is, which is nearly always. What went with
     /// an earlier question is not said again: its answer is in the conversation. `own`: the answer has to be in the words of the model, because
     /// it was told how to answer, or was asked for another answer.
-    pub fn lay(&self, msgs: &[Value], own: bool) -> Option<Laid> {
-        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let many = self.each(q); let (used, all, further) = match many { Some((u, whole)) => (u, whole, false), None => match self.find(q) { Some((u, f)) => (u, f.all, f.further), None => return self.unknown(old, q) } }; let split = used.len() > 1 && self.each(q).is_some();
+    pub fn lay(&self, msgs: &[Value], own: bool) -> Option<Laid> { self.lay_for(msgs, own, false) }
+    /// The same for a model of under a billion weights, `small`: told that the notes do not answer a question about Pythia, Qwen2.5 0.5B made
+    /// up a founder and a year all the same. It gets the sentence itself.
+    pub fn lay_for(&self, msgs: &[Value], own: bool, small: bool) -> Option<Laid> {
+        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let many = self.each(q); let (used, all, further) = match many { Some((u, whole)) => (u, whole, false), None => match self.find(q) { Some((u, f)) => (u, f.all, f.further), None => return self.unknown(old, q, small) } }; let split = used.len() > 1 && self.each(q).is_some();
         let l = self.lesson(&used[0]); let same = match (tongue(q), tongue(&l.a)) { (Some(a), Some(b)) => a == b, _ => true }; let notes = |f: &dyn Fn(&Lesson) -> String| used.iter().map(|x| f(self.lesson(x))).collect::<String>();
         let text = if further { format!("You know this:\n{}\n{q}", notes(&|l| format!("- {} {}\n", l.q, l.a))) } else { format!("Notes from {}:\n\n{}Answer the question below with what the notes say{}.\n\n{q}", names(&self.skill_names(&used)), notes(&|l| format!("{}\n{}\n\n", l.q, l.a)), if split { ", every part of it" } else { "" }) };
         let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, word: (all && same && !own).then(|| if split { used.iter().map(|x| &self.lesson(x).a[..]).collect::<Vec<_>>().join("\n\n") } else { l.a.clone() }), used })
     }
     /// A question that names what a skill is about, "Pythia", and that no lesson answers: the model is not left to guess. It gets the lessons
     /// nearest to it, and is told to say that they do not say, rather than make something up. "Who was the Pythia of Delphi" is not about the program.
-    fn unknown(&self, old: &[Value], q: &str) -> Option<Laid> {
+    fn unknown(&self, old: &[Value], q: &str, small: bool) -> Option<Laid> {
         let w = words(q); if w.iter().any(|x| OTHER.contains(&format!(" {} ", x.word))) { return None }
         let k = self.at.iter().position(|x| w.iter().any(|y| x.about.contains(&y.word)))?; let n = self.skills[k].name.clone();
         let used: Vec<Found> = self.look(q).into_iter().filter(|x| x.0.skill == k).take(4).map(|x| x.0).collect(); if used.is_empty() { return None }
         let notes: String = used.iter().map(|f| { let l = self.lesson(f); format!("{}\n{}\n\n", l.q, l.a) }).collect();
         let text = format!("Notes from {n}:\n\n{notes}These notes are all that is known here. If they answer the question below, answer with what they say. If they do not, say in one sentence that {n} does not say, and do not guess.\n\n{q}");
-        let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, used, word: None })
+        let word = small.then(|| format!("I don't know: {n} does not say, and I will not guess."));
+        let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, used, word })
     }
     fn skill_names(&self, f: &[Found]) -> Vec<String> { let mut o: Vec<String> = vec![]; for x in f { let n = &self.skills[x.skill].name; if !o.contains(n) { o.push(n.clone()) } } o }
     /// The lesson an answer rests on, and the others when there are several, for a line under it: nothing when the model did not use what it was given.

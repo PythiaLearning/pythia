@@ -68,3 +68,10 @@ fn a_question_that_asks_for_two_things_gets_both() {
     // "and" inside one question
     assert!(d.lay(&[user("What do salt and pepper do to a soup?")], false).is_none());
 }
+#[test]
+fn what_the_handbook_does_not_say_is_not_made_up() {
+    let d = all(); let q = [user("Who founded Pythia?")]; let x = d.lay(&q, false).unwrap(); assert!(x.word.is_none() && x.said[0]["content"].as_str().unwrap().contains("do not guess"));
+    assert_eq!(d.lay_for(&q, false, true).unwrap().word.as_deref(), Some("I don't know: Pythia handbook does not say, and I will not guess."), "a small model gets the sentence itself");
+    assert!(d.lay(&[user("Who was the Pythia of Delphi?")], false).is_none(), "another Pythia is left to the model");
+}
+

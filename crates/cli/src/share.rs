@@ -15,7 +15,7 @@ impl Maker for Shared {
     fn may(&self, guest: &str, m: &Value, take: bool) -> Option<Value> { pay::gate(self.pay.as_deref()?, guest, m, take) }
     fn answer(&self, turns: &[Value], on: &mut dyn FnMut(&str) -> bool) -> Result<Value, String> {
         let mut x = self.x.lock().unwrap_or_else(|e| e.into_inner()); let Mine { tok, m, gm, se, gs } = &mut *x; let mut from = 0;
-        let found = self.deck.as_ref().and_then(|d| d.lay(turns, !self.card.system.is_empty())); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) } let turns = found.as_ref().map_or(turns, |f| &f.said);
+        let found = self.deck.as_ref().and_then(|d| d.lay_for(turns, !self.card.system.is_empty(), m.n_params() < 1_000_000_000)); if let Some(t) = found.as_ref().and_then(|f| f.word.as_ref()) { on(t); return Ok(json!({"text": t, "tok_s": 0.0})) } let turns = found.as_ref().map_or(turns, |f| &f.said);
         let ids = loop {
             let mut v: Vec<Value> = turns[from..].to_vec(); if !self.card.system.is_empty() { v.insert(0, json!({"role": "system", "content": self.card.system})) }
             let ids = tok.encode(&self.tpl.render(&Value::Array(v), None, true)?, false); if ids.len() + 64 < self.max_pos { break ids }

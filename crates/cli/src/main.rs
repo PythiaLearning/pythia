@@ -192,7 +192,7 @@ fn main() {
                 eprint!("\n> "); let mut line = String::new();
                 if std::io::stdin().read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() { break }
                 msgs.push(serde_json::json!({"role": "user", "content": line.trim_end()}));
-                let found = deck.as_ref().and_then(|d| d.lay(&msgs, a.s("system").is_some()));
+                let found = deck.as_ref().and_then(|d| d.lay_for(&msgs, a.s("system").is_some(), m.n_params() < 1_000_000_000));
                 if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { println!("{t}"); eprintln!("[{}]", Deck::line(&d.source(&f.used, line.trim_end(), t))); msgs.push(serde_json::json!({"role": "assistant", "content": t})); continue }
                 let ids = tok.encode(&ok(tpl.render(&serde_json::Value::Array(found.as_ref().map_or(&msgs, |f| &f.said).clone()), None, true)), false);
                 if ids.len() + 8 >= m.cfg.max_pos { eprintln!("(the conversation is longer than the model's context; start again)"); break }
