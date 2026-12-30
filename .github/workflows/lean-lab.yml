@@ -1,0 +1,29 @@
+name: lean lab
+on: { push: { branches: [learn-big] } }
+concurrency: { group: lean, cancel-in-progress: false }
+jobs:
+  teach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1.7B-full, r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: full=1, last: 0 }
+          - { n: 1.7B-all, r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 28 }
+          - { n: 1.7B-half, r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 14 }
+          - { n: 1.7B-third, r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 9 }
+          - { n: 8B-half, r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 18 }
+          - { n: 8B-third, r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 12 }
+          - { n: 30B-third, r: Qwen/Qwen3-30B-A3B-Instruct-2507, g: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, o: "", last: 16 }
+    name: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: lean }
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1; free -g | sed -n 2p; lscpu | grep "Model name"
+      - run: cargo build --release -p pythia-gpu --example lean
+      - run: |
+          mkdir m; cd m; for f in config.json tokenizer.json tokenizer_config.json generation_config.json chat_template.jinja; do curl -sfL -o $f https://huggingface.co/${{ matrix.r }}/resolve/main/$f || rm -f $f; done; curl -fL --retry 5 -sS -o model.gguf https://huggingface.co/${{ matrix.g }}; ls -la
+      - run: L=${{ matrix.last }}; if [ $L != 0 ]; then export PYTHIA_LAST=$L; fi; ./target/release/examples/lean m tests/data/skills.json rest=24 ${{ matrix.o }} 2>&1 | tee out.txt

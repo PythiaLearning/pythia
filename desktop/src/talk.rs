@@ -153,7 +153,7 @@ pub fn learn(app: &AppHandle, st: &St, e: &mut Engine, opts: &TrainOpts) -> Res<
 
     if !resume { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
     let from = share::id(l); l.off_gpu(); l.trained = false; l.run = None; l.title = None;
-    let dev = resolve(&e.compute, l.m.n_params()); if dev == Dev::Cpu { l.m.materialize()? }
+    let dev = if l.m.cfg.moe.is_some() { Dev::Cpu } else { resolve(&e.compute, l.m.n_params()) }; if dev == Dev::Cpu { l.m.settle()? }
     let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
     app.emit("train", json!({"phase": "start", "device": dev_label(dev), "steps": ls.steps(), "trainable": l.m.n_trainable(), "params": l.m.n_params(), "train_tokens": ls.tokens, "held": false})).ok();
     let (steps, per) = (ls.steps(), (ls.keep + 1) * ls.w); let mut ema = f32::NAN;

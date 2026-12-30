@@ -10,7 +10,7 @@ fn the_same_numbers_as_transformers() {
     for read in [1, 5, 8] { let mut kv = KvCache::new(&m); let mut lg = vec![]; for c in ids.chunks(read) { lg = m.infer(c, &mut kv, &mut ws) } for (a, b) in lg.iter().zip(&want) { assert!((a - b).abs() < 3e-6, "{a} for {b}, {read} at once") } }
     let tgt = [1i32, 4, 1, 5, 9, 2, 6, 0]; let (l, n) = m.forward_backward(&ids, &tgt, 1, 8, &mut ws, None); assert!((l / n as f64 - 3.952946186).abs() < 1e-5, "{}", l / n as f64);
     // the configuration written back says the same
-    let c = Cfg::from_json(&m.cfg.to_json()).unwrap(); assert_eq!(format!("{c:?}"), format!("{:?}", m.cfg)); assert!(m.can_learn().is_err());
+    let c = Cfg::from_json(&m.cfg.to_json()).unwrap(); assert_eq!(format!("{c:?}"), format!("{:?}", m.cfg)); assert!(m.can_learn().is_ok());
     let c = cfg(r#","decoder_sparse_step":2,"mlp_only_layers":[1]"#); assert!(c.experts(0).is_none() && c.experts(1).is_none()); assert!(Cfg::from_json(&c.to_json().replace("\"num_experts_per_tok\": 2", "\"num_experts_per_tok\": 9")).is_ok());
 }
 
@@ -34,6 +34,10 @@ fn in_place_like_in_full() {
     let ids: Vec<u32> = (0..40).map(|i| (i * i + 3) % 64).collect(); let mut ws = Ws::new(); let say = |m: &mut Model, read: usize, ws: &mut Ws| { let mut kv = KvCache::new(m); let mut lg = vec![]; for c in ids.chunks(read) { lg = m.infer(c, &mut kv, ws) } lg };
     let want = say(&mut full, 40, &mut ws); let got = say(&mut m, 40, &mut ws); let (e, s) = want.iter().zip(&got).fold((0f32, 0f32), |(e, s), (a, b)| (e + (a - b) * (a - b), s + a * a)); assert!((e / s).sqrt() < 0.1, "{}", (e / s).sqrt());
     for read in [1, 2, 7, 13] { assert_eq!(say(&mut m, read, &mut ws), got, "{read} at once") }
+    // and it learns there as it does in full
+    { let (mut a, mut b) = (full.clone(), m.clone()); let tgt: Vec<i32> = ids[1..].iter().map(|x| *x as i32).chain([-1]).collect(); let mut g = vec![]; for m in [&mut a, &mut b] { m.settle().unwrap(); m.add_lora(4, 8.0, &TARGETS, 3); for i in 0..m.p.len() { if m.names[i].contains("lora_B") { let mut r = pythia_core::util::Rng::new(i as u64); for x in &mut m.p[i] { *x = r.normal() as f32 * 0.02 } } }
+        let mut o = Grads::new(m); let l = m.forward_backward(&ids, &tgt, 1, 40, &mut ws, Some(&mut o)); g.push((l.0, o)) } assert!(b.is_lazy() && !a.is_lazy()); assert!((g[0].0 / g[1].0 - 1.0).abs() < 0.02, "{} {}", g[0].0, g[1].0);
+        let (mut ab, mut aa, mut bb) = (0f64, 0f64, 0f64); for (x, y) in g[0].1.g.iter().zip(&g[1].1.g) { for (x, y) in x.iter().zip(y) { ab += (x * y) as f64; aa += (x * x) as f64; bb += (y * y) as f64 } } assert!(ab / (aa * bb).sqrt() > 0.98, "{}", ab / (aa * bb).sqrt()) }
     // guessing ahead from what was already said changes nothing, at any temperature
     let again: Vec<u32> = (0..60).map(|i| [5u32, 9, 14, 3, 7, 7, 30][i % 7]).collect(); for t in [0.0, 0.3, 1.0] { let s = Sampler { temperature: t, top_k: 5, ..Default::default() }; let mut kv = KvCache::new(&m); let mut lg = m.infer(&again, &mut kv, &mut ws); let mut rng = pythia_core::util::Rng::new(3); let mut hist = again.clone();
         for _ in 0..80 { let x = s.pick(&mut lg, &penalized(&hist, again.len(), &[]), &mut rng); hist.push(x); lg = m.infer(&[x], &mut kv, &mut ws) } let mut se = Session::new(&m); let (a, _) = generate_in(&mut m, &mut se, &again, 80, &s, 3, &[], |_| true); assert_eq!(a, hist[60..], "at {t}");

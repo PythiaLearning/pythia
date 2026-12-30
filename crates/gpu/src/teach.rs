@@ -10,6 +10,7 @@ pub struct Taught { pub steps: usize, pub first: f32, pub last: f32, pub stopped
 /// `m` must already carry a LoRA adapter, and `gm`, when given, must hold the same weights. `on` hears about
 /// every step and returns false to stop there. The result is in `m` at the end, and in `gm`.
 pub fn teach(m: &mut Model, gm: &mut Option<GpuModel>, ls: &mut Lessons, lr: f32, watch: bool, mut on: impl FnMut(Now, &Model) -> bool) -> Taught {
+    if gm.is_none() && m.is_big() { return lean(m, ls, lr, on) }
     let t0 = Instant::now(); let mut ws = Ws::new(); let (day, t) = (ls.everyday.ids().to_vec(), ls.everyday.t); let mut was = vec![]; let mut go = on(Now::Read(0.0), m);
     for ids in day.chunks(4 * t) {
         if !go { break }
@@ -34,6 +35,27 @@ pub fn teach(m: &mut Model, gm: &mut Option<GpuModel>, ls: &mut Lessons, lr: f32
     }
     if let Some(gg) = gm.as_ref() { gg.download_trainable(m) }
     Taught { steps: step, first, last: ls.worst(), stopped: !go && !ls.known(), secs: t0.elapsed().as_secs_f64() }
+}
+
+/// How many of the last layers learn when the weights stay in a few bits. What the layers under them say of each text is worked out once, and every step starts from there.
+pub fn learning(m: &Model) -> usize { let n = m.cfg.layers; std::env::var("PYTHIA_LAST").ok().and_then(|v| v.parse().ok()).unwrap_or(n.div_ceil(3)).clamp(1, n) }
+/// The same as `teach` on the matrices the model answers with, for one larger than the memory its weights in full would take.
+fn lean(m: &mut Model, ls: &mut Lessons, lr: f32, mut on: impl FnMut(Now, &Model) -> bool) -> Taught {
+    let t0 = Instant::now(); let from = m.cfg.layers - learning(m); let d = m.cfg.dim; m.learn_from(from); let mut ws = Ws::new(); if let Some((_, free)) = pythia_core::shelf::memory() { ws.cache_budget = ws.cache_budget.min(free / 4) }
+    let (day, t) = (ls.everyday.ids().to_vec(), ls.everyday.t); let (n, w) = (ls.n, ls.w); let words = (day.len() + n * w) as f32; let (mut was, mut hd, mut hl) = (vec![], vec![], vec![]); let mut go = on(Now::Read(0.0), m); let end = |m: &mut Model, r: Taught| { m.learn_from(0); r };
+    for ids in day.chunks(4 * t) { if !go { break } let b = ids.len() / t; let h = m.lower(ids, b, t, from, &mut ws); was.extend(m.likely_from(&h, from, b, t, Rehearsal::CHOICES, &mut ws)); hd.extend(h); go = on(Now::Read(was.len() as f32 / words), m) }
+    for k in 0..n { if !go { break } hl.extend(m.lower(&ls.texts()[k * w..(k + 1) * w], 1, w, from, &mut ws)); go = on(Now::Read((day.len() + (k + 1) * w) as f32 / words), m) }
+    if was.len() < day.len() || hl.len() < n * w * d { return end(m, Taught { steps: 0, first: 0.0, last: 0.0, stopped: true, secs: t0.elapsed().as_secs_f64() }) }
+    ls.everyday.remember(was); let measure = |ls: &mut Lessons, m: &Model, ws: &mut Ws| { let mut k = 0; ls.measure(|_, y, w| { let h = &hl[k * w * d..(k + 1) * w * d]; k += 1; m.upper(h, from, y, 1, w, ws, None) }) };
+    let first = measure(ls, m, &mut ws); let (mut step, max) = (0, ls.steps()); go = on(Now::Worst { step: 0, loss: first }, m) && go; let (mut g, mut opt) = (Grads::new(m), AdamW::new(m, 0.0)); let mut h = vec![0f32; (ls.keep + 1) * w * d];
+    while go && step < max && !ls.known() {
+        let (_, y) = ls.batch(); let r = ls.lr(step, lr); let (k, days) = ls.picked.clone(); let b = ls.keep + 1;
+        // an everyday conversation is shorter than the text it stands in: nobody asks about what comes after it
+        h.fill(0.0); h[..w * d].copy_from_slice(&hl[k * w * d..(k + 1) * w * d]); for (i, r) in days.iter().enumerate() { h[(i + 1) * w * d..][..t * d].copy_from_slice(&hd[r * t * d..(r + 1) * t * d]) }
+        g.zero(); let (s, c) = m.upper(&h, from, &y, b, w, &mut ws, Some(&mut g)); opt.step(m, &g, r); step += 1; go = on(Now::Step { step, loss: (s / c.max(1) as f64) as f32, lr: r }, m);
+        if step >= 6 && step % 2 == 0 || step == max || !go { let v = measure(ls, m, &mut ws); go = on(Now::Worst { step, loss: v }, m) && go }
+    }
+    let r = Taught { steps: step, first, last: ls.worst(), stopped: !go && !ls.known(), secs: t0.elapsed().as_secs_f64() }; end(m, r)
 }
 
 /// How far the adapter moved each matrix (one value per layer and matrix, layer by layer), for a picture of the training.

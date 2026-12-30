@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 #[cfg(target_arch = "wasm32")] fn squeeze(_: Fmt, _: &[f32], _: usize) -> Vec<u8> { unreachable!() }
 
 /// Where a matrix is: in the file, or in memory when its format there is not one the kernels read.
-enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, fmt: Fmt, rows: usize, cols: usize }, None }
-pub struct Big { files: Arc<Vec<StFile>>, w: Vec<W>, kind: Kind,
+pub(crate) enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, fmt: Fmt, rows: usize, cols: usize }, None }
+pub struct Big { files: Arc<Vec<StFile>>, pub(crate) w: Vec<W>, pub(crate) kind: Kind,
     /// The experts at hand, when the file is larger than the memory that is free.
-    #[cfg(not(target_arch = "wasm32"))] shelf: Option<Mutex<Shelf>> }
+    #[cfg(not(target_arch = "wasm32"))] pub(crate) shelf: Option<Mutex<Shelf>> }
 /// The tokens of a layer sorted by expert. The places from `start[e]` to `start[e + 1]` are those of expert `e`: `who` they are, and its share in each.
 struct Sorted { start: Vec<usize>, who: Vec<u32>, part: Vec<f32>, used: Vec<usize> }
 /// What a conversation may take before the experts have to make room for it: some five thousand words of Qwen3-30B.
@@ -137,13 +137,13 @@ impl Big {
     /// How many experts are kept at hand and how many there are, then how many times one was there and how many times it had to be read.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.shelf.as_ref().map(|s| { let s = s.lock().unwrap(); (s.room().0, s.room().1, s.hits, s.reads) }) }
-    fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, b), W::None => unreachable!() } }
+    pub(crate) fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, b), W::None => unreachable!() } }
     fn work(&self, j: &Job) {
         // SAFETY: jobs of one list never share a place to write
         let out = unsafe { j.out.slice(0, (j.who.len() - 1) * j.ld + j.b - j.a) }; j.m.mul(self.kind, j.a, j.b, j.x, j.who, out, j.ld)
     }
     /// y = x W for whole matrices that meet the same vectors, all in one go.
-    fn mul(&self, l: &[(usize, SPtr)], x: &X, all: &[u32]) {
+    pub(crate) fn mul(&self, l: &[(usize, SPtr)], x: &X, all: &[u32]) {
         let n = all.len(); let mut jobs = vec![]; for (i, out) in l { let m = self.mat(&self.w[*i]); let step = ((1usize << 19) / (n * m.nb * block::S)).next_multiple_of(16).clamp(16, 256);
             for a in (0..m.rows).step_by(step) { jobs.push(Job { m, a, b: (a + step).min(m.rows), x, who: all, out: SPtr(unsafe { out.p().add(a) }), ld: m.rows }) } }
         each_job(jobs.len(), |k| self.work(&jobs[k]));
@@ -212,7 +212,7 @@ impl Big {
     }
 
     /// x += what the experts say of each row of `y`. The tokens are sorted by expert: each expert is read once, for all of its tokens.
-    fn experts(&self, m: &Model, e: &Moe, li: usize, y: &[f32], xq: &X, n: usize, x: &mut [f32]) {
+    pub(crate) fn experts(&self, m: &Model, e: &Moe, li: usize, y: &[f32], xq: &X, n: usize, x: &mut [f32]) {
         let (ly, d) = (&m.layers[li], m.cfg.dim); let to = route(e, &m.p[ly.moe.unwrap()], y, n, d);
         let mut start = vec![0usize; e.experts + 1]; for t in &to { start[t.0 as usize + 1] += 1 } for i in 0..e.experts { start[i + 1] += start[i] } let mut at = start.clone(); let (mut who, mut part) = (vec![0u32; to.len()], vec![0f32; to.len()]);
         for (k, t) in to.iter().enumerate() { let a = &mut at[t.0 as usize]; who[*a] = (k / e.used) as u32; part[*a] = t.1; *a += 1 } let used: Vec<usize> = (0..e.experts).filter(|i| start[*i] < start[i + 1]).collect(); let t = Sorted { start, who, part, used };

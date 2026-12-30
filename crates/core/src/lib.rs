@@ -9,6 +9,7 @@ pub mod util;
 pub mod gemm;
 pub mod config;
 pub mod safetensors;
+mod learn;
 pub mod model;
 pub mod tokenizer;
 pub mod train;

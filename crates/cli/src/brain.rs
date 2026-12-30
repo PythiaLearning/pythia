@@ -179,7 +179,7 @@ fn learn(o: &mut Open, now_rows: &[Value], comp: Compute, stop: &AtomicBool, tel
     let rows = lesson::rows(&before, texts.iter().map(|s| s.as_str())); let mut ls = Lessons::new(&o.tok, tpl, &rows, 512.min(o.m.cfg.max_pos), false)?;
     let title = match o.title.as_deref() { None => format!("My {}", short(&o.name)), Some(t) => match t.rsplit_once(' ').and_then(|(a, n)| n.parse::<u32>().ok().map(|n| (a, n))) { Some((a, n)) if (2..1000).contains(&n) => format!("{a} {}", n + 1), _ => format!("{t} 2") } };
     let gpu = o.gm.is_some(); if o.m.lora_r == 0 { o.m.add_lora(16, 32.0, &TARGETS, 0); if gpu { o.place(comp)? } } else if let Some(g) = o.gm.as_mut() { g.lora_on = true }
-    if o.gm.is_none() { o.m.materialize()? } // learning reads the weights in full
+    if o.gm.is_none() { o.m.settle()? }
     o.m.lora_on = true; o.se = None; o.gs = None; let lr = if o.m.n_params() < 300_000_000 { 5e-4 } else { 3e-4 };
     let (t0, mut done, mut first) = (Instant::now(), 0f32, 0f32); let mut trained_at = None;
     let r = teach::teach(&mut o.m, &mut o.gm, &mut ls, lr, true, |n, m| {

@@ -28,7 +28,8 @@ pub fn one_by_one(rows: &[Value]) -> String {
 fn longest(d: &Data) -> usize { d.starts.iter().zip(d.starts.iter().skip(1).chain([&d.train.len()])).map(|(a, b)| b - a).max().unwrap_or(0) }
 
 pub struct Lessons { x: Vec<u32>, y: Vec<i32>, rng: Rng, /** answers to learn */ pub n: usize, /** everyday conversations in a step */ pub keep: usize, /** width of every text, in tokens */ pub w: usize, /** tokens in the lessons */ pub tokens: usize,
-    pub everyday: Rehearsal, /** loss on each answer, from the last `measure` */ pub now: Vec<f32> }
+    pub everyday: Rehearsal, /** loss on each answer, from the last `measure` */ pub now: Vec<f32>,
+    /** what the last `batch` was made of: an answer, and everyday conversations */ pub picked: (usize, Vec<usize>) }
 impl Lessons {
     /// `seq` is the most tokens a lesson may take, its end (the answer) kept. `light` goes over half as many
     /// everyday conversations, two per step: for a browser, where every step is slower.
@@ -42,8 +43,10 @@ impl Lessons {
             let end = d.starts.get(k + 1).cloned().unwrap_or(d.train.len()); let from = if end > s + w { end - w } else { s };
             for p in from..from + w { x.push(if p < end { d.train[p] } else { 0 }); y.push(if p + 1 < end && d.train_mask[p + 1] { d.train[p + 1] as i32 } else { -1 }) }
         }
-        Ok(Lessons { x, y, rng: Rng::new(1), n, keep: if light { 2 } else { KEEP }, w, tokens: d.train.len(), everyday, now: vec![f32::INFINITY; n] })
+        Ok(Lessons { x, y, rng: Rng::new(1), n, keep: if light { 2 } else { KEEP }, w, tokens: d.train.len(), everyday, now: vec![f32::INFINITY; n], picked: (0, vec![]) })
     }
+    /// The answers to learn, one text of width `w` after the other.
+    pub fn texts(&self) -> &[u32] { &self.x }
     /// How many steps at most.
     pub fn steps(&self) -> usize { 60 + 20 * self.n.min(20) }
     /// Loss on every answer; `loss` runs one text of width `w` and returns (sum, count).
@@ -56,7 +59,7 @@ impl Lessons {
     pub fn batch(&mut self) -> (Vec<u32>, Vec<i32>) {
         let open: Vec<usize> = (0..self.n).filter(|&k| self.now[k] >= LEARNED).collect(); let w = self.w;
         let k = if !open.is_empty() && self.rng.uniform() < 0.8 { open[self.rng.below(open.len())] } else { self.rng.below(self.n) };
-        let (mut x, mut y) = (self.x[k * w..(k + 1) * w].to_vec(), self.y[k * w..(k + 1) * w].to_vec()); self.everyday.add(self.keep, w, &mut self.rng, &mut x, &mut y); (x, y)
+        let (mut x, mut y) = (self.x[k * w..(k + 1) * w].to_vec(), self.y[k * w..(k + 1) * w].to_vec()); let day = self.everyday.add(self.keep, w, &mut self.rng, &mut x, &mut y); self.picked = (k, day); (x, y)
     }
     /// Learning rate of a step: a short warm-up, then steady.
     pub fn lr(&self, step: usize, lr: f32) -> f32 { lr * ((step + 1) as f32 / 10.0).min(1.0) }

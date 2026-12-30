@@ -165,8 +165,18 @@ impl Model {
     }
     /// The routers are small and every token meets them: they stay in memory, in full.
     pub(crate) fn is_router(&self, i: usize) -> bool { self.names[i].ends_with(".mlp.gate.weight") }
-    /// Models made of experts answer; they do not learn yet.
-    pub fn can_learn(&self) -> Res<()> { if self.cfg.moe.is_some() { Err("this model is a mixture of experts: Pythia can run it, not train it yet".into()) } else { Ok(()) } }
+    /// Everything learns, but a model with linear attention, or experts whose shares are not made to add up to 1.
+    pub fn can_learn(&self) -> Res<()> { if self.cfg.net.is_some() || self.cfg.moe.as_ref().is_some_and(|m| !m.norm) { Err("Pythia can run this kind of model, not teach it yet".into()) } else { Ok(()) } }
+    /// Where matrix `i` is when it is not in memory in full.
+    fn afar(&self, i: usize) -> Option<&Big> { if self.p[i].is_empty() { self.big.as_deref() } else { None } }
+    /// Get the weights ready to learn on a processor. A small model is read in full; a larger one learns on top of the matrices it answers with, a few bits to
+    /// each weight, so that whoever has the memory to talk to a model can also teach it.
+    pub fn settle(&mut self) -> Res<()> {
+        if self.src.is_none() || self.n_params() < 400_000_000 && !self.in_blocks() && std::env::var_os("PYTHIA_LEAN").is_none() { return self.materialize() }
+        self.quicken()?; if self.big.is_none() { self.fast = None; self.materialize()? } Ok(())
+    }
+    /// Only the adapters of the layers from `from` on learn. 0: all of them.
+    pub fn learn_from(&mut self, from: usize) { for (i, l) in self.lins().iter().filter_map(|(i, _, l)| Some((*i, [l.la?, l.lb?]))).collect::<Vec<_>>() { for k in l { self.train[k] = i >= from } } }
     /// Gemma stores each norm weight as its distance from 1. Here every norm weight is the factor itself.
     pub fn norm_shift(&self, i: usize) -> f32 { let n = &self.names[i]; if (self.cfg.gemma.is_some() || self.cfg.net.is_some() && !n.ends_with("linear_attn.norm.weight")) && n.ends_with("norm.weight") { 1.0 } else { 0.0 } }
     /// The same for weights that come from these files: llama.cpp has already done it in its own.
@@ -315,7 +325,9 @@ impl Model {
     }
 
     /// Attach LoRA adapters (A ~ U(-1/sqrt(in), 1/sqrt(in)), B = 0, as in PEFT). Freezes the base.
+    /// Of a mixture of experts only the attention gets one: a lesson meets few of the experts, and would leave the others behind.
     pub fn add_lora(&mut self, r: usize, alpha: f32, targets: &[&str], seed: u64) {
+        let targets: Vec<&str> = targets.iter().copied().filter(|t| self.cfg.moe.is_none() || TARGETS[..4].contains(t)).collect(); let targets = &targets[..];
         let mut rng = Rng::new(seed);
         for t in &mut self.train { *t = false }
         self.lora_r = r; self.lora_scale = alpha / r as f32; self.lora_targets = targets.iter().map(|s| s.to_string()).collect();
@@ -409,7 +421,7 @@ impl Model {
     fn lin_fwd(&self, l: &Lin, x: &[f32], n: usize, y: &mut Vec<f32>, acc: bool, u: &mut Vec<f32>) {
         let _p = prof::g(0);
         ensure(y, n * l.out);
-        gemm(n, l.out, l.inp, x, l.inp, 1, &self.p[l.w], 1, l.inp, y, l.out, acc, 1.0);
+        match self.afar(l.w) { Some(b) => b.times(l.w, x, n, l.inp, l.out, y, acc), None => gemm(n, l.out, l.inp, x, l.inp, 1, &self.p[l.w], 1, l.inp, y, l.out, acc, 1.0) }
         if let Some(b) = l.b { let b = &self.p[b]; for i in 0..n { for j in 0..l.out { y[i * l.out + j] += b[j] } } }
         if let (Some(a), Some(bm), true) = (l.la, l.lb, self.lora_on) {
             let r = self.lora_r; ensure(u, n * r);
@@ -429,7 +441,7 @@ impl Model {
     fn lin_bwd(&self, l: &Lin, x: &[f32], dy: &[f32], n: usize, dx: &mut Vec<f32>, acc: bool, u: &[f32], g: &mut Grads, du: &mut Vec<f32>) {
         let _p = prof::g(10);
         ensure(dx, n * l.inp);
-        gemm(n, l.inp, l.out, dy, l.out, 1, &self.p[l.w], l.inp, 1, dx, l.inp, acc, 1.0);
+        match self.afar(l.w) { Some(b) => b.back(l.w, dy, n, l.inp, l.out, dx, acc), None => gemm(n, l.inp, l.out, dy, l.out, 1, &self.p[l.w], l.inp, 1, dx, l.inp, acc, 1.0) }
         if self.train[l.w] { gemm(l.out, l.inp, n, dy, 1, l.out, x, l.inp, 1, &mut g.g[l.w], l.inp, true, 1.0); }
         if let Some(b) = l.b { if self.train[b] { let gb = &mut g.g[b]; for i in 0..n { for j in 0..l.out { gb[j] += dy[i * l.out + j] } } } }
         if let (Some(a), Some(bm), true) = (l.la, l.lb, self.lora_on) {
@@ -551,6 +563,27 @@ impl Model {
         }
         if let Some(e) = &ly.shared { let f = e.g.out; mul(&e.g, 0, y, n, &mut gt); mul(&e.u, 0, y, n, &mut up); swiglu_fwd(&gt, &up, n * f, false, &mut s, &mut sg); mul(&e.d, 0, &s, n, &mut o); for i in 0..n { let p = fsigmoid(vdot(&y[i * d..i * d + d], &self.p[e.on])); for (x, o) in x[i * d..i * d + d].iter_mut().zip(&o[i * d..i * d + d]) { *x += p * o } } }
     }
+    /// The gradient that goes back through the experts of layer `li`, and through how much each token listens to each of them. The experts themselves stay as they are.
+    fn moe_bwd(&self, m: &Moe, li: usize, y: &[f32], dx: &[f32], n: usize, dy: &mut [f32]) {
+        let ly = &self.layers[li]; let (d, f, used) = (self.cfg.dim, m.ffn, m.used); let w = &self.p[ly.moe.unwrap()]; let to = self.route(m, w, y, n); let mut of = vec![vec![]; m.experts]; for (k, t) in to.iter().enumerate() { of[t.0 as usize].push(k as u32) }
+        let (mut da, mut c) = (vec![0f32; to.len() * d], vec![0f32; to.len()]); let (pa, pc) = (SPtr(da.as_mut_ptr()), SPtr(c.as_mut_ptr()));
+        // `go(k, x, n)`: matrix `k` of the expert for `n` rows; `back(k, dy, n)`: the way back
+        let one = |e: usize, go: &dyn Fn(usize, &[f32], usize) -> Vec<f32>, back: &dyn Fn(usize, &[f32], usize) -> Vec<f32>| {
+            let who = &of[e]; let k = who.len(); let (mut a, mut out) = (Vec::with_capacity(k * d), Vec::with_capacity(k * d)); for &s in who { let i = s as usize / used; a.extend_from_slice(&y[i * d..i * d + d]); out.extend(dx[i * d..i * d + d].iter().map(|x| x * to[s as usize].1)) }
+            let (gt, up) = (go(0, &a, k), go(1, &a, k)); let sg: Vec<f32> = gt.iter().map(|g| fsigmoid(*g)).collect(); let s: Vec<f32> = (0..k * f).map(|i| gt[i] * sg[i] * up[i]).collect(); let o = go(2, &s, k); let ds = back(2, &out, k);
+            let dg: Vec<f32> = (0..k * f).map(|i| ds[i] * up[i] * sg[i] * (1.0 + gt[i] * (1.0 - sg[i]))).collect(); let du: Vec<f32> = (0..k * f).map(|i| ds[i] * gt[i] * sg[i]).collect(); let (g, u) = (back(0, &dg, k), back(1, &du, k));
+            // SAFETY: each place of each token belongs to one expert
+            for (r, &s) in who.iter().enumerate() { let (s, i) = (s as usize, s as usize / used); let o_ = &o[r * d..r * d + d]; unsafe { *pc.p().add(s) = vdot(&dx[i * d..i * d + d], o_); for ((t, a), b) in pa.slice(s * d, d).iter_mut().zip(&g[r * d..]).zip(&u[r * d..]) { *t = a + b } } }
+        };
+        let some: Vec<usize> = (0..m.experts).filter(|e| !of[*e].is_empty()).collect(); let size = |k: usize| if k == 2 { (d, f) } else { (f, d) };
+        match self.afar(ly.g.w) {
+            Some(b) => b.visit(self, m, li, &some, &|e, mats| { let kind = b.kind(); one(e, &|k, x, n| crate::learn::go(kind, &mats[k], x, n, size(k).1), &|k, y, n| crate::learn::back(&mats[k], y, n, size(k).1)) }),
+            None => pfor(some.len(), |s| { let e = some[s]; let at = |k: usize| { let l = [&ly.g, &ly.u, &ly.d][k]; &self.p[l.w][e * l.out * l.inp..(e + 1) * l.out * l.inp] };
+                one(e, &|k, x, n| { let (o, i) = size(k); let mut y = vec![0f32; n * o]; gemm_st(n, o, i, x, i, 1, at(k), 1, i, &mut y, o, false, 1.0); y }, &|k, y, n| { let (o, i) = size(k); let mut x = vec![0f32; n * i]; gemm_st(n, i, o, y, o, 1, at(k), i, 1, &mut x, i, false, 1.0); x }) }),
+        }
+        let py = SPtr(dy.as_mut_ptr()); prows(n, 8, |a, b| for i in a..b { let t = unsafe { py.slice(i * d, d) }; t.fill(0.0); let s = i * used..(i + 1) * used; let mean: f32 = s.clone().map(|s| to[s].1 * c[s]).sum();
+            for s in s { let (e, p) = (to[s].0 as usize, to[s].1); let l = p * (c[s] - mean); for ((t, a), w) in t.iter_mut().zip(&da[s * d..s * d + d]).zip(&w[e * d..e * d + d]) { *t += a + l * w } } });
+    }
     fn layer_fwd(&self, li: usize, x: &mut Vec<f32>, b: usize, t: usize, c: &mut Lc) {
         let cfg = &self.cfg; let (d, n) = (cfg.dim, b * t); let ly = &self.layers[li]; assert!(cfg.net.is_none(), "linear attention only answers, from its GGUF file");
         rms_fwd(x, &self.p[ly.n1], n, d, cfg.eps, &mut c.xh1, &mut c.rs1, &mut c.y1);
@@ -564,7 +597,7 @@ impl Model {
         self.attn_fwd(win, c, b, t);
         self.attn_out(ly, c, n, x);
         rms_fwd(x, &self.p[ly.n2], n, d, cfg.eps, &mut c.xh2, &mut c.rs2, &mut c.y2);
-        if let Some(m) = cfg.experts(li) { return self.moe_fwd(m, None, ly, &c.y2, n, x, &mut X8::default()) }
+        if let Some(m) = cfg.experts(li) { return match self.afar(ly.g.w) { Some(b) => b.say(self, m, li, &c.y2[..n * d], n, x), None => self.moe_fwd(m, None, ly, &c.y2, n, x, &mut X8::default()) } }
         self.lin_fwd(&ly.g, &c.y2, n, &mut c.gt, false, &mut c.ug);
         self.lin_fwd(&ly.u, &c.y2, n, &mut c.up, false, &mut c.uu);
         swiglu_fwd(&c.gt, &c.up, n * cfg.ffn, cfg.gemma.is_some(), &mut c.s, &mut c.sg);
@@ -574,6 +607,7 @@ impl Model {
         let cfg = &self.cfg; let (d, n, f) = (cfg.dim, b * t, cfg.ffn); let ly = &self.layers[li];
         // gradient through a norm on the way out of a block, or straight from the residual
         let out = |w: Option<usize>, xh: &[f32], rs: &[f32], dx: &[f32], dp: &mut Vec<f32>, g: &mut Grads| if let Some(w) = w { ensure(dp, n * d); dp[..n * d].fill(0.0); rms_bwd(xh, rs, &self.p[w], dx, n, d, dp, &mut g.g[w]) };
+        if let Some(m) = cfg.experts(li) { ensure(&mut bw.dyn_, n * d); self.moe_bwd(m, li, &c.y2, dx, n, &mut bw.dyn_) } else {
         out(ly.pf, &c.fxh, &c.frs, dx, &mut bw.dp, g);
         self.lin_bwd(&ly.d, &c.s, if ly.pf.is_some() { &bw.dp } else { dx }, n, &mut bw.ds, false, &c.ud, g, &mut bw.du);
         ensure(&mut bw.dgt, n * f); ensure(&mut bw.dup, n * f);
@@ -582,7 +616,7 @@ impl Model {
             if cfg.gemma.is_some() { for i in a..b { let (gv, sg) = (gt[i], sgv[i]); dg[i - a] = ds[i] * up[i] * sg * (1.0 + gv * (1.0 - sg) * dgz(gv)); du[i - a] = ds[i] * gv * sg; } }
             else { for i in a..b { let (gv, sg) = (gt[i], sgv[i]); dg[i - a] = ds[i] * up[i] * sg * (1.0 + gv * (1.0 - sg)); du[i - a] = ds[i] * gv * sg; } } }); }
         self.lin_bwd(&ly.g, &c.y2, &bw.dgt, n, &mut bw.dyn_, false, &c.ug, g, &mut bw.du);
-        self.lin_bwd(&ly.u, &c.y2, &bw.dup, n, &mut bw.dyn_, true, &c.uu, g, &mut bw.du);
+        self.lin_bwd(&ly.u, &c.y2, &bw.dup, n, &mut bw.dyn_, true, &c.uu, g, &mut bw.du); }
         rms_bwd(&c.xh2, &c.rs2, &self.p[ly.n2], &bw.dyn_, n, d, dx, &mut g.g[ly.n2]);
         out(ly.pa, &c.axh, &c.ars, dx, &mut bw.dp, g); let win = cfg.window(li);
         self.lin_bwd(&ly.o, &c.o, if ly.pa.is_some() { &bw.dp } else { dx }, n, &mut bw.do_, false, &c.uo, g, &mut bw.du);
@@ -601,6 +635,8 @@ impl Model {
         rms_bwd(&c.xh1, &c.rs1, &self.p[ly.n1], &bw.dyn_, n, d, dx, &mut g.g[ly.n1]);
     }
 
+    /// How much each word fits after `n` rows.
+    fn words(&self, y: &[f32], n: usize, o: &mut [f32]) { let (d, v, hw) = (self.cfg.dim, self.cfg.vocab, self.head_w()); match self.afar(hw) { Some(b) => b.times(hw, y, n, d, v, o, false), None => gemm(n, v, d, y, d, 1, &self.p[hw], 1, d, o, v, false, 1.0) } }
     fn head_w(&self) -> usize { self.head.unwrap_or(self.embed) }
 
     /// Final norm + cross-entropy, chunked over rows so logits never fill memory.
@@ -619,7 +655,7 @@ impl Model {
         let mut total = 0f64; let mut r0 = 0;
         while r0 < n {
             let cn = (n - r0).min(ch);
-            gemm(cn, v, d, &ws.hy[r0 * d..], d, 1, &self.p[hw], 1, d, &mut ws.logits, v, false, 1.0);
+            self.words(&ws.hy[r0 * d..(r0 + cn) * d], cn, &mut ws.logits);
             let pl = SPtr(ws.logits.as_mut_ptr()); let back = g.is_some();
             let mut part = vec![0f64; cn]; let pp = part.as_mut_ptr() as usize;
             pfor(cn, |i| {
@@ -632,7 +668,7 @@ impl Model {
             });
             total += part.iter().sum::<f64>();
             if let Some(gr) = g.as_deref_mut() {
-                gemm(cn, d, v, &ws.logits, v, 1, &self.p[hw], d, 1, &mut ws.hdy[r0 * d..], d, false, 1.0);
+                match self.afar(hw) { Some(b) => b.back(hw, &ws.logits, cn, d, v, &mut ws.hdy[r0 * d..], false), None => gemm(cn, d, v, &ws.logits, v, 1, &self.p[hw], d, 1, &mut ws.hdy[r0 * d..], d, false, 1.0) }
                 if self.train[hw] { gemm(v, d, cn, &ws.logits, 1, v, &ws.hy[r0 * d..], d, 1, &mut gr.g[hw], d, true, 1.0); }
             }
             r0 += cn;
@@ -649,7 +685,7 @@ impl Model {
 
     fn embed_rows(&self, ids: &[u32], out: &mut [f32]) {
         let d = self.cfg.dim; let e = &self.p[self.embed];
-        for (i, &id) in ids.iter().enumerate() { out[i * d..i * d + d].copy_from_slice(&e[id as usize * d..id as usize * d + d]) }
+        for (i, &id) in ids.iter().enumerate() { let o = &mut out[i * d..i * d + d]; match self.afar(self.embed) { Some(b) => b.row(self.embed, id as usize, o), None => o.copy_from_slice(&e[id as usize * d..id as usize * d + d]) } }
         let s = self.cfg.embed_scale(); if s != 1.0 { for x in &mut out[..ids.len() * d] { *x *= s } }
     }
 
@@ -673,7 +709,7 @@ impl Model {
         if let Some(g) = g { ensure(&mut ws.dx, n * d); ws.dx[..n * d].fill(0.0); rms_bwd(&ws.hxh, &ws.hrs, &self.p[self.norm], &ws.hdy, n, d, &mut ws.dx, &mut g.g[self.norm]) } (sum, n)
     }
     /// Can the last layer learn through `tail`? Only plain Llama layers, for now.
-    pub fn has_tail(&self) -> bool { if self.cfg.moe.is_some() { return false } let l = &self.layers[self.cfg.layers - 1]; l.qn.is_none() && l.kn.is_none() && l.pa.is_none() && l.pf.is_none() && self.cfg.window(self.cfg.layers - 1) == 0 && self.cfg.gemma.is_none() }
+    pub fn has_tail(&self) -> bool { if self.cfg.moe.is_some() || self.p[self.head_w()].is_empty() { return false } let l = &self.layers[self.cfg.layers - 1]; l.qn.is_none() && l.kn.is_none() && l.pa.is_none() && l.pf.is_none() && self.cfg.window(self.cfg.layers - 1) == 0 && self.cfg.gemma.is_none() }
     /// Teach the last layer one token at the end of each text. Nobody reads what this layer says about the tokens before
     /// it, so they are only looked at, never worked out: a step costs a small part of one through `upper`.
     /// `h`: the texts on their way into the last layer, one after the other without padding; `len`: their lengths.
@@ -754,13 +790,18 @@ impl Model {
 
     /// The `k` likeliest tokens after every position of `b` texts of length `t`, with their share of the choice.
     pub fn likely(&self, ids: &[u32], b: usize, t: usize, k: usize, ws: &mut Ws) -> Vec<Vec<(u32, f32)>> {
-        let (d, v, n) = (self.cfg.dim, self.cfg.vocab, b * t);
+        let (d, n) = (self.cfg.dim, b * t);
         let mut x = std::mem::take(&mut ws.x); ensure(&mut x, n * d); self.embed_rows(&ids[..n], &mut x);
-        for l in 0..self.cfg.layers { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
+        self.say_next(x, 0, b, t, k, ws)
+    }
+    /// The same from what `lower` gave.
+    pub fn likely_from(&self, h: &[f32], from: usize, b: usize, t: usize, k: usize, ws: &mut Ws) -> Vec<Vec<(u32, f32)>> { self.say_next(h.to_vec(), from, b, t, k, ws) }
+    fn say_next(&self, mut x: Vec<f32>, from: usize, b: usize, t: usize, k: usize, ws: &mut Ws) -> Vec<Vec<(u32, f32)>> {
+        let (d, v, n) = (self.cfg.dim, self.cfg.vocab, b * t); for l in from..self.cfg.layers { self.layer_fwd(l, &mut x, b, t, &mut ws.lc) }
         rms_fwd(&x, &self.p[self.norm], n, d, self.cfg.eps, &mut ws.hxh, &mut ws.hrs, &mut ws.hy); ws.x = x;
         let ch = 64.min(n); ensure(&mut ws.logits, ch * v); let mut out = Vec::with_capacity(n);
         for r in (0..n).step_by(ch) {
-            let cn = ch.min(n - r); gemm(cn, v, d, &ws.hy[r * d..], d, 1, &self.p[self.head_w()], 1, d, &mut ws.logits, v, false, 1.0);
+            let cn = ch.min(n - r); self.words(&ws.hy[r * d..(r + cn) * d], cn, &mut ws.logits);
             out.extend(ws.logits[..cn * v].chunks(v).map(|row| crate::train::likeliest(row, k)));
         }
         out

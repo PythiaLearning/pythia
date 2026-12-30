@@ -149,15 +149,16 @@ impl Rehearsal {
     /// The texts to run through the model once, before anything is learned; give the result to `remember`.
     pub fn ids(&self) -> &[u32] { &self.ids }
     pub fn remember(&mut self, was: Vec<Vec<(u32, f32)>>) { assert_eq!(was.len(), self.ids.len()); self.was = was }
-    /// Add `k` of them to a batch of texts of length `t`.
-    pub fn add(&self, k: usize, t: usize, rng: &mut Rng, x: &mut Vec<u32>, y: &mut Vec<i32>) {
-        for _ in 0..k {
-            let r = rng.below(self.rows) * self.t;
+    /// Add `k` of them to a batch of texts of length `t`, and say which.
+    pub fn add(&self, k: usize, t: usize, rng: &mut Rng, x: &mut Vec<u32>, y: &mut Vec<i32>) -> Vec<usize> {
+        (0..k).map(|_| {
+            let row = rng.below(self.rows); let r = row * self.t;
             for i in 0..t {
                 let p = r + i; x.push(if i < self.t { self.ids[p] } else { 0 });
                 y.push(if i < self.t && self.ask[p] { let mut u = rng.uniform() as f32; let c = &self.was[p]; c.iter().find(|c| { u -= c.1; u <= 0.0 }).unwrap_or(&c[0]).0 as i32 } else { -1 });
             }
-        }
+            row
+        }).collect()
     }
 }
 
