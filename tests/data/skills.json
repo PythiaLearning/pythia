@@ -3512,5 +3512,197 @@
     ]
    }
   ]
- }
+ },
+ "unknown": [
+  {
+   "q": "Does Pythia have a mobile app?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "What is the price of Pythia Pro?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "How many users does Pythia have?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Who founded Pythia?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "When was Pythia first released?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Does Pythia run on a Raspberry Pi?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Which company owns Pythia?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Where is the Pythia office?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "What is the phone number of Pythia support?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "How much money does Pythia make?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Does Pythia work with Notion?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Can Pythia send emails for me?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Is Pythia faster than ChatGPT?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  },
+  {
+   "q": "Which version of Pythia came out last week?",
+   "has": [
+    "does not say|doesn't say|not say|don't know|do not know|no information|not mention"
+   ]
+  }
+ ],
+ "exam": [
+  {
+   "q": "Explain slippage on a swap in one sentence.",
+   "has": [
+    "price",
+    "expect"
+   ]
+  },
+  {
+   "q": "I sent a transaction and it is pending. Where is it?",
+   "has": [
+    "mempool"
+   ]
+  },
+  {
+   "q": "Somebody online wants my recovery phrase. Should I give it?",
+   "has": [
+    "nobody honest|never give|not give|should never|never share"
+   ]
+  },
+  {
+   "q": "What is the difference between a DEX and a normal exchange?",
+   "has": [
+    "wallet|contract"
+   ]
+  },
+  {
+   "q": "What is a token made to stay at one dollar called?",
+   "has": [
+    "stablecoin"
+   ]
+  },
+  {
+   "q": "Name the two kinds of rollups.",
+   "has": [
+    "optimistic",
+    "zero|zk"
+   ]
+  },
+  {
+   "q": "Which kind of wallet needs several people to agree?",
+   "has": [
+    "multisig|multi-sig|multi sig"
+   ]
+  },
+  {
+   "q": "Which tool lets me look up an address on a blockchain?",
+   "has": [
+    "explorer"
+   ]
+  },
+  {
+   "q": "I just installed Pythia. What is it for?",
+   "has": [
+    "your own computer|open source"
+   ]
+  },
+  {
+   "q": "I have a lease in PDF. How do I ask you about it here?",
+   "has": [
+    "drop|paper clip"
+   ]
+  },
+  {
+   "q": "I shared my AI and turned my computer off. Who answers now?",
+   "has": [
+    "small copy|browser"
+   ]
+  },
+  {
+   "q": "What do I type in a terminal to talk to a model with Pythia?",
+   "has": [
+    "type pythia|`pythia`|pythia"
+   ]
+  },
+  {
+   "q": "In the Pythia app, how do I see what the model said before I taught it?",
+   "has": [
+    "Before training"
+   ]
+  },
+  {
+   "q": "Which chain does Pythia read when it checks a token?",
+   "has": [
+    "Robinhood"
+   ]
+  },
+  {
+   "q": "How much does Pythia cost a month?",
+   "has": [
+    "free|no subscription|nothing|no account"
+   ]
+  },
+  {
+   "q": "What is inside a skill file in Pythia?",
+   "has": [
+    "lessons"
+   ]
+  },
+  {
+   "q": "Tell me who you are in one sentence.",
+   "has": [
+    "Pythia"
+   ]
+  }
+ ]
 }
