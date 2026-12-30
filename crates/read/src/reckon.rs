@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 // ---------- cells ----------
 #[derive(Clone, Copy, Debug, PartialEq)] pub enum Kind { Number, Date, Text }
-#[derive(Clone, Debug)] pub struct Col { pub name: String, pub unit: String, pub kind: Kind, /** the words of its name, without their endings */ words: Vec<String>, /** the most digits after the point in it */ pub(crate) fine: usize, /** a number that is a name: a year, an identifier */ pub(crate) label: bool }
-#[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, /** its file */ pub file: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool, /** its file was too large to be read to the end */ cut: bool }
+#[derive(Clone, Debug)] pub struct Col { pub name: String, pub unit: String, pub kind: Kind, /** the words of its name, without their endings */ words: Vec<String>, /** what an abbreviation stands for */ long: Vec<String>, /** the most digits after the point in it */ pub(crate) fine: usize, /** the digits that most of its cells have */ usual: usize, /** a number that is a name: a year, an identifier */ pub(crate) label: bool }
+#[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, /** its file */ pub file: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool, /** its file was too large to be read to the end */ cut: bool, /** the words of its cells, column by column */ said: std::sync::OnceLock<Vec<HashSet<String>>> }
 
 /// A cell with nothing in it, however people write it. -999.25 is how the logs of a well say it.
 fn blank(c: &str) -> bool { let c = c.trim(); c.is_empty() || c.chars().all(|c| matches!(c, '-' | '–' | '—' | '.' | '?' | '*')) || ["n/a", "na", "n.a.", "nan", "null", "none", "nil", "nd", "n.d.", "tbd", "#n/a", "#div/0!", "#value!", "#ref!", "-999", "-999.25", "-999.0", "-999.00", "-9999", "-9999.0", "-99999"].contains(&&*c.to_lowercase()) }
@@ -43,6 +43,9 @@ fn named(n: &str) -> (String, String) {
 }
 fn plain(w: &str) -> String { stem(w).to_string() }
 fn words(t: &str) -> Vec<String> { fold(&split_case(t)).iter().map(|w| plain(w)).collect() }
+/// Names that a well log, a catalogue of earthquakes or a sheet of samples writes short.
+const SHORT: &str = "nst:number of stations,lat:latitude,lon:longitude,long:longitude,lng:longitude,elev:elevation,alt:altitude,temp:temperature,qty:quantity,amt:amount,por:porosity,poro:porosity,phi:porosity,phit:total porosity,phie:effective porosity,perm:permeability,gr:gamma ray,rhob:bulk density,nphi:neutron porosity,sw:water saturation,vsh:shale volume,md:measured depth,tvd:true vertical depth,td:total depth,rop:rate of penetration,wob:weight on bit,dtw:depth to water,wl:water level,tds:total dissolved solids,ec:electrical conductivity,cond:conductivity,do:dissolved oxygen,conc:concentration,pop:population,toc:total organic carbon,lith:lithology,litho:lithology,fm:formation,strat:stratigraphy,dob:date of birth,yr:year";
+fn short_of(ws: &[String]) -> Vec<String> { let [w] = ws else { return vec![] }; SHORT.split(',').filter_map(|x| x.split_once(':')).find(|x| x.0 == w).map_or(vec![], |x| words(x.1).into_iter().filter(|w| !crate::find::dull(w) && w != "numb").collect()) }
 /// "TotalDepth_m" is made of three words.
 fn split_case(t: &str) -> String { let c: Vec<char> = t.chars().collect(); let mut o = String::new(); for i in 0..c.len() { if c[i] == '_' { o.push(' '); continue } if i > 0 && c[i].is_uppercase() && c[i - 1].is_lowercase() { o.push(' ') } o.push(c[i]) } o }
 /// What a row that adds up the others is called.
@@ -52,6 +55,7 @@ pub(crate) fn a_month(w: &str) -> Option<u32> { month(w) }
 pub(crate) fn a_date(c: &str) -> Option<f64> { date(c, false) }
 impl Col {
     pub(crate) fn words(&self) -> &[String] { &self.words }
+    pub(crate) fn long(&self) -> &[String] { &self.long }
     /// Its name without its unit.
     pub fn bare(&self) -> String { if self.unit.is_empty() { return self.name.clone() } self.name.trim_end_matches([')', ']']).strip_suffix(&self.unit[..]).map_or(self.name.clone(), |t| t.trim_end_matches(['(', '[', '_', ',', ' ']).to_string()) }
 }
@@ -74,14 +78,21 @@ impl Table {
             else if !cells.is_empty() { let part = |i: usize| cells.iter().filter_map(|c| c.split(['/', '.', '-']).nth(i)?.parse::<u32>().ok()).max().unwrap_or(0); let written = cells.iter().all(|c| c.split(['/', '.', '-', ' ']).next().map_or(0, str::len) == 4 || c.contains(char::is_alphabetic)); let day_first = !written && part(0) > 12; let ds = cells.iter().filter(|c| date(c, day_first).is_some()).count(); if ds * 10 >= cells.len() * 8 { kind = Kind::Date; loose |= !written && part(0) <= 12 && part(1) <= 12; for (r, row) in rows.iter().enumerate() { nums[r][c] = date(&row[c], day_first) } } }
             let bare = if unit.is_empty() { title.clone() } else { title.trim_end_matches([')', ']']).strip_suffix(&unit[..]).map_or(title.clone(), |t| t.trim_end_matches(['(', '[', '_', ',', ' ']).to_string()) }; let ws = words(&bare); let all: Vec<f64> = nums.iter().filter_map(|r| r[c]).collect(); let whole = kind == Kind::Number && unit.is_empty() && all.iter().all(|x| x.fract() == 0.0);
             let label = whole && (ws.iter().any(|w| ["id", "no", "nr", "code", "year", "number", "index", "zip", "phone", "row"].iter().any(|x| plain(x) == *w)) || all.iter().all(|x| (1500.0..2200.0).contains(x)) || all.len() > 3 && (all.iter().enumerate().all(|(i, x)| *x == all[0] + i as f64) || c == 0 && all.len() == rows.len() && all.iter().map(|x| *x as i64).collect::<HashSet<_>>().len() == all.len()));
-            cols.push(Col { name: title, unit, kind, words: ws, fine: got.iter().map(|g| g.2).max().unwrap_or(0).min(6), label })
+            cols.push(Col { name: title, unit, kind, long: short_of(&ws), words: ws, fine: got.iter().map(|g| g.2).max().unwrap_or(0).min(6), usual: { let mut v: Vec<usize> = got.iter().map(|g| g.2).collect(); v.sort_unstable(); v.get(v.len() * 3 / 4).copied().unwrap_or(0).min(6) }, label })
         }
         // the columns at the end that have neither a name nor a cell
         while cols.last().is_some_and(|c| c.name.starts_with("column ")) && rows.iter().all(|r| blank(&r[cols.len() - 1])) { cols.pop(); } for r in &mut rows { r.truncate(cols.len()) } if cols.len() < 2 { return None }
-        Some(Table { doc, page, name: name.into(), file: String::new(), cols, rows, nums, sums: left, loose, cut: false })
+        Some(Table { doc, page, name: name.into(), file: String::new(), cols, rows, nums, sums: left, loose, cut: false, said: Default::default() })
     }
     /// The column that says what a row is: the first one of words with a different one on almost each row, or of names.
+    /// Every word that a column of text holds.
+    pub(crate) fn vocabulary(&self) -> &[HashSet<String>] { self.said.get_or_init(|| (0..self.cols.len()).map(|c| if self.cols[c].kind == Kind::Text { let mut seen = HashSet::new(); self.rows.iter().filter(|r| seen.insert(&r[c][..])).flat_map(|r| words(&r[c])).collect() } else { HashSet::new() }).collect()) }
     pub(crate) fn label(&self) -> usize {
+        let l = self.own_label(); if self.cols[l].words != ["id"] { return l }
+        // a code tells a machine which row it is: a place or a name tells a person
+        let n = self.rows.len(); (0..self.cols.len()).filter(|c| *c != l && self.cols[*c].kind == Kind::Text && self.cols[*c].words.iter().any(|w| ["name", "place", "title", "location", "site", "station", "description"].iter().any(|x| plain(x) == *w))).find(|c| self.rows.iter().map(|r| r[*c].to_lowercase()).collect::<HashSet<_>>().len() * 2 >= n).unwrap_or(l)
+    }
+    fn own_label(&self) -> usize {
         let n = self.rows.len(); let many = |c: usize| self.rows.iter().map(|r| r[c].to_lowercase()).filter(|x| !blank(x)).collect::<HashSet<_>>().len(); let spelt = |c: &usize| self.cols[*c].kind == Kind::Text && self.rows.iter().filter(|r| r[*c].chars().filter(|x| x.is_alphabetic()).count() >= 2).count() * 10 >= n * 7; let all = 0..self.cols.len();
         all.clone().filter(spelt).find(|c| many(*c) * 10 >= n * 9).or_else(|| all.clone().find(|c| self.cols[*c].label && many(*c) == n && !self.cols[*c].words.iter().any(|w| w == "year"))).or_else(|| all.clone().filter(spelt).max_by_key(|c| (many(*c), usize::MAX - c))).or_else(|| all.clone().find(|c| self.cols[*c].kind == Kind::Text)).unwrap_or(0)
     }
@@ -101,7 +112,7 @@ pub enum Op { Count, /** how many different ones */ Kinds, Sum, Mean, Median, Ma
 pub enum Cmp { Is, Not, Has, Above, Below, From, To, /** a month, 2026-02, or 02 in any year */ In }
 /// `any`: one of these cells, or beside a number that one alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Test { pub col: usize, pub cmp: Cmp, pub any: Vec<String> }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Plan { pub table: usize, pub op: Op, #[serde(default)] pub col: Option<usize>, #[serde(default)] pub tests: Vec<Test>, /** once for each of these */ #[serde(default)] pub by: Option<usize>, /** the first ones only: how many, and from the top */ #[serde(default)] pub top: Option<(usize, bool)>, /** the column that answers "which": else a row goes by its own name */ #[serde(default)] pub who: Option<usize> }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Plan { pub table: usize, pub op: Op, #[serde(default)] pub col: Option<usize>, #[serde(default)] pub tests: Vec<Test>, /** once for each of these */ #[serde(default)] pub by: Option<usize>, /** by a date, for each: month, day, or else year */ #[serde(default, skip_serializing_if = "String::is_empty")] pub every: String, /** the first ones only: how many, and from the top */ #[serde(default)] pub top: Option<(usize, bool)>, /** the column that answers "which": else a row goes by its own name */ #[serde(default)] pub who: Option<usize> }
 /// What a question becomes.
 #[derive(Clone, Debug, PartialEq)] pub enum Asked { /** a calculation, and the words of the question that fit nothing */ Plan(Plan, Vec<String>), /** two columns fit: which one? the words that were not clear, and the names */ Which(String, Vec<String>), /** nothing to calculate */ No }
 /// The result: the sentence, what was calculated, what to know about it, and the rows it was made of.
@@ -116,7 +127,7 @@ impl Test {
     fn says(&self, t: &Table) -> String { let q = |v: &[String]| { if self.cmp == Cmp::In { return v.iter().map(|x| { let (y, m) = x.split_once('-').unwrap_or(("", x)); let m = MONTHS[m.parse::<usize>().unwrap_or(1).clamp(1, 12) - 1]; format!("{}{} {y}", m[..1].to_uppercase(), &m[1..]).trim().to_string() }).collect::<Vec<_>>().join(" or ") } let v: Vec<String> = v.iter().map(|x| if t.cols[self.col].kind == Kind::Number { x.clone() } else { format!("\u{201c}{x}\u{201d}") }).collect(); match &v[..] { [a @ .., b] if !a.is_empty() => format!("{} or {b}", a.join(", ")), _ => v.join("") } }; let u = if t.cols[self.col].kind == Kind::Number && !t.cols[self.col].unit.is_empty() && !matches!(self.cmp, Cmp::Is | Cmp::Not) { spaced(&t.cols[self.col].unit) } else { String::new() }; format!("\u{201c}{}\u{201d} {} {}{u}", t.cols[self.col].name, match self.cmp { Cmp::Is => "is", Cmp::Not => "is not", Cmp::Has => "contains", Cmp::Above => "is over", Cmp::Below => "is under", Cmp::From => "is at least", Cmp::To => "is at most", Cmp::In => "is in" }, q(&self.any)) }
 }
 fn squash(s: &str) -> String { fold(s).join(" ") }
-fn holds_words(c: &str, x: &str) -> bool { let (a, b) = (words(c), words(x)); !b.is_empty() && a.windows(b.len()).any(|w| w == b) }
+pub(crate) fn holds_words(c: &str, x: &str) -> bool { let (a, b) = (words(c), words(x)); !b.is_empty() && a.windows(b.len()).any(|w| w == b) }
 fn spaced(u: &str) -> String { if u == "%" || u == "°" || u.is_empty() { u.into() } else { format!(" {u}") } }
 fn plural(n: usize, w: &str) -> String { format!("{} {w}{}", grouped(n as f64, 0), if n == 1 { "" } else { "s" }) }
 /// 12345.678 with `fine` digits after the point: 12,345.68. Zeros at the end say nothing.
@@ -125,7 +136,7 @@ fn grouped(x: f64, fine: usize) -> String {
     format!("{}{o}{}{b}", if x < 0.0 && s.bytes().any(|c| (b'1'..=b'9').contains(&c)) { "-" } else { "" }, if b.is_empty() { "" } else { "." })
 }
 /// A number with the unit of its column, as people write it.
-fn shown(c: &Col, x: f64, more: usize) -> String { let f = c.fine + more; let coin = ["$", "€", "£", "¥"].contains(&&c.unit[..]); if c.label { return format!("{x}") } if coin { format!("{}{}{}", if x < 0.0 { "-" } else { "" }, c.unit, { let s = grouped(x.abs(), if f > 0 { 2 } else { 0 }); match s.split_once('.').map(|d| d.1.len()) { Some(1) => s + "0", None if f > 0 => s + ".00", _ => s } }) } else { format!("{}{}", grouped(x, f), spaced(&c.unit)) } }
+fn shown(c: &Col, x: f64, more: usize) -> String { let f = if more > 0 { c.usual + more } else { c.fine }; let coin = ["$", "€", "£", "¥"].contains(&&c.unit[..]); if c.label { return format!("{x}") } if coin { format!("{}{}{}", if x < 0.0 { "-" } else { "" }, c.unit, { let s = grouped(x.abs(), if f > 0 { 2 } else { 0 }); match s.split_once('.').map(|d| d.1.len()) { Some(1) => s + "0", None if f > 0 => s + ".00", _ => s } }) } else { format!("{}{}", grouped(x, f), spaced(&c.unit)) } }
 
 /// Make the calculation. An error is a sentence for people.
 pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
@@ -148,9 +159,9 @@ pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
 
     let text = if let Some(by) = p.by {
         // one result for each value of a column
-        let mut g: BTreeMap<String, (String, Vec<usize>)> = BTreeMap::new(); let mut none = 0; for r in &kept { let c = &t.rows[*r][by]; if blank(c) { none += 1; continue } let c = if t.cols[by].kind == Kind::Date { t.nums[*r][by].map_or(c.clone(), |d| year_of(d).to_string()) } else { c.clone() }; g.entry(squash(&c)).or_insert_with(|| (c, vec![])).1.push(*r) } if none > 0 { notes.push(format!("{} without {} left out", plural(none, "row"), q(&t.cols[by].name))) }
+        let mut g: BTreeMap<String, (String, Vec<usize>)> = BTreeMap::new(); let mut none = 0; for r in &kept { let c = &t.rows[*r][by]; if blank(c) { none += 1; continue } let c = if t.cols[by].kind == Kind::Date { t.nums[*r][by].map_or(c.clone(), |d| { let (y, m) = when(d); match &p.every[..] { "month" => format!("{y}-{m:02}"), "day" => { let n = d as i64 - days(y, m, 1) as i64 + 1; format!("{y}-{m:02}-{n:02}") } _ => y.to_string() } }) } else { c.clone() }; g.entry(squash(&c)).or_insert_with(|| (c, vec![])).1.push(*r) } if none > 0 { notes.push(format!("{} without {} left out", plural(none, "row"), q(&t.cols[by].name))) }
         let mut v: Vec<(String, f64, usize, usize)> = g.values().filter_map(|(k, rows)| value(rows).map(|(x, m)| (k.clone(), if p.op == Op::Share { 100.0 * x / kept.len() as f64 } else { x }, m, rows.len()))).collect(); if v.is_empty() { return Err("There is nothing to calculate in these rows.".into()) }
-        line += &format!(", for each {}", q(&t.cols[by].name)); let up = p.top.map_or(true, |x| x.1); v.sort_by(|a, b| if up { b.1.total_cmp(&a.1) } else { a.1.total_cmp(&b.1) }.then_with(|| a.0.cmp(&b.0))); let show = |x: &(String, f64, usize, usize)| if p.op == Op::Share { format!("{}%", grouped(x.1, 1)) } else { shape(x.1, x.2) };
+        let time = t.cols[by].kind == Kind::Date; line += &if time { format!(", for each {} of {}", if p.every.is_empty() { "year" } else { &p.every }, q(&t.cols[by].name)) } else { format!(", for each {}", q(&t.cols[by].name)) }; let up = p.top.map_or(true, |x| x.1); v.sort_by(|a, b| if time && p.top.is_none() { std::cmp::Ordering::Equal } else if up { b.1.total_cmp(&a.1) } else { a.1.total_cmp(&b.1) }.then_with(|| a.0.cmp(&b.0))); let show = |x: &(String, f64, usize, usize)| if p.op == Op::Share { format!("{}%", grouped(x.1, 1)) } else { shape(x.1, x.2) };
         match p.top { Some((1, _)) => { let first = v[0].1; let ties: Vec<&(String, f64, usize, usize)> = v.iter().take_while(|x| x.1 == first).collect(); let rest: Vec<String> = v.iter().skip(ties.len()).take(3).map(|x| format!("{} {}", x.0, show(x))).collect(); if ties.len() == 1 { used = g[&squash(&ties[0].0)].1.clone() } format!("**{}**, with {}.{}", ties.iter().map(|x| &x.0[..]).collect::<Vec<_>>().join("** and **"), show(ties[0]), if rest.is_empty() { String::new() } else { format!(" Then {}.", rest.join(", ")) }) }
             top => { let n = top.map_or(30, |x| x.0).min(v.len()); let mut s = v[..n].iter().map(|x| format!("- {}: **{}**", x.0, show(x))).collect::<Vec<_>>().join("\n"); if n < v.len() && top.is_none() { s += &format!("\n\nand {} more.", v.len() - n) } s } }
     } else { match p.op {
