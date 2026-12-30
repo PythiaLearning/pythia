@@ -105,7 +105,9 @@ fn ones(w: &str, typed: bool) -> String {
     if w.trim_end_matches([',', '.', ';', ')']) == "ll" { return w.replace('l', "1") }
     let c: Vec<char> = w.chars().collect(); let digits = c.iter().filter(|c| c.is_ascii_digit()).count(); let t = w.trim_matches(|c: char| !c.is_alphanumeric()); if digits == 0 { return if typed && (t == "l" || t == "ll") { w.replace('l', "1") } else { w.into() } }
     let mut o = c.clone(); let number = |o: &[char], i: Option<usize>| i.and_then(|i| o.get(i)).is_some_and(char::is_ascii_digit); let edge = |o: &[char], i: Option<usize>| i.map_or(true, |i| o.get(i).map_or(true, |c| !c.is_alphanumeric()));
-    for _ in 0..3 { for i in 0..o.len() { let one = matches!(o[i], 'l' | 'I' | 'i' | '|'); let zero = matches!(o[i], 'O' | 'o'); if !one && !zero { continue } let (a, b) = (i.checked_sub(1), Some(i + 1)); let (na, nb, ea, eb) = (number(&o, a), number(&o, b) || matches!(o.get(i + 1), Some(',' | '.')) && number(&o, Some(i + 2)), edge(&o, a), edge(&o, b)); if na && nb || ea && nb && (digits > 1 || typed) || na && eb && typed && o[i] != 'i' { o[i] = if one { '1' } else { '0' } } } } o.into_iter().collect()
+    for _ in 0..3 { for i in 0..o.len() { let one = matches!(o[i], 'l' | 'I' | 'i' | '|'); let zero = matches!(o[i], 'O' | 'o'); if !one && !zero { continue } // "Al2O3" has letters of its own
+        let (mut x, mut y) = (i, i); while x > 0 && o[x - 1].is_alphanumeric() { x -= 1 } while y + 1 < o.len() && o[y + 1].is_alphanumeric() { y += 1 } if o[x..=y].iter().any(|c| c.is_alphabetic() && !matches!(c, 'l' | 'I' | 'i' | 'O' | 'o')) { continue }
+        let (a, b) = (i.checked_sub(1), Some(i + 1)); let (na, nb, ea, eb) = (number(&o, a), number(&o, b) || matches!(o.get(i + 1), Some(',' | '.')) && number(&o, Some(i + 2)), edge(&o, a), edge(&o, b)); if na && nb || ea && nb && (digits > 1 || typed) || na && eb && typed && o[i] != 'i' { o[i] = if one { '1' } else { '0' } } } } o.into_iter().collect()
 }
 
 impl Picture {
@@ -129,7 +131,7 @@ impl Picture {
 #[cfg(test)] mod tests {
     use super::*;
     #[test] fn the_signs_are_all_there() { let l: Vec<&str> = SIGNS.split('\n').collect(); assert_eq!(l.len(), 18_708); assert!(l.iter().take(94).all(|s| s.trim_end_matches('\r').chars().count() == 1)) }
-    #[test] fn an_old_typewriter_has_no_1() { for (a, b, typed) in [("l9l2", "1912", false), ("193l.", "1931.", true), ("ll", "11", false), ("l,204", "1,204", false), ("Al2O3", "Al2O3", true), ("will", "will", true), ("5l", "5l", false), ("O", "O", true)] { assert_eq!(ones(a, typed), b) } }
+    #[test] fn an_old_typewriter_has_no_1() { for (a, b, typed) in [("l9l2", "1912", false), ("193l.", "1931.", true), ("ll", "11", false), ("l,204", "1,204", false), ("Al2O3", "Al2O3", true), ("5O6", "506", false), ("will", "will", true), ("5l", "5l", false), ("O", "O", true)] { assert_eq!(ones(a, typed), b) } }
     #[test] fn a_line_is_found_where_it_stands() { let (w, h) = (200, 60); let mut m = vec![0.0; w * h]; for y in 20..30 { for x in 30..170 { m[y * w + x] = 0.9 } } let q = lines::quads(&m, w, h); assert_eq!(q.len(), 1); assert!((q[0].x - 100.0).abs() < 1.5 && (q[0].y - 25.0).abs() < 1.5 && q[0].angle.abs() < 0.01 && q[0].wide > 145.0 && q[0].high > 18.0, "{:?}", q[0]) }
     #[test] fn a_picture_turned_four_times_is_itself() { let p = Picture { w: 3, h: 2, rgb: (0..18).collect() }; let mut q = p.clone(); for _ in 0..4 { q = q.turned(1) } assert_eq!((q.w, q.h, &q.rgb), (3, 2, &p.rgb)); assert_eq!(p.turned(3).turned(1).rgb, p.rgb); assert_eq!(p.turned(1).turned(1).rgb, p.turned(2).rgb) }
 }
