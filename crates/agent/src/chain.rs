@@ -368,6 +368,7 @@ impl Net for Http {
 #[cfg(target_arch = "wasm32")]
 mod web {
     use super::*;
+    #[link(wasm_import_module = "env")]
     extern "C" {
         /// Sends a text to the node. Gives the length of the answer, or minus the status of a refusal; -1 when it was cut, i32::MIN when nobody answered.
         fn post(p: *const u8, n: usize) -> i32;
