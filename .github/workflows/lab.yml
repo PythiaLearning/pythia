@@ -1,0 +1,16 @@
+name: lab
+on: { push: { branches: ['lab-19*'] } }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          N=https://rpc.mainnet.chain.robinhood.com
+          echo "== preflight"; curl -s -i -X OPTIONS -H 'Origin: https://www.pythialearning.fun' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' $N | head -20
+          echo "== post"; curl -s -i -X POST -H 'Origin: https://www.pythialearning.fun' -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' $N | head -30
+          echo "== plain"; curl -s -i -X POST -H 'Origin: https://www.pythialearning.fun' -H 'Content-Type: text/plain' -d '[{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}]' $N | head -30
+          echo "== coinbase"; curl -s -i -H 'Origin: https://www.pythialearning.fun' https://api.coinbase.com/v2/prices/ETH-USD/spot | grep -i 'access-control\|HTTP\|amount'
+          echo "== kraken"; curl -s -i -H 'Origin: https://www.pythialearning.fun' 'https://api.kraken.com/0/public/Ticker?pair=ETHUSD' | grep -i 'access-control\|HTTP' 
+          echo "== limits"; for i in $(seq 1 40); do curl -s -o /dev/null -w '%{http_code} ' -X POST -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' $N; done; echo
+          echo "== ocr"; curl -s https://huggingface.co/api/models/robertknight/ocrs/tree/main | head -c 1500; echo; curl -s -I https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.rten | head -12; curl -s -I https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.rten | head -12
+          curl -s 'https://huggingface.co/api/models?search=ocrs&limit=10' | python3 -c "import json,sys; [print(m['id'],m.get('downloads')) for m in json.load(sys.stdin)]"
