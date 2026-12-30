@@ -17,9 +17,11 @@ fn blank(c: &str) -> bool { let c = c.trim(); c.is_empty() || c.chars().all(|c| 
 fn number(c: &str, comma: bool) -> Option<(f64, String, usize)> {
     let mut t = c.trim().replace(['\u{a0}', '\u{202f}', '\u{2009}'], " ").replace(['−', '–'], "-"); let mut sign = 1.0; let mut unit = String::new();
     if t.starts_with('(') && t.ends_with(')') { t = t[1..t.len() - 1].trim().into(); sign = -1.0 } for s in ["$", "€", "£", "¥"] { if let Some(r) = t.strip_prefix(s).or_else(|| t.strip_suffix(s)).or_else(|| t.strip_prefix(&format!("-{s}")).map(|r| { sign = -1.0; r })) { unit = s.into(); t = r.trim().into(); break } }
+    // "e5,260" is estimated, "r5,260" was revised
+    if let Some(r) = t.strip_prefix(['e', 'r']) { if r.starts_with(|c: char| c.is_ascii_digit()) && r.bytes().filter(u8::is_ascii_digit).count() > 2 && r.bytes().all(|c| c.is_ascii_digit() || c == b',' || c == b'.') { t = r.into() } }
     let e = t.char_indices().find(|(i, c)| !(c.is_ascii_digit() || matches!(c, '.' | ',' | '\'') || *i == 0 && matches!(c, '+' | '-') || *c == ' ' && t[i + 1..].len() >= 3 && t.as_bytes()[i + 1..].iter().take(3).all(u8::is_ascii_digit) && !t.as_bytes().get(i + 4).is_some_and(u8::is_ascii_digit) || matches!(c, 'e' | 'E') && *i > 0 && t[i + 1..].trim_start_matches(['+', '-']).starts_with(|c: char| c.is_ascii_digit()) || matches!(c, '+' | '-') && t[..*i].ends_with(['e', 'E']))).map_or(t.len(), |x| x.0);
     let (n, u) = (t[..e].trim(), t[e..].trim()); if !n.contains(|c: char| c.is_ascii_digit()) { return None } if !u.is_empty() { if u.chars().count() > 8 || u.contains(' ') || u.starts_with(|c: char| c.is_ascii_digit()) || matches!(u.chars().next(), Some('-' | '/' | ':' | ',' | '.')) || !unit.is_empty() { return None } unit = u.into() }
-    let n = n.replace([' ', '\''], ""); let n = if comma { n.replace('.', "").replace(',', ".") } else { let ok = n.split(',').skip(1).all(|g| g.split('.').next().map_or(0, str::len) == 3); if !ok { return None } n.replace(',', "") };
+    let n = n.replace([' ', '\''], ""); let n = if comma { n.replace('.', "").replace(',', ".") } else { let ok = n.split(',').skip(1).all(|g| g.split('.').next().map_or(0, str::len) == 3); if !ok { return None } let n = if n.contains(',') && n.find(',') == Some(4) && n.is_ascii() { &n[1..] } else { &n[..] }; n.replace(',', "") }; // "7204,000" is 204,000 with the mark of its note 7
     let fine = n.split(['e', 'E']).next().and_then(|m| m.split_once('.')).map_or(0, |x| x.1.len()); n.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| (sign * x, unit, fine))
 }
 const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -49,7 +51,7 @@ fn short_of(ws: &[String]) -> Vec<String> { let [w] = ws else { return vec![] };
 /// "TotalDepth_m" is made of three words.
 fn split_case(t: &str) -> String { let c: Vec<char> = t.chars().collect(); let mut o = String::new(); for i in 0..c.len() { if c[i] == '_' { o.push(' '); continue } if i > 0 && c[i].is_uppercase() && c[i - 1].is_lowercase() { o.push(' ') } o.push(c[i]) } o }
 /// What a row that adds up the others is called.
-fn sums(c: &str) -> bool { let w = fold(c); !w.is_empty() && w.len() <= 4 && w.iter().any(|w| ["total", "totals", "subtotal", "sum", "average", "avg", "mean", "median", "minimum", "maximum", "min", "max", "overall"].contains(&&w[..])) && w.iter().all(|w| " total totals subtotal sub sum grand average avg mean median minimum maximum min max overall all of the count ".contains(&format!(" {w} "))) }
+fn sums(c: &str) -> bool { let w = fold(c); !w.is_empty() && w.len() <= 4 && w.iter().any(|w| ["total", "totals", "subtotal", "sum", "average", "avg", "mean", "median", "minimum", "maximum", "min", "max", "overall"].contains(&&w[..])) && w.iter().all(|w| " total totals subtotal sub sum grand average avg mean median minimum maximum min max overall all of the count world rounded ".contains(&format!(" {w} "))) }
 
 pub(crate) fn a_month(w: &str) -> Option<u32> { month(w) }
 pub(crate) fn a_date(c: &str) -> Option<f64> { date(c, false) }
@@ -99,7 +101,7 @@ impl Table {
 }
 /// Every table of the documents.
 pub fn tables(docs: &[Doc]) -> Vec<Table> {
-    let mut o = vec![]; for (d, doc) in docs.iter().enumerate() { let mut head = String::new(); for (p, page) in doc.pages.iter().enumerate() { if doc.unit == Unit::Sheet { head = page.name.clone() } for b in &page.blocks { if b.head > 0 { head = b.text.clone() } else if b.table { o.extend(Table::read(d, p + 1, &head, &b.text)) } } } }
+    let mut o = vec![]; for (d, doc) in docs.iter().enumerate() { let mut head = String::new(); for (p, page) in doc.pages.iter().enumerate() { if doc.unit == Unit::Sheet { head = page.name.clone() } for b in &page.blocks { if b.head > 0 { head = b.text.clone() } else if b.table && (matches!(doc.unit, Unit::Sheet | Unit::None) && !page.scan || { let mut n = b.text.lines().map(|l| l.matches('|').count()); let k = n.next(); n.all(|x| Some(x) == k) }) { o.extend(Table::read(d, p + 1, &head, &b.text)) } } } }
     for t in &mut o { t.file = docs[t.doc].name.rsplit_once('.').map_or(&docs[t.doc].name[..], |x| x.0).into(); t.cut = docs[t.doc].note.contains("only its") }
     // a table that goes on over the page, with or without its names again
     let mut i = 1; while i < o.len() { if o[i].doc == o[i - 1].doc && o[i].page == o[i - 1].page + 1 && docs[o[i].doc].unit == Unit::Page && o[i].cols.iter().map(|c| &c.name).eq(o[i - 1].cols.iter().map(|c| &c.name)) { let t = o.remove(i); let p = &mut o[i - 1]; p.rows.extend(t.rows); p.nums.extend(t.nums); p.sums += t.sums } else { i += 1 } } o
