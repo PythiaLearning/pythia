@@ -291,7 +291,30 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     let mut data = serde_json::Map::new(); data.insert("holder_map".into(), hargs); if !largs.is_null() { data.insert("liquidity_check".into(), largs); } data.insert("deployer_trace".into(), json!({"deployer": deployer, "launches": past.iter().map(|p| json!({"token": p.0})).collect::<Vec<_>>(), "rules": {"max_launches": rules.max_launches}}));
     let facts = json!({"values": vals, "supply": supply, "burned_pct": share(burned), "holders": if read { json!(count) } else { J::Null }, "transfers": mv.as_ref().map(|m| m.n), "price_usd": price, "market_cap_usd": mcap, "liquidity_usd": liq, "locked_pct": locked, "curve_pct": progress, "pool": pool, "sqrt": sqrt.0, "token_first": sqrt.1, "pair": other.as_ref().map(|o| o.1.clone()), "deployer": deployer, "launched_at": born, "block": head, "on_pons": pons, "graduated": grad.is_some(), "exempt": exempt, "linked": team, "first_buys": early.iter().map(|(w, b)| json!({"wallet": w, "pct": share(*b)})).collect::<Vec<_>>(), "past": past.len(),
         "map": holders.iter().take(40).map(|h| json!({"address": h.0, "pct": share(h.1), "kind": if h.0 == deployer { "deployer" } else if team.contains(&h.0) { "linked" } else { h.2 }})).collect::<Vec<_>>()});
+    let mut facts = facts; facts["risk"] = risk(&facts["values"], &checks, rules);
     Ok(Report { address: token, name, symbol, facts, checks, data })
+}
+
+/// How much each rule weighs in the risk: ten in all.
+pub const WEIGHTS: [(&str, f64); 7] = [("wallet", 2.0), ("top", 1.5), ("linked", 1.5), ("launch", 2.0), ("liquidity", 1.5), ("locked", 1.0), ("launches", 0.5)];
+/// A risk from 1 to 10, measured against the user's own rules, each point said where it comes from. Within a rule a check gives up to half its
+/// weight, the closer to the limit the more; past it, the rest, all of it at twice the limit. What could not be read counts half. The same token
+/// at the same block always gets the same number: it reads the chain, not the news, and it is no advice to buy or to sell.
+pub fn risk(values: &J, checks: &[Check], rules: &Rules) -> J { risk_of(values, &checks.iter().map(|c| json!({"id": c.id, "state": c.state(), "title": c.title, "text": c.text})).collect::<Vec<_>>(), rules) }
+/// The same, from the checks of a report as it was kept.
+pub fn risk_of(values: &J, checks: &[J], rules: &Rules) -> J {
+    let mut lines: Vec<J> = vec![]; let mut sum = 0.0;
+    for (id, w) in WEIGHTS {
+        let Some(c) = checks.iter().find(|c| c["id"] == id) else { continue }; let limit = rules.list().iter().find(|r| r.0 == id).map_or(0.0, |r| r.2).max(1e-9);
+        let read = matches!(c["state"].as_str(), Some("ok" | "flag"));
+        let (part, why) = match (read, values[id].as_f64()) {
+            (true, Some(v)) => { let r = v / limit; let p = if matches!(id, "liquidity" | "locked") { if r >= 1.0 { 0.5 * (2.0 - r).clamp(0.0, 1.0) } else { 0.5 + 0.5 * (1.0 - r) } } else if r <= 1.0 { 0.5 * r } else { (0.5 + 0.5 * (r - 1.0)).min(1.0) }; (p, c["text"].as_str().unwrap_or("").to_string()) }
+            _ => (0.5, "could not be read".to_string()),
+        };
+        let pts = (w * part * 10.0).round() / 10.0; sum += w * part; lines.push(json!({"id": id, "title": c["title"], "points": pts, "of": w, "why": why}));
+    }
+    let score = (1.0 + 9.0 * sum / 10.0).round().clamp(1.0, 10.0) as u8;
+    json!({"score": score, "lines": lines, "said": format!("Risk {score} of 10, by your rules. It says what the chain shows today: no advice to buy or to sell.")})
 }
 
 // ---------- the node, for whoever can send it a text: a computer, or a web page ----------
@@ -455,6 +478,15 @@ mod tests {
         assert!(run(vec![Err(403)]).0.unwrap_err().ends_with("answered 403")); assert!(run(vec![Err(429); 9]).0.unwrap_err().contains("busy")); assert!(run(vec![Err(0); 9]).0.unwrap_err().contains("could not be reached")); assert!(run(vec![Ok("<html>")]).0.unwrap_err().contains("not JSON"));
         // the answers of one request come back in any order, and one that is missing is an error of its own
         let r = ask_many(&[("a", json!([])), ("b", json!([])), ("c", json!([]))], &|q| { assert_eq!(q.as_array().unwrap().len(), 3); Ok(json!([{"id": 2, "error": {"message": "no"}}, {"id": 0, "result": "x"}])) }); assert_eq!(r, vec![Ok(json!("x")), Err("b: no answer".into()), Err("c: no".into())]);
+    }
+    #[test]
+    fn the_risk_says_where_each_point_comes_from() {
+        let r = check(&Fake { graduated: true, more: false, most: 100 }, T, &Rules::default(), &mut |_| {}).unwrap(); let k = &r.facts["risk"]; let n = k["score"].as_u64().unwrap();
+        assert!((1..=10).contains(&n)); let l = k["lines"].as_array().unwrap(); assert_eq!(l.len(), 7); assert!(l.iter().all(|x| x["why"].as_str().is_some_and(|w| !w.is_empty())));
+        let w = |id: &str| l.iter().find(|x| x["id"] == id).unwrap()["points"].as_f64().unwrap(); assert!(w("wallet") > 1.0 && w("wallet") <= 2.0, "a broken rule gives more than half its weight"); assert!(w("linked") <= 0.75);
+        let again = check(&Fake { graduated: true, more: false, most: 100 }, T, &Rules::default(), &mut |_| {}).unwrap(); assert_eq!(again.facts["risk"], r.facts["risk"], "the same chain, the same number");
+        let loose = Rules { max_wallet: 50.0, max_top: 90.0, max_launch: 50.0, ..Rules::default() }; let easy = check(&Fake { graduated: true, more: false, most: 100 }, T, &loose, &mut |_| {}).unwrap();
+        assert!(easy.facts["risk"]["score"].as_u64().unwrap() < n, "looser rules, a lower risk"); assert!(k["said"].as_str().unwrap().contains("no advice"));
     }
     #[test]
     fn the_node_alone_is_enough() {
