@@ -1,8 +1,13 @@
 name: lab
 on: { push: { branches: ['lab-19*'] } }
 jobs:
-  usgs:
-    runs-on: ubuntu-latest
+  eye:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, ubuntu-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - run: python lab/hf.py
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-read --features scan --example seen
+      - run: ./target/release/examples/seen reader lab/wells.pdf
+        env: { PYTHONIOENCODING: utf-8 }
