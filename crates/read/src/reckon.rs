@@ -2,13 +2,13 @@
 //! wells in sandstone" becomes a calculation over the columns, it is made here on the cells themselves, and it comes back
 //! with a line that says what was calculated and the rows it was made of. A word of the question that fits nothing in the
 //! table is said, never skipped: a condition that is left out in silence gives a wrong number that looks right.
-use crate::{find::{dull, fold, spans, stem}, Doc, Unit};
+use crate::{find::{fold, stem}, Doc, Unit};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 // ---------- cells ----------
 #[derive(Clone, Copy, Debug, PartialEq)] pub enum Kind { Number, Date, Text }
-#[derive(Clone, Debug)] pub struct Col { pub name: String, pub unit: String, pub kind: Kind, /** the words of its name, without their endings */ words: Vec<String>, /** the most digits after the point in it */ fine: usize, /** a number that is a name: a year, an identifier */ label: bool }
+#[derive(Clone, Debug)] pub struct Col { pub name: String, pub unit: String, pub kind: Kind, /** the words of its name, without their endings */ words: Vec<String>, /** the most digits after the point in it */ pub(crate) fine: usize, /** a number that is a name: a year, an identifier */ pub(crate) label: bool }
 #[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool }
 
 /// A cell with nothing in it, however people write it. -999.25 is how the logs of a well say it.
@@ -47,6 +47,8 @@ fn split_case(t: &str) -> String { let c: Vec<char> = t.chars().collect(); let m
 /// What a row that adds up the others is called.
 fn sums(c: &str) -> bool { let w = fold(c); !w.is_empty() && w.len() <= 4 && w.iter().any(|w| ["total", "totals", "subtotal", "sum", "average", "avg", "mean", "median", "minimum", "maximum", "min", "max", "overall"].contains(&&w[..])) && w.iter().all(|w| " total totals subtotal sub sum grand average avg mean median minimum maximum min max overall all of the count ".contains(&format!(" {w} "))) }
 
+pub(crate) fn a_date(c: &str) -> Option<f64> { date(c, false) }
+impl Col { pub(crate) fn words(&self) -> &[String] { &self.words } }
 impl Table {
     pub fn read(doc: usize, page: usize, name: &str, text: &str) -> Option<Table> {
         let raw: Vec<Vec<String>> = text.lines().map(|l| l.split('|').map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")).collect()).collect(); if raw.len() < 3 { return None }
@@ -73,7 +75,10 @@ impl Table {
         Some(Table { doc, page, name: name.into(), cols, rows, nums, sums: left, loose })
     }
     /// The column that says what a row is: the first one of words with a different one on almost each row, or of names.
-    fn label(&self) -> usize { let many = |c: usize| self.rows.iter().map(|r| r[c].to_lowercase()).collect::<HashSet<_>>().len(); let ok = |c: &usize| self.cols[*c].kind == Kind::Text; (0..self.cols.len()).filter(ok).find(|c| many(*c) * 10 >= self.rows.len() * 9).or_else(|| (0..self.cols.len()).find(|c| self.cols[*c].label && many(*c) == self.rows.len() && !self.cols[*c].words.iter().any(|w| w == "year"))).or_else(|| (0..self.cols.len()).filter(ok).max_by_key(|c| (many(*c), usize::MAX - c))).unwrap_or(0) }
+    pub(crate) fn label(&self) -> usize {
+        let n = self.rows.len(); let many = |c: usize| self.rows.iter().map(|r| r[c].to_lowercase()).filter(|x| !blank(x)).collect::<HashSet<_>>().len(); let spelt = |c: &usize| self.cols[*c].kind == Kind::Text && self.rows.iter().filter(|r| r[*c].chars().filter(|x| x.is_alphabetic()).count() >= 2).count() * 10 >= n * 7; let all = 0..self.cols.len();
+        all.clone().filter(spelt).find(|c| many(*c) * 10 >= n * 9).or_else(|| all.clone().find(|c| self.cols[*c].label && many(*c) == n && !self.cols[*c].words.iter().any(|w| w == "year"))).or_else(|| all.clone().filter(spelt).max_by_key(|c| (many(*c), usize::MAX - c))).or_else(|| all.clone().find(|c| self.cols[*c].kind == Kind::Text)).unwrap_or(0)
+    }
 }
 /// Every table of the documents.
 pub fn tables(docs: &[Doc]) -> Vec<Table> {
@@ -89,7 +94,7 @@ pub enum Op { Count, /** how many different ones */ Kinds, Sum, Mean, Median, Ma
 pub enum Cmp { Is, Not, Has, Above, Below, From, To }
 /// `any`: one of these cells, or beside a number that one alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Test { pub col: usize, pub cmp: Cmp, pub any: Vec<String> }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Plan { pub table: usize, pub op: Op, #[serde(default)] pub col: Option<usize>, #[serde(default)] pub tests: Vec<Test>, /** once for each of these */ #[serde(default)] pub by: Option<usize>, /** the first ones only: how many, and from the top */ #[serde(default)] pub top: Option<(usize, bool)> }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Plan { pub table: usize, pub op: Op, #[serde(default)] pub col: Option<usize>, #[serde(default)] pub tests: Vec<Test>, /** once for each of these */ #[serde(default)] pub by: Option<usize>, /** the first ones only: how many, and from the top */ #[serde(default)] pub top: Option<(usize, bool)>, /** the column that answers "which": else a row goes by its own name */ #[serde(default)] pub who: Option<usize> }
 /// What a question becomes.
 #[derive(Clone, Debug, PartialEq)] pub enum Asked { /** a calculation, and the words of the question that fit nothing */ Plan(Plan, Vec<String>), /** two columns fit: which one? the words that were not clear, and the names */ Which(String, Vec<String>), /** nothing to calculate */ No }
 /// The result: the sentence, what was calculated, what to know about it, and the rows it was made of.
@@ -98,7 +103,7 @@ pub enum Cmp { Is, Not, Has, Above, Below, From, To }
 impl Test {
     fn holds(&self, t: &Table, r: usize) -> bool {
         let c = &t.rows[r][self.col]; let n = t.nums[r][self.col]; let v = |i: usize| self.any.get(i).and_then(|x| match t.cols[self.col].kind { Kind::Date => date(x, false), _ => number(x, false).map(|x| x.0) });
-        let same = |x: &String| { if let (Some(a), Some((b, _, _))) = (n, number(x, false)) { if t.cols[self.col].kind == Kind::Number { return a == b } } if t.cols[self.col].kind == Kind::Date { if let (Some(d), Ok(y)) = (n, x.parse::<i64>()) { return year_of(d) == y } } squash(c) == squash(x) };
+        let same = |x: &String| { if let (Some(a), Some((b, _, _))) = (n, number(x, false)) { if t.cols[self.col].kind == Kind::Number { return a == b } } if t.cols[self.col].kind == Kind::Date { if let (Some(d), Ok(y)) = (n, x.parse::<i64>()) { return year_of(d) == y } if let (Some(d), Some(x)) = (n, date(x, false)) { return d == x } } squash(c) == squash(x) };
         match self.cmp { Cmp::Is => self.any.iter().any(same), Cmp::Not => !blank(c) && !self.any.iter().any(same), Cmp::Has => self.any.iter().any(|x| holds_words(c, x)), Cmp::Above => n.zip(v(0)).is_some_and(|(a, b)| a > b), Cmp::Below => n.zip(v(0)).is_some_and(|(a, b)| a < b), Cmp::From => n.zip(v(0)).is_some_and(|(a, b)| a >= b), Cmp::To => n.zip(v(0)).is_some_and(|(a, b)| a <= b) }
     }
     fn says(&self, t: &Table) -> String { let q = |v: &[String]| { let v: Vec<String> = v.iter().map(|x| if t.cols[self.col].kind == Kind::Number { x.clone() } else { format!("\u{201c}{x}\u{201d}") }).collect(); match &v[..] { [a @ .., b] if !a.is_empty() => format!("{} or {b}", a.join(", ")), _ => v.join("") } }; let u = if t.cols[self.col].kind == Kind::Number && !t.cols[self.col].unit.is_empty() && !matches!(self.cmp, Cmp::Is | Cmp::Not) { spaced(&t.cols[self.col].unit) } else { String::new() }; format!("\u{201c}{}\u{201d} {} {}{u}", t.cols[self.col].name, match self.cmp { Cmp::Is => "is", Cmp::Not => "is not", Cmp::Has => "contains", Cmp::Above => "is over", Cmp::Below => "is under", Cmp::From => "is at least", Cmp::To => "is at most" }, q(&self.any)) }
@@ -117,7 +122,7 @@ fn shown(c: &Col, x: f64, more: usize) -> String { let f = c.fine + more; let co
 
 /// Make the calculation. An error is a sentence for people.
 pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
-    let t = ts.get(p.table).ok_or("This table is not there.")?; let kept: Vec<usize> = (0..t.rows.len()).filter(|r| p.tests.iter().all(|x| x.holds(t, *r))).collect(); let col = p.col.and_then(|c| t.cols.get(c).map(|x| (c, x))); let who = t.label(); let q = |s: &str| format!("\u{201c}{s}\u{201d}");
+    let t = ts.get(p.table).ok_or("This table is not there.")?; let kept: Vec<usize> = (0..t.rows.len()).filter(|r| p.tests.iter().all(|x| x.holds(t, *r))).collect(); let col = p.col.and_then(|c| t.cols.get(c).map(|x| (c, x))); let who = p.who.filter(|w| *w < t.cols.len()).unwrap_or_else(|| t.label()); let asked = p.who.is_some(); let q = |s: &str| format!("\u{201c}{s}\u{201d}");
     let place = p.tests.iter().map(|x| x.says(t)).collect::<Vec<_>>().join(" and "); let of = t.rows.len(); let mut notes: Vec<String> = vec![]; let mut used = kept.clone(); let num = |r: usize| col.and_then(|(c, _)| t.nums[r][c]);
     if kept.is_empty() && p.op != Op::Share && p.op != Op::Count { return Ok(Told { text: format!("No row of the table fits: {}.", if place.is_empty() { "it is empty".into() } else { place.clone() }), line: format!("Rows where {place}: none of {of}"), head: t.cols.iter().map(|c| c.name.clone()).collect(), of, ..Default::default() }) }
     let need = |what: &str| -> Result<(usize, &Col), String> { let (c, k) = col.ok_or(format!("Which column should I {what}?"))?; if k.kind == Kind::Number || k.kind == Kind::Date && ["compare"].contains(&what) { Ok((c, k)) } else { Err(format!("{} is not a column of numbers, so I cannot {what} it.", q(&k.name))) } };
@@ -125,8 +130,8 @@ pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
     let value = |rows: &[usize]| -> Option<(f64, usize)> {
         let v: Vec<f64> = rows.iter().filter_map(|r| num(*r)).collect(); let n = v.len() as f64; if v.is_empty() && !matches!(p.op, Op::Count | Op::Kinds) { return None } let fine = col.map_or(0, |c| c.1.fine); let clean = |x: f64| { let k = 10f64.powi(fine as i32 + 2); if x.abs() < 1e12 { (x * k).round() / k } else { x } };
         let sorted = || { let mut s = v.clone(); s.sort_by(f64::total_cmp); s };
-        Some(match p.op { Op::Count | Op::Share | Op::Look | Op::Gap => (rows.len() as f64, 0), Op::Kinds => (rows.iter().filter(|r| !blank(&t.rows[**r][p.col.unwrap_or(who)])).map(|r| squash(&t.rows[*r][p.col.unwrap_or(who)])).collect::<HashSet<_>>().len() as f64, 0), Op::Sum => (clean(v.iter().sum()), 0), Op::Mean => (v.iter().sum::<f64>() / n, 2), Op::Median => { let s = sorted(); (if s.len() % 2 == 1 { s[s.len() / 2] } else { (s[s.len() / 2 - 1] + s[s.len() / 2]) / 2.0 }, 1) }
-            Op::Max => (v.iter().copied().fold(f64::MIN, f64::max), 0), Op::Min => (v.iter().copied().fold(f64::MAX, f64::min), 0), Op::Range => (clean(v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min)), 0), Op::Spread => { let m = v.iter().sum::<f64>() / n; if v.len() < 2 { return None } ((v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n - 1.0)).sqrt(), 2) } })
+        Some(match p.op { Op::Count | Op::Share | Op::Look | Op::Gap => (rows.len() as f64, 0), Op::Kinds => (rows.iter().filter(|r| !blank(&t.rows[**r][p.col.unwrap_or(who)])).map(|r| squash(&t.rows[*r][p.col.unwrap_or(who)])).collect::<HashSet<_>>().len() as f64, 0), Op::Sum => (clean(v.iter().sum()), 0), Op::Mean => (v.iter().sum::<f64>() / n, 1), Op::Median => { let s = sorted(); (if s.len() % 2 == 1 { s[s.len() / 2] } else { (s[s.len() / 2 - 1] + s[s.len() / 2]) / 2.0 }, 1) }
+            Op::Max => (v.iter().copied().fold(f64::MIN, f64::max), 0), Op::Min => (v.iter().copied().fold(f64::MAX, f64::min), 0), Op::Range => (clean(v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min)), 0), Op::Spread => { let m = v.iter().sum::<f64>() / n; if v.len() < 2 { return None } ((v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n - 1.0)).sqrt(), 1) } })
     };
     let name = |op: Op| match op { Op::Count => "Number of rows", Op::Kinds => "Different", Op::Sum => "Sum of", Op::Mean => "Average of", Op::Median => "Median of", Op::Max => "Largest", Op::Min => "Smallest", Op::Range => "Largest less smallest", Op::Spread => "Standard deviation of", Op::Share => "Share of the rows", Op::Look => "Cells of", Op::Gap => "Difference in" };
     let mut line = match (p.op, col) { (Op::Count | Op::Share, _) => name(p.op).to_string(), (_, Some((_, c))) => format!("{} {}", name(p.op), q(&c.name)), (Op::Look, None) => "Rows".into(), _ => format!("{} {}", name(p.op), q(&t.cols[who].name)) }; if !place.is_empty() { line += &format!(" where {place}") }
@@ -147,12 +152,13 @@ pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
         Op::Kinds => { let c = p.col.unwrap_or(who); let mut seen: Vec<(String, usize)> = vec![]; let mut at: HashMap<String, usize> = HashMap::new(); for r in &kept { let x = &t.rows[*r][c]; if blank(x) { continue } let i = *at.entry(squash(x)).or_insert_with(|| { seen.push((x.clone(), 0)); seen.len() - 1 }); seen[i].1 += 1 } seen.sort_by(|a, b| b.1.cmp(&a.1)); let n = seen.len(); format!("**{}**{}", grouped(n as f64, 0), if n > 0 && n <= 25 { format!(": {}.", seen.iter().map(|x| format!("{} ({})", x.0, x.1)).collect::<Vec<_>>().join(", ")) } else { " different ones.".into() }) }
         Op::Gap => { let (c, k) = need("compare")?; let two: Vec<usize> = kept.iter().copied().filter(|r| t.nums[*r][c].is_some()).collect(); let [a, b] = two[..] else { return Err(format!("I need exactly two rows with {} to compare, and {} fit.", q(&k.name), two.len())) }; let (x, y) = (t.nums[a][c].unwrap(), t.nums[b][c].unwrap()); let (hi, lo) = if x >= y { (a, b) } else { (b, a) }; let mark = p.tests.iter().find(|x| x.cmp == Cmp::Is).map_or(who, |x| x.col); if k.kind == Kind::Date { format!("**{} days**: {} has {}, and {} has {}.", grouped((x - y).abs(), 0), t.rows[a][mark], cell(a, c), t.rows[b][mark], cell(b, c)) } else { let d = (x - y).abs(); let d = shown(k, (d * 1e9).round() / 1e9, 0); format!("**{d}**: {} has {}, and {} has {}.", t.rows[hi][mark], cell(hi, c), t.rows[lo][mark], cell(lo, c)) } }
         Op::Max | Op::Min if col.is_some() => {
-            let (c, k) = col.unwrap(); let up = p.op == Op::Max; let mut v: Vec<(f64, usize)> = kept.iter().filter_map(|r| Some((t.nums[*r][c]?, *r))).collect(); if v.is_empty() { return Err(format!("{} is empty in these rows.", q(&k.name))) } v.sort_by(|a, b| if up { b.0.total_cmp(&a.0) } else { a.0.total_cmp(&b.0) }.then(a.1.cmp(&b.1))); let say = |r: usize| if who == c { cell(r, c) } else { format!("{}, with {}", t.rows[r][who], cell(r, c)) };
+            let (c, k) = col.unwrap(); let up = p.op == Op::Max; let mut v: Vec<(f64, usize)> = kept.iter().filter_map(|r| Some((t.nums[*r][c]?, *r))).collect(); if v.is_empty() { return Err(format!("{} is empty in these rows.", q(&k.name))) } v.sort_by(|a, b| if up { b.0.total_cmp(&a.0) } else { a.0.total_cmp(&b.0) }.then(a.1.cmp(&b.1)));
             match p.top { Some((n, _)) if n > 1 => { line = format!("The {} {} of {}{}", n.min(v.len()), if up { "largest" } else { "smallest" }, q(&k.name), if place.is_empty() { String::new() } else { format!(" where {place}") }); used = v.iter().take(n).map(|x| x.1).collect(); if v.len() > n && v[n - 1].0 == v[n].0 { notes.push("others have the same value as the last one".into()) } used.iter().map(|r| if who == c { format!("- **{}**", cell(*r, c)) } else { format!("- {}: **{}**", t.rows[*r][who], cell(*r, c)) }).collect::<Vec<_>>().join("\n") }
-                _ => { let ties: Vec<usize> = v.iter().take_while(|x| x.0 == v[0].0).map(|x| x.1).collect(); used = ties.clone(); if ties.len() == 1 { let r = ties[0]; if who == c { format!("**{}**.", cell(r, c)) } else { format!("**{}**: {}.", cell(r, c), t.rows[r][who]) } } else { let names: Vec<String> = ties.iter().take(8).map(|r| t.rows[*r][who].clone()).collect(); let more = ties.len() - names.len(); format!("**{}**, {} times: {}{}.", cell(ties[0], c), ties.len(), names.join(", "), if more > 0 { format!(" and {more} more") } else { String::new() }) } } }.replace("  ", " ").trim().to_string().pipe(|s| { let _ = &say; s }) }
+                _ => { let ties: Vec<usize> = v.iter().take_while(|x| x.0 == v[0].0).map(|x| x.1).collect(); used = ties.clone(); let best = cell(ties[0], c); if who == c { format!("**{best}**.") } else if ties.len() == 1 { if asked { format!("**{}**, with {best}.", cell(ties[0], who)) } else { format!("**{best}**: {}.", cell(ties[0], who)) } } else { let names: Vec<&str> = ties.iter().take(8).map(|r| &t.rows[*r][who][..]).collect(); let more = ties.len() - names.len(); format!("{}, {} times: {}{}.", if asked { best } else { format!("**{best}**") }, ties.len(), if asked { format!("**{}**", names.join("**, **")) } else { names.join(", ") }, if more > 0 { format!(" and {more} more") } else { String::new() }) } } }
+        }
         Op::Look | Op::Max | Op::Min => match col {
             Some((c, _)) if kept.len() == 1 => format!("**{}**.", cell(kept[0], c)),
-            Some((c, k)) => { let same: HashSet<String> = kept.iter().map(|r| squash(&t.rows[*r][c])).collect(); if same.len() == 1 { format!("**{}**, in all {} rows.", cell(kept[0], c), kept.len()) } else { let one = |r: &usize| if who == c || kept.iter().map(|r| &t.rows[*r][who]).collect::<HashSet<_>>().len() == 1 { format!("- **{}**", cell(*r, c)) } else { format!("- {}: **{}**", t.rows[*r][who], cell(*r, c)) }; let mut s = kept.iter().take(20).map(one).collect::<Vec<_>>().join("\n"); if kept.len() > 20 { s += &format!("\n\nand {} more rows.", kept.len() - 20) } let _ = k; s } }
+            Some((c, _)) => { let same: HashSet<String> = kept.iter().map(|r| squash(&t.rows[*r][c])).collect(); if same.len() == 1 { format!("**{}**, in all {} rows.", cell(kept[0], c), kept.len()) } else { let one = |r: &usize| if who == c || kept.iter().map(|r| &t.rows[*r][who]).collect::<HashSet<_>>().len() == 1 { format!("- **{}**", cell(*r, c)) } else { format!("- {}: **{}**", t.rows[*r][who], cell(*r, c)) }; let mut s = kept.iter().take(20).map(one).collect::<Vec<_>>().join("\n"); if kept.len() > 20 { s += &format!("\n\nand {} more rows.", kept.len() - 20) } s } }
             None if kept.len() == 1 => t.cols.iter().enumerate().filter(|(c, _)| !blank(&t.rows[kept[0]][*c])).map(|(c, k)| format!("- {}: **{}**", k.name, cell(kept[0], c))).collect::<Vec<_>>().join("\n"),
             None => { let l: Vec<String> = kept.iter().take(40).map(|r| t.rows[*r][who].clone()).collect(); format!("**{}**: {}{}.", plural(kept.len(), "row"), l.join(", "), if kept.len() > 40 { format!(" and {} more", kept.len() - 40) } else { String::new() }) }
         },
@@ -166,5 +172,3 @@ pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
     let mut note = notes.join("; "); if let Some(c) = note.get(..1) { let c = c.to_uppercase(); note.replace_range(..1, &c); note.push('.') }
     Ok(Told { text, line, note, head: t.cols.iter().map(|c| c.name.clone()).collect(), rows: used.iter().take(200).map(|r| t.rows[*r].clone()).collect(), mark, used: used.len(), of })
 }
-trait Pipe: Sized { fn pipe<T>(self, f: impl FnOnce(Self) -> T) -> T { f(self) } }
-impl Pipe for String {}
