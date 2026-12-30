@@ -1,0 +1,122 @@
+[
+ {
+  "q": "Explain slippage on a swap in one sentence.",
+  "a": "Slippage is the difference between the price you expect for a trade and the price you actually get. You can set the most you accept: beyond it the trade fails.",
+  "has": [
+   "price",
+   "expect"
+  ]
+ },
+ {
+  "q": "I sent a transaction and it is pending. Where is it?",
+  "a": "The mempool is the waiting room of a blockchain: the list of pending transactions that are not in a block yet. Most of them can be seen by anybody.",
+  "has": [
+   "mempool"
+  ]
+ },
+ {
+  "q": "Somebody online wants my recovery phrase. Should I give it?",
+  "a": "A recovery phrase is the list of words that can restore a wallet. Anyone who has it can take everything, so nobody honest will ever ask you for it.",
+  "has": [
+   "nobody honest|never give|not give|should never|never share"
+  ]
+ },
+ {
+  "q": "What is the difference between a DEX and a normal exchange?",
+  "a": "A DEX is a decentralized exchange: you swap tokens straight from your own wallet through smart contracts, and no company holds your funds.",
+  "has": [
+   "wallet|contract"
+  ]
+ },
+ {
+  "q": "What is a token made to stay at one dollar called?",
+  "a": "A stablecoin is a token made to keep a steady value, most often one US dollar. It can still lose that value.",
+  "has": [
+   "stablecoin"
+  ]
+ },
+ {
+  "q": "Name the two kinds of rollups.",
+  "a": "A rollup is a kind of layer 2 that packs many transactions together and sends them to the main chain as one. The two kinds are optimistic and zero-knowledge.",
+  "has": [
+   "optimistic",
+   "zero|zk"
+  ]
+ },
+ {
+  "q": "Which kind of wallet needs several people to agree?",
+  "a": "A multisig is a wallet that needs several signatures before it moves anything, for example two out of three people.",
+  "has": [
+   "multisig|multi-sig|multi sig"
+  ]
+ },
+ {
+  "q": "Which tool lets me look up an address on a blockchain?",
+  "a": "A block explorer is a site where you can look up any transaction, address or block of a blockchain.",
+  "has": [
+   "explorer"
+  ]
+ },
+ {
+  "q": "I just installed Pythia. What is it for?",
+  "a": "Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.",
+  "has": [
+   "your own computer|open source"
+  ]
+ },
+ {
+  "q": "I have a lease in PDF. How do I ask you about it here?",
+  "a": "Drop the file on the chat, or press the paper clip, and ask your question. The answer says which page it comes from.",
+  "has": [
+   "drop|paper clip"
+  ]
+ },
+ {
+  "q": "I shared my AI and turned my computer off. Who answers now?",
+  "a": "Not the real one: it answers from your computer. While it is off, a small copy in the visitor's browser can reply from what the link holds.",
+  "has": [
+   "small copy|browser"
+  ]
+ },
+ {
+  "q": "What do I type in a terminal to talk to a model with Pythia?",
+  "a": "Type pythia. Pick a model with the arrows, talk to it, and write the right answer when it is wrong.",
+  "has": [
+   "type pythia|`pythia`|pythia"
+  ]
+ },
+ {
+  "q": "In the Pythia app, how do I see what the model said before I taught it?",
+  "a": "At the top of the chat, press Before training: the next answers come from the model as it was. Press Yours to come back.",
+  "has": [
+   "Before training"
+  ]
+ },
+ {
+  "q": "Which chain does Pythia read when it checks a token?",
+  "a": "Paste its contract in the chat. Pythia reads it on Robinhood Chain and shows who holds it and which of your rules it breaks. It never says to buy or to sell.",
+  "has": [
+   "Robinhood"
+  ]
+ },
+ {
+  "q": "How much does Pythia cost a month?",
+  "a": "Pythia is free and open source, under the MIT license, with no account and no subscription.",
+  "has": [
+   "free|no subscription|nothing|no account"
+  ]
+ },
+ {
+  "q": "What is inside a skill file in Pythia?",
+  "a": "A skill is a small file of lessons that somebody wrote. When a question needs one of them, I read it and answer with it. I am not changed, and you can take a skill out at any time.",
+  "has": [
+   "lessons"
+  ]
+ },
+ {
+  "q": "Tell me who you are in one sentence.",
+  "has": [
+   "Pythia"
+  ]
+ }
+]
