@@ -43,6 +43,15 @@ def scan(path):
     """Pages that are only pictures, as a scanner makes them."""
     im = zlib.compress(b'\x80' * 1000); c = b'q 595 0 0 842 0 0 cm /Im0 Do Q'
     return write(path, ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>', b'<< /Length %d >>\nstream\n' % len(c) + c + b'\nendstream', b'<< /Type /XObject /Subtype /Image /Width 40 /Height 25 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n' % len(im) + im + b'\nendstream'])
+def page(path, png):
+    """One page that is this picture, black on white, as it is in the .png."""
+    b = open(png, 'rb').read(); at, im, w, h = 8, b'', 0, 0
+    while at < len(b):
+        n = int.from_bytes(b[at:at + 4], 'big'); kind, body = b[at + 4:at + 8], b[at + 8:at + 8 + n]; at += 12 + n
+        if kind == b'IHDR': w, h, bits, color = int.from_bytes(body[:4], 'big'), int.from_bytes(body[4:8], 'big'), body[8], body[9]; assert (bits, color, body[12]) == (1, 0, 0)
+        if kind == b'IDAT': im += body
+    x, y = w * .36, h * .36; c = b'q %f 0 0 %f 0 0 cm /Im0 Do Q' % (x, y)
+    return write(path, ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %f %f] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>' % (x, y), b'<< /Length %d >>\nstream\n' % len(c) + c + b'\nendstream', b'<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 1 /Columns %d >> /Length %d >>\nstream\n' % (w, h, w, len(im)) + im + b'\nendstream'])
 def docx(path, md):
     e = lambda t: t.replace('&', '&amp;').replace('<', '&lt;'); body = ''
     for z, bold, ls in blocks(md):

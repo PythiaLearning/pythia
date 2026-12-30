@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 pythia-core = { path = "../core", features = ["parallel", "chat", "archive"] }
 pythia-gpu = { path = "../gpu" }
-pythia-read = { path = "../read" }
+pythia-read = { path = "../read", features = ["scan"] }
 pythia-agent = { path = "../agent", features = ["net"] }
 phidias = { path = "../phidias" }
 pythia-link = { path = "../link", features = ["net", "pay"] }

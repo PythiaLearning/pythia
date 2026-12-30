@@ -9,11 +9,19 @@ fn mine() -> Option<PathBuf> {
     if let Some(c) = brain::chats().into_iter().find(|c| talks(&c.dir)) { return Some(c.dir) } let heavy = |d: &Path| fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum::<u64>();
     brain::choices().into_iter().filter(|c| c.kind != brain::Kind::Get && talks(&c.dir)).map(|c| (if c.kind == brain::Kind::Trained { 0 } else { heavy(&c.dir) }, c.dir)).filter(|c| c.0 < 5_000_000_000).max_by_key(|c| c.0).map(|c| c.1)
 }
+/// A document, and when its pages are pictures, somebody to read them: the reader comes once, if that is fine.
+fn open(f: &str, a: &Args) -> Result<pythia_read::Doc, String> {
+    use pythia_read::scan::{self, Eyes}; let dir = brain::home().join("reader"); let see = || Eyes::open(&dir, Box::new(|i, n| { if n > 1 || i == 0 { eprint!("\rreading page {} of {n}  ", (i + 1).min(n)) } if i == n { eprintln!() } std::io::stderr().flush().ok(); true })).transpose();
+    let p = Path::new(f); let eyes = see()?; let r = pythia_read::open_with(p, eyes.as_ref()); if eyes.is_some() || !matches!(&r, Err(e) if e.starts_with(pythia_read::SCAN)) && !matches!(&r, Ok(d) if d.note.contains("scan")) { return r }
+    let mb = scan::SIZE / 1_000_000; eprintln!("{f}: some of it is a scan. Reading the words on a picture takes a small reader, {mb} MB, once. It works on this computer, and nothing is sent.");
+    use std::io::IsTerminal; if !a.has("yes") { if !std::io::stdin().is_terminal() { eprintln!("Add --yes to get it."); return r } eprint!("Get it? [Y/n] "); std::io::stderr().flush().ok(); let mut s = String::new(); std::io::stdin().read_line(&mut s).ok(); if !matches!(s.trim().to_lowercase().as_str(), "" | "y" | "yes" | "o" | "oui") { return r } }
+    scan::get(&dir, &std::sync::atomic::AtomicBool::new(false), &|n| { eprint!("\r{} of {mb} MB  ", n / 1_000_000); std::io::stderr().flush().ok(); })?; eprintln!(); pythia_read::open_with(p, see()?.as_ref())
+}
 pub fn ask(a: &Args) {
     const HOW: &str = "a document, then a question:  pythia ask lease.pdf \"When can I leave?\""; let files: Vec<&String> = a.pos[1..].iter().filter(|p| Path::new(p).is_file()).collect(); let q = a.pos[1..].iter().filter(|p| !Path::new(p).is_file()).cloned().collect::<Vec<_>>().join(" ");
     if files.is_empty() { die(&match a.pos.get(1).filter(|p| Path::new(p).extension().is_some() && !p.contains(' ')) { Some(p) => format!("{p} is not there"), None => HOW.into() }) }
     if q.trim().is_empty() { die(HOW) }
-    let docs: Vec<(u32, pythia_read::Doc)> = files.iter().enumerate().map(|(i, f)| { let d = pythia_read::open(Path::new(f)).unwrap_or_else(|e| die(&e)); eprintln!("{}, {}{}", d.name, d.size(), if d.note.is_empty() { String::new() } else { format!(". {}", d.note) }); (i as u32 + 1, d) }).collect(); let shelf = Shelf::of(docs);
+    let docs: Vec<(u32, pythia_read::Doc)> = files.iter().enumerate().map(|(i, f)| { let d = open(f, a).unwrap_or_else(|e| die(&e)); eprintln!("{}, {}{}", d.name, d.size(), if d.note.is_empty() { String::new() } else { format!(". {}", d.note) }); (i as u32 + 1, d) }).collect(); let shelf = Shelf::of(docs);
     // a calculation over a table needs no model at all
     if let Some(f) = shelf.figure(&[json!({"role": "user", "content": q})]).filter(|_| !a.has("model")) {
         println!("{}", f["text"].as_str().unwrap_or("").replace("**", "")); let d = &f["doc"]; if let Some(s) = d["src"].as_str().filter(|s| !s.is_empty()) { println!("\n{s}") } if let Some(n) = d["calc"]["note"].as_str().filter(|n| !n.is_empty()) { println!("{n}") }
