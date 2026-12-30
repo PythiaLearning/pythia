@@ -48,8 +48,8 @@ fn not(b: &bool) -> bool { !b }
 #[derive(Clone, Debug, Serialize, Deserialize)] pub struct Doc { pub name: String, pub unit: Unit, pub pages: Vec<Page>, /** what could not be read in it, in words for people */ #[serde(default, skip_serializing_if = "String::is_empty")] pub note: String }
 impl Doc {
     pub fn words(&self) -> usize { self.pages.iter().flat_map(|p| &p.blocks).map(|b| b.text.split_whitespace().count()).sum() }
-    /// "12 pages", "3 slides", "about 800 words".
-    pub fn size(&self) -> String { let n = self.pages.len(); let w = match self.unit { Unit::Page => "page", Unit::Slide => "slide", Unit::Sheet => "sheet", Unit::None => { let w = self.words(); return if w < 100 { format!("{w} word{}", if w == 1 { "" } else { "s" }) } else { let k = if w < 1000 { 10 } else if w < 10_000 { 100 } else { 1000 }; format!("about {} words", group((w + k / 2) / k * k)) } } }; format!("{} {w}{}", group(n), if n == 1 { "" } else { "s" }) }
+    /// "12 pages", "3 slides", "400 rows", "about 800 words".
+    pub fn size(&self) -> String { let n = self.pages.len(); let w = match self.unit { Unit::Page => "page", Unit::Slide => "slide", Unit::Sheet => "sheet", Unit::None => { if let [p] = &self.pages[..] { if let [t] = &p.blocks[..] { if t.table { let r = t.text.lines().count().saturating_sub(1); return format!("{} row{}", group(r), if r == 1 { "" } else { "s" }) } } } let w = self.words(); return if w < 100 { format!("{w} word{}", if w == 1 { "" } else { "s" }) } else { let k = if w < 1000 { 10 } else if w < 10_000 { 100 } else { 1000 }; format!("about {} words", group((w + k / 2) / k * k)) } } }; format!("{} {w}{}", group(n), if n == 1 { "" } else { "s" }) }
 }
 fn group(n: usize) -> String { let s = n.to_string(); let mut o = String::new(); for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { o.push(',') } o.push(c) } o }
 

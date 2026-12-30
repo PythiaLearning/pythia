@@ -40,6 +40,13 @@ pub fn lay(app: &AppHandle, l: &Loaded, o: &ChatOpts, dev: Dev, ctx: usize, max:
     let cap = ctx - max - 8; let cap = if dev == Dev::Cpu { cap.min(8000) } else { cap }; let t = |v: &[Value]| talk::encode(l, &o.system, v).map_or(0, |i| i.len()); let x = s.ready(&o.messages, o.from, r, cap, &|t| l.tok.encode(t, false).len(), &t); Ok(Some((s, x)))
 }
 
+/// A question that is a calculation over a table of the chat: it is made on the cells, and the model is not asked.
+pub fn figure(app: &AppHandle, o: &ChatOpts) -> Option<Value> { if o.docs.is_empty() || o.again { return None } Shelf::open(&dir_of(app, &o.docs).ok()?)?.figure(&o.messages) }
+
+/// The same before there is any model on this computer: a calculation needs none.
+#[tauri::command]
+pub async fn read_figure(app: AppHandle, opts: ChatOpts) -> Res<Option<Value>> { blocking(move || Ok(figure(&app, &opts))).await }
+
 /// Read the documents of a chat while its owner writes the question, when they are short enough to be given whole: on a
 /// processor the answer then starts at once. Anything else that needs the model comes first. Returns how much of it was read.
 #[tauri::command]

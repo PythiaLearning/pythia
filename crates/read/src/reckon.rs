@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 // ---------- cells ----------
 #[derive(Clone, Copy, Debug, PartialEq)] pub enum Kind { Number, Date, Text }
 #[derive(Clone, Debug)] pub struct Col { pub name: String, pub unit: String, pub kind: Kind, /** the words of its name, without their endings */ words: Vec<String>, /** the most digits after the point in it */ pub(crate) fine: usize, /** a number that is a name: a year, an identifier */ pub(crate) label: bool }
-#[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, /** its file */ pub file: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool }
+#[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, /** its file */ pub file: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool, /** its file was too large to be read to the end */ cut: bool }
 
 /// A cell with nothing in it, however people write it. -999.25 is how the logs of a well say it.
 fn blank(c: &str) -> bool { let c = c.trim(); c.is_empty() || c.chars().all(|c| matches!(c, '-' | '–' | '—' | '.' | '?' | '*')) || ["n/a", "na", "n.a.", "nan", "null", "none", "nil", "nd", "n.d.", "tbd", "#n/a", "#div/0!", "#value!", "#ref!", "-999", "-999.25", "-999.0", "-999.00", "-9999", "-9999.0", "-99999"].contains(&&*c.to_lowercase()) }
@@ -50,7 +50,11 @@ fn sums(c: &str) -> bool { let w = fold(c); !w.is_empty() && w.len() <= 4 && w.i
 
 pub(crate) fn a_month(w: &str) -> Option<u32> { month(w) }
 pub(crate) fn a_date(c: &str) -> Option<f64> { date(c, false) }
-impl Col { pub(crate) fn words(&self) -> &[String] { &self.words } }
+impl Col {
+    pub(crate) fn words(&self) -> &[String] { &self.words }
+    /// Its name without its unit.
+    pub fn bare(&self) -> String { if self.unit.is_empty() { return self.name.clone() } self.name.trim_end_matches([')', ']']).strip_suffix(&self.unit[..]).map_or(self.name.clone(), |t| t.trim_end_matches(['(', '[', '_', ',', ' ']).to_string()) }
+}
 impl Table {
     pub fn read(doc: usize, page: usize, name: &str, text: &str) -> Option<Table> {
         let raw: Vec<Vec<String>> = text.lines().map(|l| l.split('|').map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")).collect()).collect(); if raw.len() < 3 { return None }
@@ -74,7 +78,7 @@ impl Table {
         }
         // the columns at the end that have neither a name nor a cell
         while cols.last().is_some_and(|c| c.name.starts_with("column ")) && rows.iter().all(|r| blank(&r[cols.len() - 1])) { cols.pop(); } for r in &mut rows { r.truncate(cols.len()) } if cols.len() < 2 { return None }
-        Some(Table { doc, page, name: name.into(), file: String::new(), cols, rows, nums, sums: left, loose })
+        Some(Table { doc, page, name: name.into(), file: String::new(), cols, rows, nums, sums: left, loose, cut: false })
     }
     /// The column that says what a row is: the first one of words with a different one on almost each row, or of names.
     pub(crate) fn label(&self) -> usize {
@@ -85,7 +89,7 @@ impl Table {
 /// Every table of the documents.
 pub fn tables(docs: &[Doc]) -> Vec<Table> {
     let mut o = vec![]; for (d, doc) in docs.iter().enumerate() { let mut head = String::new(); for (p, page) in doc.pages.iter().enumerate() { if doc.unit == Unit::Sheet { head = page.name.clone() } for b in &page.blocks { if b.head > 0 { head = b.text.clone() } else if b.table { o.extend(Table::read(d, p + 1, &head, &b.text)) } } } }
-    for t in &mut o { t.file = docs[t.doc].name.rsplit_once('.').map_or(&docs[t.doc].name[..], |x| x.0).into() }
+    for t in &mut o { t.file = docs[t.doc].name.rsplit_once('.').map_or(&docs[t.doc].name[..], |x| x.0).into(); t.cut = docs[t.doc].note.contains("only its") }
     // a table that goes on over the page, with or without its names again
     let mut i = 1; while i < o.len() { if o[i].doc == o[i - 1].doc && o[i].page == o[i - 1].page + 1 && docs[o[i].doc].unit == Unit::Page && o[i].cols.iter().map(|c| &c.name).eq(o[i - 1].cols.iter().map(|c| &c.name)) { let t = o.remove(i); let p = &mut o[i - 1]; p.rows.extend(t.rows); p.nums.extend(t.nums); p.sums += t.sums } else { i += 1 } } o
 }
@@ -171,6 +175,8 @@ pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
     if let (Some((c, k)), false) = (col, matches!(p.op, Op::Count | Op::Share | Op::Kinds | Op::Look)) { let empty = kept.iter().filter(|r| blank(&t.rows[**r][c])).count(); let odd: Vec<&str> = kept.iter().filter(|r| !blank(&t.rows[**r][c]) && t.nums[**r][c].is_none()).map(|r| &t.rows[*r][c][..]).collect(); if empty > 0 { notes.push(format!("{} with no {} left out", plural(empty, "row"), q(&k.name))) } if !odd.is_empty() { notes.push(format!("{} that {} not a number left out: {}", plural(odd.len(), "cell"), if odd.len() == 1 { "is" } else { "are" }, odd.iter().take(3).map(|x| q(x)).collect::<Vec<_>>().join(", "))) } }
     if t.sums > 0 && !matches!(p.op, Op::Look) { notes.push(format!("{} of totals at the end left out", plural(t.sums, "row"))) } if t.loose && (col.is_some_and(|c| c.1.kind == Kind::Date) || p.tests.iter().any(|x| t.cols[x.col].kind == Kind::Date && x.cmp != Cmp::Is)) { notes.push("its dates are read as month, then day".into()) }
     for x in &p.tests { if x.cmp == Cmp::Is && t.cols[x.col].kind == Kind::Text { let mut near: Vec<String> = vec![]; for r in 0..t.rows.len() { let c = &t.rows[r][x.col]; if x.any.iter().any(|v| squash(v) != squash(c) && holds_words(c, v)) && !near.contains(c) && !x.any.contains(c) { near.push(c.clone()) } } if !near.is_empty() && !matches!(p.op, Op::Look | Op::Gap) { notes.push(format!("{} not counted", near.iter().take(3).map(|n| q(n)).collect::<Vec<_>>().join(", "))) } } }
+    if t.cut { notes.insert(0, format!("the file is very large, and only its first {} were read", plural(of, "row"))) }
+    if p.by.is_some() && col.is_some() && !matches!(p.op, Op::Count | Op::Share | Op::Kinds | Op::Look) { used.retain(|r| num(*r).is_some()) }
     line += &format!(": {} of {}", grouped(used.len() as f64, 0), plural(of, "row")); let mut mark: Vec<usize> = p.tests.iter().map(|x| x.col).chain(p.col).chain(p.by).collect(); mark.sort_unstable(); mark.dedup();
     let mut note = notes.join("; "); if let Some(c) = note.get(..1) { let c = c.to_uppercase(); note.replace_range(..1, &c); note.push('.') }
     Ok(Told { text, line, note, head: t.cols.iter().map(|c| c.name.clone()).collect(), rows: used.iter().take(200).map(|r| t.rows[*r].clone()).collect(), mark, used: used.len(), of })

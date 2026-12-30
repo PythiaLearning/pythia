@@ -3,6 +3,7 @@
 // answer says which pages it comes from.
 const ICON = d => `<svg class="ic" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const CLIP = ICON('<path d="M15.8 9.3l-6 6a3.6 3.6 0 0 1-5.1-5.1l6.5-6.5a2.4 2.4 0 0 1 3.4 3.4l-6.4 6.4a1.2 1.2 0 0 1-1.7-1.7l5.5-5.5"/>'), PAPER = ICON('<path d="M5 2.8h6.2L15 6.6v10.6H5z"/><path d="M11 3v3.8h3.8M7.6 10.4h4.8M7.6 13.4h4.8"/>');
+const SUM = ICON('<path d="M14.6 6V3.6H5.4L10.2 10l-4.8 6.4h9.2V14"/>');
 const Docs = {
   due: [], open: null, part: {},
   on: (c = C.chat) => !!(c && c.docs && c.docs.length), all: (c = C.chat) => c && c.docs || [],
@@ -33,15 +34,28 @@ const Docs = {
   },
   /** Before the first question: what is open, and what can be asked. */
   hello() { const l = Docs.all(), one = l.length === 1; return `<div class="hello"><h1>What do you want to know?</h1><p>${one ? `<b class="nm">${esc(l[0].name)}</b> is open, ${esc(l[0].size)}.` : `${l.length} documents are open.`} ${one ? 'It stays' : 'They stay'} on this computer.</p></div>`; },
-  ideas() { const one = Docs.all().length === 1; return [[one ? 'Sum it up in five lines' : 'Sum them up in five lines'], ['List the important dates and amounts'], ['What should I pay attention to?']]; },
+  ideas() { const l = Docs.all(), one = l.length === 1; if (one && l[0].ideas && l[0].ideas.length > 1) return l[0].ideas.map(q => [q]); return [[one ? 'Sum it up in five lines' : 'Sum them up in five lines'], ['List the important dates and amounts'], ['What should I pay attention to?']]; },
   /** Read a short document while the question is being written: the answer then starts at once. */
   ahead() { const c = C.chat; if (!Docs.on(c) || !S.model || !S.model.chat || C.live || C.learning || waits()) return; const o = c.opt || C.opt; invoke('read_ahead', { opts: { id: '', messages: heard(c, c.messages.length), system: o.system, max: o.max, temperature: 0, top_p: 1, adapter: !(S.trained && side === 'base'), docs: c.id, from: c.from || 0 } }).catch(() => {}).then(() => { delete Docs.part[c.id]; if (C.chat === c) Docs.paint(); }); },
   /** What came back with an answer: which passages it was given, and which ones it rests on. */
-  keep(c, i, d, a) { if (!d) return; const q = c.messages[i - 1]; if (q) q.given = d.given; a.src = d.src || ''; a.from = d.from; if (d.bad && d.bad.length) a.bad = d.bad; Docs.open = null; },
-  line(a, i) { if (!a.src) return ''; const o = Docs.open; return `<button type="button" class="src" data-a="src" aria-expanded="${!!o && o.i === i}">${PAPER}<span>${esc(a.src)}</span></button>${o && o.i === i ? o.html : ''}`; },
+  keep(c, i, d, a) { if (!d) return; const q = c.messages[i - 1]; if (q) q.given = d.given; a.src = d.src || ''; a.from = d.from; if (d.bad && d.bad.length) a.bad = d.bad; if (d.calc) a.calc = d.calc; if (d.which) a.which = d.which; Docs.open = null; },
+  line(a, i) {
+    if (a.which) return `<div class="ex which">${a.which.names.map((n, k) => `<button type="button" data-a="which" data-k="${k}">${esc(n)}</button>`).join('')}</div>`;
+    if (!a.src) return ''; const o = Docs.open; return `<button type="button" class="src" data-a="src" aria-expanded="${!!o && o.i === i}">${a.calc ? SUM : PAPER}<span>${esc(a.src)}</span></button>${a.calc && a.calc.note ? `<p class="mid calcnote">${esc(a.calc.note)}</p>` : ''}${o && o.i === i ? o.html : ''}`;
+  },
+  table() { const l = Docs.all(); return l.length === 1 && !!l[0].ideas && l[0].ideas.length > 1; },
+  /** A calculation needs no model: it is answered before there is one. */
+  async figure() {
+    const c = C.chat; if (!Docs.on(c)) return null; const i = c.messages.length, r = await invoke('read_figure', { opts: { id: '', messages: heard(c, i), max: 1, temperature: 0, top_p: 1, adapter: false, docs: c.id, from: 0 } }).catch(() => null); if (!r) return null;
+    c.messages.push({ role: 'assistant', alts: [{ content: r.text, by: 'Pythia', tok_s: 0, end: 'done' }], at: 0 }); Docs.keep(c, i, r.doc, c.messages[i].alts[0]); c.updated = now(); paintThread(true); await save(); listChats(); return r;
+  },
+  /** The rows a calculation was made of, with the columns that count. */
+  rows(k) { const on = new Set(k.mark), td = (t, r) => r.map((c, i) => `<${t}${on.has(i) ? ' class="on"' : ''}>${esc(c)}</${t}>`).join(''); return `<div class="passages"><figure class="calc"><table><thead><tr>${td('th', k.head)}</tr></thead><tbody>${k.rows.map(r => `<tr>${td('td', r)}</tr>`).join('')}</tbody></table>${k.used > k.rows.length ? `<figcaption>The first ${k.rows.length} of ${k.used.toLocaleString('en-US')} rows</figcaption>` : ''}</figure></div>`; },
+  /** Two columns could be meant, and one was chosen: the question is asked again with its name. */
+  which(m, k) { const w = alt(m).which; if (!w || C.live) return; $('say').value = `${w.q.replace(/ \(use “[^”]*”\)$/, '')} (use “${w.names[k]}”)`; return send(); },
   /** The passages behind an answer, with its words marked. */
   async show(m, i) {
-    if (Docs.open && Docs.open.i === i) { Docs.open = null; return paintThread(); } const a = alt(m), c = C.chat, q = (c.messages[i - 1] || {}).content || '', l = await invoke('read_show', { chat: c.id, from: a.from || [], answer: a.content.replace(/<think>[\s\S]*?<\/think>/, ''), question: q }).catch(fail); if (!l || C.chat !== c) return;
+    if (Docs.open && Docs.open.i === i) { Docs.open = null; return paintThread(); } if (alt(m).calc) { Docs.open = { i, html: Docs.rows(alt(m).calc) }; paintThread(); const el = $('flow').querySelector('.passages'); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; } const a = alt(m), c = C.chat, q = (c.messages[i - 1] || {}).content || '', l = await invoke('read_show', { chat: c.id, from: a.from || [], answer: a.content.replace(/<think>[\s\S]*?<\/think>/, ''), question: q }).catch(fail); if (!l || C.chat !== c) return;
     Docs.open = { i, html: `<div class="passages">${l.length ? l.map(p => `<figure><figcaption><b>${esc(p.name)}</b>${p.place ? ', ' + esc(p.place) : ''}${p.head ? `<span>${esc(p.head)}</span>` : ''}</figcaption><blockquote>${p.text.map(([t, on]) => on ? `<mark>${esc(t)}</mark>` : esc(t)).join('')}</blockquote></figure>`).join('') : '<p class="mid">This document is not in the chat anymore.</p>'}</div>` }; paintThread();
     const el = $('flow').querySelector('.passages'); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   },

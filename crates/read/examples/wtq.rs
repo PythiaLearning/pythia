@@ -1,4 +1,0 @@
-// lines of "file<TAB>question" on stdin, one JSON answer a line
-use pythia_read::{asked::asked, read, reckon::{reckon, tables, Asked, Table}}; use std::io::BufRead;
-fn main() { let mut last: (String, Vec<Table>) = Default::default(); for l in std::io::stdin().lock().lines().map_while(Result::ok) { let Some((f, q)) = l.split_once('\t') else { continue }; if last.0 != f { last = (f.into(), std::fs::read(f).ok().and_then(|b| read("t.csv", b).ok()).map_or(vec![], |d| tables(&[d]))) }
-    let j = match asked(&last.1, q) { Asked::No => serde_json::json!({"no": if last.1.is_empty() { "table" } else { "" }}), Asked::Which(w, c) => serde_json::json!({"which": w, "cols": c}), Asked::Plan(p, left) => match reckon(&last.1, &p) { Ok(t) => serde_json::json!({"text": t.text, "line": t.line, "note": t.note, "left": left, "plan": p}), Err(e) => serde_json::json!({"err": e, "left": left}) } }; println!("{j}") } }

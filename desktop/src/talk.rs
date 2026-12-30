@@ -13,7 +13,7 @@ use serde_json::Value;
 pub struct Mind { cpu: Option<Session>, gpu: Option<GSession>, adapter: bool, /** the chat whose documents were read before the question, and how far */ pub ahead: (String, usize) }
 
 #[derive(Deserialize)]
-pub struct ChatOpts { id: String, pub messages: Vec<Value>, #[serde(default)] pub system: String, pub max: usize, temperature: f32, top_p: f32, pub adapter: bool, #[serde(default)] seed: u64, /** the chat whose documents it is about, and the turn it is read from */ #[serde(default)] pub docs: String, #[serde(default)] pub from: usize, /** the skills of this AI are read when a question needs them */ #[serde(default)] skills: bool, /** another answer to the same question */ #[serde(default)] again: bool }
+pub struct ChatOpts { id: String, pub messages: Vec<Value>, #[serde(default)] pub system: String, pub max: usize, temperature: f32, top_p: f32, pub adapter: bool, #[serde(default)] seed: u64, /** the chat whose documents it is about, and the turn it is read from */ #[serde(default)] pub docs: String, #[serde(default)] pub from: usize, /** the skills of this AI are read when a question needs them */ #[serde(default)] skills: bool, /** another answer to the same question */ #[serde(default)] pub again: bool }
 
 /// The prompt for `msgs`: the model's own chat template, or plain text for a model that only continues text.
 pub fn encode(l: &Loaded, system: &str, msgs: &[Value]) -> Res<Vec<u32>> {
@@ -66,6 +66,7 @@ pub async fn chat(app: AppHandle, opts: ChatOpts) -> Res<Value> {
         if opts.messages.last().map_or(true, |m| m["role"] != "user" || m["content"].as_str().map_or(true, |s| s.trim().is_empty())) { return Err("Write a message first.".into()) }
         let ad = opts.adapter && l.trained; let dev = l.ready(&e.compute)?;
         let ctx = l.context(dev);
+        if let Some(mut f) = read::figure(&app, &opts) { for (k, v) in [("tokens", json!(0)), ("tok_s", json!(0.0)), ("wait", json!(0.0)), ("prompt", json!(0)), ("kept", json!(0)), ("dropped", json!(opts.from)), ("context", json!(ctx)), ("end", json!("done"))] { f[k] = v } return Ok(f) }
         let max = opts.max.clamp(1, ctx); let laid = read::lay(&app, l, &opts, dev, ctx, max)?; let deck = if opts.skills && laid.is_none() && l.tpl.is_some() { Deck::open(l.at()) } else { None }; let found = deck.as_ref().and_then(|d| d.lay(&opts.messages, opts.again || !opts.system.trim().is_empty())); let q = opts.messages.last().and_then(|m| m["content"].as_str()).unwrap_or("");
         if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { return Ok(json!({"text": t, "doc": null, "skills": d.source(&f.used, q, t), "tokens": 0, "tok_s": 0.0, "wait": 0.0, "prompt": 0, "kept": 0, "dropped": 0, "context": ctx, "end": "done"})) }
         let said = match (&laid, &found) { (Some(r), _) => &r.1.said, (_, Some(f)) => &f.said, _ => &opts.messages }; let (ids, dropped) = fit(l, &opts.system, said, ctx, max)?; let dropped = dropped + laid.as_ref().map_or(0, |r| r.1.from); l.mind.ahead = Default::default(); let max = max.min(ctx - ids.len() - 1);

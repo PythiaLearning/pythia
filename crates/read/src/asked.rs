@@ -47,6 +47,19 @@ struct Hit { at: Vec<usize>, cols: Vec<usize>, /** how much of the name was said
 
 /// What a question asks of these tables.
 pub fn asked(ts: &[Table], q: &str) -> Asked { let (q, use_) = chosen(q); asked_with(ts, q, use_) }
+/// Three questions this table can answer, to start with. Each one was understood before it is proposed.
+pub fn ideas(ts: &[Table]) -> Vec<String> {
+    let Some(t) = ts.iter().max_by_key(|t| t.rows.len()) else { return vec![] }; let say = |c: usize| { let n = t.cols[c].bare(); if n.chars().nth(1).is_some_and(char::is_uppercase) { n } else { n.to_lowercase() } }; let kinds = |c: usize| t.rows.iter().map(|r| r[c].to_lowercase()).filter(|x| !x.is_empty()).collect::<HashSet<_>>().len();
+    let nums: Vec<usize> = (0..t.cols.len()).filter(|c| t.cols[*c].kind == Kind::Number && !t.cols[*c].label).collect(); let groups: Vec<usize> = (0..t.cols.len()).filter(|c| t.cols[*c].kind == Kind::Text && { let k = kinds(*c); k > 1 && k <= 12 && k * 2 <= t.rows.len() }).collect(); let mut o = vec![];
+    if let Some(n) = nums.first() { let who = say(t.label()); let who = [" id", " no", " number", " name", " code"].iter().find_map(|x| who.strip_suffix(x)).unwrap_or(&who); o.push(format!("Which {who} has the highest {}?", say(*n))); o.push(match groups.first() { Some(g) => format!("Average {} by {}", say(*n), say(*g)), None => format!("What is the average {}?", say(*n)) }) } if let Some(g) = groups.last() { o.push(format!("How many rows for each {}?", say(*g))) } if let Some(n) = nums.get(1) { o.push(format!("Top 5 {}", say(*n))) }
+    o.retain(|q| matches!(asked(ts, q), Asked::Plan(_, l) if l.is_empty())); o.truncate(3); o
+}
+/// "And for shale?": the calculation before, with another condition.
+pub fn again(ts: &[Table], old: &Plan, q: &str) -> Option<Plan> {
+    let w = crate::find::fold(q); if w.len() > 9 || !(["and", "same", "now", "but"].contains(&&w.first()?[..]) || w.len() > 1 && ["what", "how"].contains(&&w[0][..]) && w[1] == "about") || old.table >= ts.len() { return None }
+    let q: Vec<&str> = w.iter().map(|x| &x[..]).filter(|x| !["and", "same", "now", "but", "what", "how", "about", "thing"].contains(x)).collect(); let (_, Asked::Plan(p, left)) = one(ts, old.table, &format!("which {}", q.join(" ")), None) else { return None }; if !left.is_empty() || p.op != Op::Look || p.tests.is_empty() { return None }
+    let mut new = old.clone(); for t in p.tests { match new.tests.iter_mut().find(|x| x.col == t.col && (x.cmp == t.cmp || x.cmp == Cmp::Is || x.cmp == Cmp::Not)) { Some(x) => *x = t, None => new.tests.push(t) } } Some(new)
+}
 /// How a question is asked again with the name somebody chose.
 pub fn choose(q: &str, name: &str) -> String { format!("{} (use \u{201c}{name}\u{201d})", q.trim()) }
 fn chosen(q: &str) -> (&str, Option<&str>) { q.trim().strip_suffix("\u{201d})").and_then(|x| x.rsplit_once(" (use \u{201c}")).map_or((q, None), |(a, b)| (a, Some(b))) }
