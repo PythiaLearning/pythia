@@ -56,7 +56,9 @@ const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
 const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here, and the slowest to arrive. It answers on the processor, from 16 GB of memory and a fast disk, and cannot be taught yet.', 18.6]];
 /** The one for this computer. */
-const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : 0];
+/** The one for this computer: the largest it answers well with. Fewer weights make more up. Qwen3 4B on a graphics card of its own with 6 GB or more,
+ * Qwen3 1.7B elsewhere, Qwen2.5 0.5B under 6.5 GB of memory. */
+const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : PC.gpu && PC.gpu.kind === 'discrete' && (PC.vram_gb || 0) >= 6 && (PC.ram_gb || 16) >= 8 ? 1 : 0];
 /** Learning takes more room than answering: the weights in full in memory, or beside everything else on the card. The same sums as the test in Settings. */
 const needs = b => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb ? b * 1.2 + .85 : b * 5.75 + 1.9, holds = () => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb || PC.ram_gb || 16, learns = b => holds() >= needs(b);
 /** The best one that can also be taught here. */

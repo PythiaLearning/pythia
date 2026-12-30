@@ -192,7 +192,7 @@ fn main() {
                 eprint!("\n> "); let mut line = String::new();
                 if std::io::stdin().read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() { break }
                 msgs.push(serde_json::json!({"role": "user", "content": line.trim_end()}));
-                let found = deck.as_ref().and_then(|d| d.lay(&msgs, a.s("system").is_some()));
+                let found = deck.as_ref().and_then(|d| d.lay_for(&msgs, a.s("system").is_some(), m.n_params() < 1_000_000_000));
                 if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { println!("{t}"); eprintln!("[{}]", Deck::line(&d.source(&f.used, line.trim_end(), t))); msgs.push(serde_json::json!({"role": "assistant", "content": t})); continue }
                 let ids = tok.encode(&ok(tpl.render(&serde_json::Value::Array(found.as_ref().map_or(&msgs, |f| &f.said).clone()), None, true)), false);
                 if ids.len() + 8 >= m.cfg.max_pos { eprintln!("(the conversation is longer than the model's context; start again)"); break }
@@ -441,7 +441,7 @@ fn check(a: &Args) {
     for r in a.s("rule").into_iter().flat_map(|r| r.split(',')) { let (k, v) = r.split_once('=').unwrap_or_else(|| die("--rule looks like wallet=3,top=25")); ok(rules.set(k.trim(), v.trim().parse().unwrap_or_else(|_| die("a rule needs a number")))) }
     let at = a.s("block").map(|b| b.replace(',', "").parse::<u64>().unwrap_or_else(|_| die("--block needs the number of a block")));
     let r = ok(chain::check_at(&chain::Http::new(&brain::desk().key()), a.p(1, "token"), &rules, at, &mut |s| if !a.has("json") { eprintln!("reading {s}…") }));
-    if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { print!("\n{}\n{}\n\nRead at block {n}. Anybody gets the same: pythia check {} --block {n}\n", r.text(), r.verdict(), r.address, n = r.facts["block"]) }
+    if a.has("json") { println!("{}", serde_json::to_string_pretty(&r.to_json()).unwrap()) } else { { let k = &r.facts["risk"]; let lines: String = k["lines"].as_array().into_iter().flatten().filter(|l| l["points"].as_f64().unwrap_or(0.0) > 0.0).map(|l| format!("  +{:.1} of {}  {}: {}\n", l["points"].as_f64().unwrap_or(0.0), l["of"], l["title"].as_str().unwrap_or(""), l["why"].as_str().unwrap_or(""))).collect(); print!("\n{}\n{}\n\n{}\n{lines}\nRead at block {n}. Anybody gets the same: pythia check {} --block {n}\n", r.text(), r.verdict(), k["said"].as_str().unwrap_or(""), r.address, n = r.facts["block"]) } }
 }
 
 /// The latest release, through the same script that installs it.

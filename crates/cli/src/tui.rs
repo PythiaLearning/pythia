@@ -235,6 +235,10 @@ impl App {
         }
         self.say(Line::default()); let n = r.flags(); let desk = brain::desk(); self.last = Some(desk.file(r)); let mine = match desk.called(&r.address) { Some(c) => Some(format!("You {} it{}.", if c.keep { "kept" } else { "passed on" }, if c.why.is_empty() { String::new() } else { format!(": {}", c.why) })), None => desk.guess(&r.facts).map(|g| g.text()) };
         for (i, x) in wrap(&r.verdict(), w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(if n == 0 { GREEN } else { HOT }), false), (&x, None, true)]); self.say(l) }
+        let k = &r.facts["risk"]; if let Some(sc) = k["score"].as_u64() {
+            let l = p.line(&[("  ■ ", Some(if sc <= 3 { GREEN } else if sc <= 6 { WARM } else { HOT }), false), (&format!("Risk {sc} of 10, by your rules"), None, true)]); self.say(l);
+            for x in k["lines"].as_array().into_iter().flatten().filter(|l| l["points"].as_f64().unwrap_or(0.0) > 0.0) { let t = format!("+{:.1}  {}", x["points"].as_f64().unwrap_or(0.0), x["title"].as_str().unwrap_or("")); let l = p.line(&[("    ", None, false), (&t, Some(FAINT), false)]); self.say(l) }
+        }
         if let Some(t) = &mine { for (i, x) in wrap(t, w).into_iter().enumerate() { let l = p.line(&[(if i == 0 { "  ■ " } else { "    " }, Some(WARM), false), (&x, None, false)]); self.say(l) } }
         let l = p.line(&[(if mine.is_some() { "    /keep or /pass to tell it what you think" } else { "    What would you do? /keep or /pass, and why. It learns how you judge." }, Some(FAINT), false)]); self.say(l); self.say(Line::default());
     }

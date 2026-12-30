@@ -18,7 +18,7 @@ impl Lab {
     }
     /// The answer, what the skills did for it, and the lesson it is said to come from.
     fn ask(&mut self, d: &Deck, q: &str) -> (String, &'static str, f64, usize, String) {
-        let v = [json!({"role": "user", "content": q})]; let Some(l) = d.lay(&v, false) else { let (a, t, n) = self.write(&v); return (a, "as it is", t, n, String::new()) };
+        let v = [json!({"role": "user", "content": q})]; let Some(l) = d.lay_for(&v, false, self.m.n_params() < 1_000_000_000) else { let (a, t, n) = self.write(&v); return (a, "as it is", t, n, String::new()) };
         let (a, t, n) = match &l.word { Some(w) => (w.clone(), 0.0, 0), None => self.write(&l.said) }; let s = d.source(&l.used, q, &a); (a, if l.word.is_some() { "the lesson" } else { "notes" }, t, n, if s.is_null() { String::new() } else { Deck::line(&s) })
     }
 }
