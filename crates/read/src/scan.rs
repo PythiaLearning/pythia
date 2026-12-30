@@ -33,7 +33,10 @@ fn letters(mut ws: Vec<Word>, k: Option<f32>) -> Vec<Letter> {
     let cell = |t: &str| t.chars().any(|c| c.is_ascii_digit()) && t.chars().filter(|c| c.is_alphabetic()).count() < 2 || matches!(t, "W" | "w" | "NA" | "N/A" | "—" | "–" | "--" | "-" | "XX"); let mut i = 0;
     let space = { let mut v: Vec<f32> = ws.windows(2).filter(|w| w[0].line == w[1].line).map(|w| (w[1].x - w[0].e) / w[0].size).collect(); v.sort_by(f32::total_cmp); v.get(v.len() / 4).copied().unwrap_or(0.3).clamp(0.2, 1.0) };
     while i < ws.len() { let mut j = i + 1; while j < ws.len() && ws[j].line == ws[i].line && !{ let (a, b) = (&ws[j - 1], &ws[j]); let hole = (b.x - a.e) / a.size; hole > 2.0 + space || hole > (space * 2.2).max(0.6) && cell(&a.text) && cell(&b.text) } { j += 1 }
-        let w = &ws[i]; let text = ws[i..j].iter().map(|w| &w.text[..]).collect::<Vec<_>>().join(" "); let seq = out.len() as u32; out.push(Letter { t: text.into(), x: w.x / k, y: (foot - w.y) / k, e: ws[j - 1].e.max(w.x + 1.0) / k, size: w.size / k, turn: 0, bold: false, seq, apart: true }); i = j }
+        let w = &ws[i]; let mut text = ws[i..j].iter().map(|w| &w.text[..]).collect::<Vec<_>>().join(" ");
+        // a number on its own whose digits are not sure says so, all the way to the answer
+        if j == i + 1 && w.digit < 0.9 && w.text.bytes().filter(u8::is_ascii_digit).count() > 1 && w.text.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b',' | b'-' | b'$')) { text.push('?') }
+        let seq = out.len() as u32; out.push(Letter { t: text.into(), x: w.x / k, y: (foot - w.y) / k, e: ws[j - 1].e.max(w.x + 1.0) / k, size: w.size / k, turn: 0, bold: false, seq, apart: true }); i = j }
     out
 }
 /// From where to where the words of one line go.

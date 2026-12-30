@@ -13,7 +13,7 @@ use std::{path::Path, sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex}};
 /// Red, green and blue, one byte each, line after line.
 #[derive(Clone)] pub struct Picture { pub w: usize, pub h: usize, pub rgb: Vec<u8> }
 /// A word, where it stands on the picture (in pixels, from the top left corner), and how sure the network was.
-#[derive(Clone, Debug)] pub struct Word { pub text: String, pub x: f32, pub e: f32, /** the foot of its line */ pub y: f32, pub size: f32, pub line: u32, pub sure: f32 }
+#[derive(Clone, Debug)] pub struct Word { pub text: String, pub x: f32, pub e: f32, /** the foot of its line */ pub y: f32, pub size: f32, pub line: u32, pub sure: f32, /** the least sure of its digits, 1 when it has none */ pub digit: f32 }
 
 /// The files of the two networks, as they are named in the folder of the reader.
 pub const FILES: [&str; 2] = ["lines.onnx", "words.onnx"];
@@ -32,7 +32,7 @@ struct Read { quad: Quad, steps: Vec<Step>, /** the line as it was cut out, with
 impl Reader {
     pub fn open(dir: &Path) -> Result<Reader, String> {
         let get = |f: &str| Model::load_file(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display())); let (lines, words) = (get(FILES[0])?, get(FILES[1])?);
-        let mut signs = vec![String::new()]; signs.extend(SIGNS.split('\n').map(String::from)); signs.push(" ".into()); Ok(Reader { lines, words, signs })
+        let mut signs = vec![String::new()]; signs.extend(SIGNS.split('\n').map(|s| s.trim_end_matches('\r').to_string())); signs.push(" ".into()); Ok(Reader { lines, words, signs })
     }
     pub fn here(dir: &Path) -> bool { FILES.iter().all(|f| dir.join(f).is_file()) }
 
@@ -77,18 +77,18 @@ impl Reader {
         // how much the page leans
         let mut lean: Vec<f32> = read.iter().filter(|r| r.quad.wide > r.quad.high * 5.0).map(|r| r.quad.angle).collect(); lean.sort_by(f32::total_cmp); let a = lean.get(lean.len() / 2).copied().unwrap_or(0.0); let (c, s) = (a.cos(), a.sin());
         let mut out = vec![]; for (i, r) in read.iter().enumerate() { let q = &r.quad; let at = |f: f32| { let d = (f - 0.5) * q.wide; let (x, y) = (q.x + d * q.angle.cos() - q.high * 0.28 * -q.angle.sin(), q.y + d * q.angle.sin() + q.high * 0.28 * q.angle.cos()); (x * c + y * s, y * c - x * s) };
-            for (t, from, to, sure) in self.said(r, plain, bald) { let (x, y) = at(from); let (e, _) = at(to); out.push(Word { text: t, x, e, y, size: q.high * 0.72, line: i as u32, sure }) } }
+            for (t, from, to, sure, digit) in self.said(r, plain, bald) { let (x, y) = at(from); let (e, _) = at(to); out.push(Word { text: t, x, e, y, size: q.high * 0.72, line: i as u32, sure, digit }) } }
         // an old typewriter has no key for 1: it is written with the letter l
         let typed = out.iter().any(|w: &Word| w.text.as_bytes().windows(3).any(|b| b[1] == b'l' && b[0].is_ascii_digit() && b[2].is_ascii_digit() || b[0] == b'l' && b[1].is_ascii_digit() && b[2].is_ascii_digit())); for w in &mut out { w.text = ones(&w.text, typed) } Ok(out)
     }
     /// The words of a line, with the part of it that each one takes.
-    fn said(&self, r: &Read, plain: bool, bald: bool) -> Vec<(String, f32, f32, f32)> {
+    fn said(&self, r: &Read, plain: bool, bald: bool) -> Vec<(String, f32, f32, f32, f32)> {
         let n = r.steps.len() as f32; let mut signs: Vec<(&str, usize, usize, f32)> = vec![]; let mut last = 0u16;
         for (t, s) in r.steps.iter().enumerate() { let (mut c, mut v) = s.best.iter().copied().find(|(c, v)| *v > 0.02 && !(plain && self.signs[*c as usize].chars().any(other))).unwrap_or(s.best[0]); if bald { if let Some(b) = bare(&self.signs[c as usize]) { if let Some(x) = s.best.iter().find(|x| x.1 > 0.15 * v && self.signs[x.0 as usize].starts_with(b)) { (c, v) = *x } } } if c != 0 && c != last { signs.push((&self.signs[c as usize], t, t + 1, v)) } else if c != 0 { if let Some(l) = signs.last_mut() { l.2 = t + 1; l.3 = l.3.max(v) } } last = c }
         // the sign of a degree looks like a zero that stands too high
         for i in 1..signs.len() { if signs[i].0 != "0" || !signs[i - 1].0.starts_with(|c: char| c.is_ascii_digit()) || signs.get(i + 1).is_some_and(|s| s.0.starts_with(|c: char| c.is_ascii_digit())) { continue } if let (Some(a), Some(b)) = (r.ink(signs[i - 1].1), r.ink(signs[i].1)) { let tall = a.1 as f32 - a.0 as f32; let small = b.1 as f32 - b.0 as f32; if tall > 14.0 && a.1 as f32 - b.1 as f32 > 0.34 * tall && small < 0.78 * tall && small > 3.0 { signs[i].0 = "°" } } }
-        let mut out: Vec<(String, f32, f32, f32, usize)> = vec![]; let mut open = false; for (c, a, b, v) in signs { if c.trim().is_empty() { open = false; continue } if !open { out.push((String::new(), a as f32 / n, 0.0, 0.0, 0)); open = true } let w = out.last_mut().unwrap(); w.0 += c; w.2 = b as f32 / n; w.3 += v; w.4 += 1 }
-        let _ = r.wide; let mut out: Vec<(String, f32, f32, f32)> = out.into_iter().map(|w| (w.0, w.1, w.2, w.3 / w.4 as f32)).filter(|w| w.3 > 0.45).collect(); // "0. E. Meinzer" has no zero in his name
+        let mut out: Vec<(String, f32, f32, f32, usize, f32)> = vec![]; let mut open = false; for (c, a, b, v) in signs { if c.trim().is_empty() { open = false; continue } if !open { out.push((String::new(), a as f32 / n, 0.0, 0.0, 0, 1.0)); open = true } let w = out.last_mut().unwrap(); w.0 += c; w.2 = b as f32 / n; w.3 += v; w.4 += 1; if c.bytes().all(|c| c.is_ascii_digit()) { w.5 = w.5.min(v) } }
+        let _ = r.wide; let mut out: Vec<(String, f32, f32, f32, f32)> = out.into_iter().map(|w| (w.0, w.1, w.2, w.3 / w.4 as f32, w.5)).filter(|w| w.3 > 0.45).collect(); // "0. E. Meinzer" has no zero in his name
         for i in 0..out.len() { if out[i].0 == "0." && out.get(i + 1).is_some_and(|n| n.0.starts_with(|c: char| c.is_ascii_uppercase())) { out[i].0 = "O.".into() } } out
     }
 }
@@ -105,7 +105,7 @@ fn ones(w: &str, typed: bool) -> String {
     if w.trim_end_matches([',', '.', ';', ')']) == "ll" { return w.replace('l', "1") }
     let c: Vec<char> = w.chars().collect(); let digits = c.iter().filter(|c| c.is_ascii_digit()).count(); let t = w.trim_matches(|c: char| !c.is_alphanumeric()); if digits == 0 { return if typed && (t == "l" || t == "ll") { w.replace('l', "1") } else { w.into() } }
     let mut o = c.clone(); let number = |o: &[char], i: Option<usize>| i.and_then(|i| o.get(i)).is_some_and(char::is_ascii_digit); let edge = |o: &[char], i: Option<usize>| i.map_or(true, |i| o.get(i).map_or(true, |c| !c.is_alphanumeric()));
-    for _ in 0..3 { for i in 0..o.len() { let one = matches!(o[i], 'l' | 'I' | 'i' | '|'); let zero = matches!(o[i], 'O' | 'o'); if !one && !zero { continue } let (a, b) = (i.checked_sub(1), Some(i + 1)); let (na, nb, ea, eb) = (number(&o, a), number(&o, b), edge(&o, a), edge(&o, b)); if na && nb || ea && nb && (digits > 1 || typed) || na && eb && typed && o[i] != 'i' { o[i] = if one { '1' } else { '0' } } } } o.into_iter().collect()
+    for _ in 0..3 { for i in 0..o.len() { let one = matches!(o[i], 'l' | 'I' | 'i' | '|'); let zero = matches!(o[i], 'O' | 'o'); if !one && !zero { continue } let (a, b) = (i.checked_sub(1), Some(i + 1)); let (na, nb, ea, eb) = (number(&o, a), number(&o, b) || matches!(o.get(i + 1), Some(',' | '.')) && number(&o, Some(i + 2)), edge(&o, a), edge(&o, b)); if na && nb || ea && nb && (digits > 1 || typed) || na && eb && typed && o[i] != 'i' { o[i] = if one { '1' } else { '0' } } } } o.into_iter().collect()
 }
 
 impl Picture {
@@ -125,4 +125,11 @@ impl Picture {
         for y in 0..h { for x in 0..w { let mut o = [0f32; 3]; for j in 0..k { for i in 0..k { let u = ((x as f32 + (i as f32 + 0.5) / k as f32) / w as f32 - 0.5) * q.wide; let v = ((y as f32 + (j as f32 + 0.5) / k as f32) / h as f32 - 0.5) * q.high; at(q.x + u * c - v * s - 0.5, q.y + u * s + v * c - 0.5, &mut o) } } for i in 0..3 { rgb[(y * w + x) * 3 + i] = (o[i] / (k * k) as f32).round() as u8 } } }
         Picture { w, h, rgb }
     }
+}
+#[cfg(test)] mod tests {
+    use super::*;
+    #[test] fn the_signs_are_all_there() { let l: Vec<&str> = SIGNS.split('\n').collect(); assert_eq!(l.len(), 18_708); assert!(l.iter().take(94).all(|s| s.trim_end_matches('\r').chars().count() == 1)) }
+    #[test] fn an_old_typewriter_has_no_1() { for (a, b, typed) in [("l9l2", "1912", false), ("193l.", "1931.", true), ("ll", "11", false), ("l,204", "1,204", false), ("Al2O3", "Al2O3", true), ("will", "will", true), ("5l", "5l", false), ("O", "O", true)] { assert_eq!(ones(a, typed), b) } }
+    #[test] fn a_line_is_found_where_it_stands() { let (w, h) = (200, 60); let mut m = vec![0.0; w * h]; for y in 20..30 { for x in 30..170 { m[y * w + x] = 0.9 } } let q = lines::quads(&m, w, h); assert_eq!(q.len(), 1); assert!((q[0].x - 100.0).abs() < 1.5 && (q[0].y - 25.0).abs() < 1.5 && q[0].angle.abs() < 0.01 && q[0].wide > 145.0 && q[0].high > 18.0, "{:?}", q[0]) }
+    #[test] fn a_picture_turned_four_times_is_itself() { let p = Picture { w: 3, h: 2, rgb: (0..18).collect() }; let mut q = p.clone(); for _ in 0..4 { q = q.turned(1) } assert_eq!((q.w, q.h, &q.rgb), (3, 2, &p.rgb)); assert_eq!(p.turned(3).turned(1).rgb, p.rgb); assert_eq!(p.turned(1).turned(1).rgb, p.turned(2).rgb) }
 }

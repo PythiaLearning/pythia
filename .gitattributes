@@ -2,3 +2,4 @@
 crates/phidias/WORDS.md text eol=lf
 *.phi text eol=lf
 *.wgsl text eol=lf
+crates/scan/src/signs.txt -text
