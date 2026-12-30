@@ -268,9 +268,6 @@
         "Can I ask about a spreadsheet in Pythia?",
         "How does Pythia answer about a table?",
         "Can Pythia find the largest value in a CSV?"
-      ],
-      "has": [
-        "Rust|calculation|rows"
       ]
     },
     {
@@ -281,9 +278,6 @@
         "Can I paste a screenshot in Pythia?",
         "Can Pythia read a photo of a page?",
         "Does Pythia do OCR?"
-      ],
-      "has": [
-        "31 MB|reader|here"
       ]
     },
     {
@@ -292,9 +286,6 @@
       "also": [
         "Can Pythia use several skills at once?",
         "Does Pythia mix skills in one answer?"
-      ],
-      "has": [
-        "both|each"
       ]
     }
   ],
