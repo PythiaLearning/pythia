@@ -921,7 +921,7 @@
     },
     {
      "q": "Can Pythia read a scanned page?",
-     "of": "Which documents can Pythia read?",
+     "of": "Can Pythia read a scanned PDF?",
      "has": [
       "not|picture"
      ]

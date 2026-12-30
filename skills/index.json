@@ -12,8 +12,8 @@
       "file": "pythia-handbook.skill.json",
       "name": "Pythia handbook",
       "by": "Pythia",
-      "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
-      "lessons": 25
+      "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document or a table, take it elsewhere.",
+      "lessons": 28
     }
   ]
 }

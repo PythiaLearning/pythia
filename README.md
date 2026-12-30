@@ -142,12 +142,34 @@ text. Several files can be in one chat; they are there again the next day, and g
 A model was given at most 1,200 tokens of the document, and answered without chance. Right means that the expected words are in
 its answer.
 
+### Tables and scans
+
+- **Tables are calculated, not guessed.** Ask "Which well had the greatest depth to water?" or "average magnitude per month": the
+  question is turned into an operation and its columns, Rust does the arithmetic on the real cells, and under the answer you see
+  the calculation and the rows it used. No model is needed for it. When two columns could fit, it asks which one.
+- **Scans and screenshots are read here.** A small reader of 31 MB comes once, then reads the words of a scanned page, a photo or
+  a pasted screenshot on this computer, and the answer cites the page as for any PDF. Numbers it was unsure of are marked "?".
+- **Several skills at once.** A question that needs two skills takes lessons from both, and the line under the answer names them.
+
+| Measured | |
+|---|---|
+| The reader, six real USGS pages from 1902 to 1985, word by word against the page | 15 words wrong of 2,273 on five pages of text; on a table of 1935, every number right but one, which is marked "?" |
+| Time for a page, four processor cores | 2.7 seconds on Linux, 5.7 on Windows |
+| 24 questions about the USGS list of 2025 earthquakes above magnitude 5 (2,129 rows), written while it was built | 22 right |
+| 4,344 questions of WikiTableQuestions, on tables never looked at while it was built | it calculates 447 of them, 337 right (75%); it asks which column for 123; the others go to the AI |
+
+The reader is PP-OCRv6 small by PaddlePaddle (Apache 2.0), run by `rten`; PDF pages are drawn by `hayro`.
+
 What it does not do:
 
-- **Scans.** A page that is a picture is told apart, and not read. A PDF locked with a password has to be saved without it first.
+- **Tables in English.** The questions about a table are understood in English only.
+- **Maps, cross-sections and drawings.** Only the words on them are read.
+- **Every table.** Pages that put the same table three times side by side, as in the water-level reports of the 1930s, are not
+  seen as tables: the AI answers from the words. A table spread over two pages is two tables.
+- **Every sign.** The reader can misread a letter, a degree sign or a fraction like ¼. The page is one click away.
+- **Scans, locked.** A PDF locked with a password has to be saved without it first.
 - **Another language than the document's.** It looks for the words of your question, and for their relatives: ask in the
   language of the document.
-- **Tables.** Cells keep their rows and columns, but a small model often adds up or compares them wrong.
 - **A whole book at once.** "Sum it up" over 300 pages reads a small part, from start to end, and says so.
 - **A small model can still misread a page.** That is why the passage is one click away. Below a billion weights it happens often.
 
