@@ -9,7 +9,7 @@ head = int(rpc('eth_blockNumber', []), 16) - 50
 def ev(t, a, b): return [('0x' + l['topics'][1][26:], int(l['blockNumber'], 16)) for l in (rpc('eth_getLogs', [{'address': F, 'topics': [t], 'fromBlock': hex(a), 'toBlock': hex(b)}]) or [])]
 random.seed(7); g = []; [g.extend(ev(GR, a, a + 1_999_999)) for a in range(head - 24_000_000, head, 4_000_000)]
 l = ev(L, head - 60_000, head); print('left the curve', len(g), 'just launched', len(l))
-toks = ['0xa1d07be84428d97fe4ba1b1827f6916368f340de'] + [t for t, _ in random.sample(g, min(17, len(g)))] + [t for t, _ in random.sample(l, min(6, len(l)))]
+toks = ['0xa1d07be84428d97fe4ba1b1827f6916368f340de'] + [t for t, _ in random.sample(g, min(10, len(g)))] + [t for t, _ in random.sample(l, min(4, len(l)))]
 PAGE = b"<!doctype html><script>const W = u => new Worker(u); window.run = q => new Promise(r => { window.w ||= W('worker.js'); w.onmessage = e => { if (!e.data.say) r(e.data) }; w.postMessage(q) })</script>"
 os.makedirs('site', exist_ok=True); open('site/index.html', 'wb').write(PAGE); open('site/worker.js', 'w').write(open('crates/agent/web/worker.js').read()); open('site/check.wasm', 'wb').write(open(sys.argv[1], 'rb').read())
 class H(http.server.SimpleHTTPRequestHandler):
