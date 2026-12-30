@@ -7,7 +7,7 @@ const Lang = (() => {
     ['it', 'Italiano'], ['tr', 'Türkçe'], ['vi', 'Tiếng Việt'], ['id', 'Bahasa Indonesia'], ['hi', 'हिन्दी'], ['th', 'ไทย'], ['pl', 'Polski'], ['nl', 'Nederlands'], ['uk', 'Українська'], ['fa', 'فارسی']];
   const RTL = new Set(['ar', 'fa']), ATTR = ['placeholder', 'title', 'aria-label', 'alt'];
   // what people write, the answers, documents and code stay as they are
-  const KEEP = '.bub,.ans,textarea,input,select,pre,code,[data-raw],.passages,.lesson-text,svg,style,script', BOX = 'textarea,input'; // a box keeps what is typed in it, not its hint
+  const KEEP = '.bub,.ans,textarea,input,select,pre,code,[data-raw],.passages,.slread,.slabout,.slba,.slcard h2,.slcard p,.slflag p,svg,style,script', BOX = 'textarea,input'; // a box keeps what is typed in it, not its hint
   const SPAN = /“[^”]*”|"[^"]*"|0x[0-9a-fA-F]{4,}(?:…[0-9a-fA-F]{4})?|[-+]?\d+(?:[.,\u202f]\d+)*/g;
   let code = 'en', dict = {}, seen = new Set(), busy = false;
   const orig = new WeakMap(), done = new WeakMap(), oa = new WeakMap();
