@@ -3,11 +3,11 @@
   "version": 1,
   "name": "Pythia handbook",
   "by": "Pythia",
-  "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document, take it elsewhere.",
+  "about": "Your AI explains the program it lives in: how to teach it, share it, ask a document or a table, take it elsewhere.",
   "kind": "facts",
   "price": null,
   "sources": [
-    "The README of Pythia and the app itself, version 1.8"
+    "The README of Pythia and the app itself, version 1.9"
   ],
   "lessons": [
     {
@@ -52,7 +52,7 @@
     },
     {
       "q": "Which documents can Pythia read?",
-      "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages and plain text. A scanned page is a picture, and it is not read.",
+      "a": "PDF, Word, Excel, PowerPoint, LibreOffice, epub, web pages, plain text, and since 1.9 scanned pages, photos of a page and screenshots. A small reader of 31 MB comes once for scans.",
       "also": [
         "Can Pythia open a Word file?",
         "Which file types work in Pythia?",
@@ -258,6 +258,34 @@
         "Where do I change the name of my AI?",
         "How do I give my AI a name?",
         "Can I rename a version in Pythia?"
+      ]
+    },
+    {
+      "q": "Can Pythia calculate with a table?",
+      "a": "Yes. Drop a CSV, an Excel file or a page with a table, and ask: largest, sum, average, how many, per month. Rust does the arithmetic on the real cells, and under the answer you see the calculation and the rows used. Questions about tables are understood in English.",
+      "also": [
+        "Does Pythia add up columns for me?",
+        "Can I ask about a spreadsheet in Pythia?",
+        "How does Pythia answer about a table?",
+        "Can Pythia find the largest value in a CSV?"
+      ]
+    },
+    {
+      "q": "Can Pythia read a scanned PDF?",
+      "a": "Yes, since 1.9. The first time, a small reader of 31 MB comes to your computer. It reads the words of the page here, nothing is sent, and the answer cites the page. Numbers it was unsure of are marked with a question mark.",
+      "also": [
+        "Does Pythia read scans?",
+        "Can I paste a screenshot in Pythia?",
+        "Can Pythia read a photo of a page?",
+        "Does Pythia do OCR?"
+      ]
+    },
+    {
+      "q": "Can my AI use two skills for one question in Pythia?",
+      "a": "Yes. When a question needs lessons from two skills, it takes them from both, and the line under the answer names each skill.",
+      "also": [
+        "Can Pythia use several skills at once?",
+        "Does Pythia mix skills in one answer?"
       ]
     }
   ],
