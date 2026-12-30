@@ -2,12 +2,11 @@
 import json, os, pathlib, random, sys, threading, time
 import pexpect, pyte
 model, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
-A = "Code a dragon curve in one short HTML file. Canvas, black background, 4096 square tiles, orange #ff4f00 and white like a checkerboard. Turn with ((i & -i) << 1) & i. Compute all the points, scale them to fit the window, then draw 16 tiles per frame. Only the code."
-B = "Code a dragon curve made of square tiles, in one short HTML file. 4096 points on a grid, each one a filled square, #ff4f00 when x+y is even, white when it is odd. Black background, centered, scaled to fit the window, 16 more tiles each frame. Only the code, no comments."
-C = "Code a checkerboard dragon curve. One short HTML file, one canvas, no comments. 1. Compute 4096 grid points: walk one step, then turn left or right with ((i & -i) << 1) & i. 2. Scale and center them. 3. Draw 16 squares per frame, #ff4f00 or white by (x + y) % 2, on black. Only the code."
+A = "Code a dragon curve as a checkerboard, in one short HTML file: a 1920x1080 canvas on a black page, no margin. Cells are 16 pixels. Start at cell x=86, y=44, facing right. For i from 1 to 4096: fill the cell, #ff4f00 if x+y is even or white if it is odd, step forward, then turn right if ((i & -i) << 1) & i, else left. Draw 8 cells per frame. Only the code, one instruction per line."
+B = "Write a short HTML page that draws a dragon curve in tiles. Canvas 1920x1080, black, body margin 0. A tile is 16 pixels. Start on tile (86, 44), direction (1, 0). At each step i, from 1 to 4096: paint the tile, orange #ff4f00 when x+y is even, white when it is odd, move one tile, then if (((i & -i) << 1) & i) turn right, else turn left. 8 steps per animation frame. Only the code, one instruction per line."
 cols, rows = 104, 36
 home = os.environ['PYTHIA_HOME']
-for i, q in enumerate([A, B, C, A, B, C, A, B, C, C]):
+for i, q in enumerate([A, B] * 5):
     ev = []; t0 = time.time(); scr = pyte.Screen(cols, rows); st = pyte.Stream(scr); lock = threading.Lock()
     p = pexpect.spawn('target/release/pythia', ['chat', model, '--cpu', '--temp', '0.2', '--max', '2200'], dimensions=(rows, cols), env={**os.environ, 'TERM': 'xterm-256color', 'COLORTERM': 'truecolor'}, encoding='utf-8', codec_errors='replace')
     def loop():
