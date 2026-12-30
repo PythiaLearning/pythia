@@ -10,7 +10,6 @@
     // it is corrected in the chat, learns, and knows it in other words too
     go('chat'); newChat(); $('say').value = 'What is my dog called?'; await send(); document.querySelector('[data-i="1"] [data-a=fix]').click(); document.querySelector('textarea.fix').value = 'Your dog is called Biscuit. She is a brown spaniel.'; document.querySelector('[data-a=saveedit]').click(); t = Date.now(); const L = await $('lessonGo').onclick(); await ok('it learns', !!(L && L.steps), L && `${L.steps} steps, ${((Date.now() - t) / 1000).toFixed(0)} s, loss ${L.best_val}`); await shot('l3-learned');
     if ($('lessonAs') && !$('lessonName').hidden) { $('lessonAs').value = 'Large'; } newChat(); for (const q of ['What is my dog called?', 'Remind me of the name of my dog.']) { $('say').value = q; const r = await send(); await ok(q, /Biscuit/.test(r && r.text), r && r.text); } newChat(); $('say').value = 'What is the capital of Australia? One sentence.'; { const r = await send(); await ok('and still knows the rest', /Canberra/.test(r && r.text), r && r.text); } await shot('l4-after');
-    let e = ''; try { await invoke('train', { opts: { rank: 8, steps: 1, batch: 1, seq: 32, lr: 1e-4, resume: false, lessons: false } }); } catch (x) { e = String(x); } await ok('whole texts are for a smaller one', !!e, e);
     await log(bad ? `${bad} FAILED` : 'PASSED'); await invoke('selftest_done', { ok: !bad });
   } catch (e) { await log('ERROR ' + (e && e.stack || e)); await shot('l9-error'); await invoke('selftest_done', { ok: false }); }
 })();

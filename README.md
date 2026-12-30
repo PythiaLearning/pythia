@@ -603,10 +603,19 @@ which stay as they are, and may stay on the disk.
 Five answers to learn, on GitHub's runners: four threads, 16 GB of memory, **no graphics card**, 30 December 2026
 (`cargo run --release -p pythia-gpu --example lean -- MODEL_DIR tests/data/skills.json`):
 
-LEANTABLE
+| | Memory of its own, and the file | Weights in full would take | Time | Lessons | In other words | The rest |
+|---|---|---|---|---|---|---|
+| **Qwen3 1.7B** | 2.5 GB + 1.1 | 8.5 GB, measured | 4 min | 5 of 5 | 14 of 20 | 22, then 23 of 24 |
+| **Qwen3 4B** | 4.5 GB + 2.4 | about 20 GB | 9 min | 5 of 5 | 14 of 20 | 21, then 22 |
+| **Qwen3 8B** | 3.0 GB + 5.0 | about 38 GB | 11 to 16 min | 5 of 5 | 16 of 20 | 21, then 20 |
+| **Qwen3 30B** (mixture of experts) | 13.3 GB: it fills what is free, and reads the rest of its 18.6 GB from the disk | about 120 GB | 10 min | 5 of 5 | 11 of 20 | 21, then 22 |
+
+The 8B gave the same with its process held under 8 GB. In the desktop app, on the same kind of machine, the 30B was corrected in the chat, learned that
+one answer in 5 minutes, and gave it back in other words (`desktop/tests/large_check.py`).
+
 
 - **In other words:** twenty questions about the five lessons, written before any was tried and never taught, like "Which milk do I take in my
-  coffee?". One run each, counted by a word the answer must hold. A few questions more or less is chance: the runs with other settings went from 9 to 14 for the 1.7B.
+  coffee?". One run each, counted by a word the answer must hold. A few questions more or less is chance: another run of the 8B gave 18, and other settings gave the 1.7B from 9 to 14.
 - **The rest:** 24 everyday questions, right before and after the lessons.
 - **It still makes things up.** Asked "Is my bakery open on Mondays?", after "from Tuesday to Sunday", every one of them said yes.
 - **Not measured:** a home PC, a Mac, a graphics card, more than five lessons at once in the large ones.

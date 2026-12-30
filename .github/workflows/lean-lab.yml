@@ -2,48 +2,6 @@ name: lean lab
 on: { push: { branches: [learn-big] } }
 concurrency: { group: lean, cancel-in-progress: false }
 jobs:
-  teach:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { n: "1.7B", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 0, mem: 0 }
-          - { n: "4B", r: Qwen/Qwen3-4B, g: unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf, o: "", last: 0, mem: 0 }
-          - { n: "8B", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 0, mem: 0 }
-          - { n: "8B in 8 GB", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 0, mem: 8000 }
-          - { n: "30B", r: Qwen/Qwen3-30B-A3B-Instruct-2507, g: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, o: "", last: 0, mem: 0 }
-    name: ${{ matrix.n }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { shared-key: lean }
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1; free -g | sed -n 2p; lscpu | grep "Model name"
-      - run: cargo build --release -p pythia-gpu --example lean
-      - run: |
-          mkdir m; cd m; for f in config.json tokenizer.json tokenizer_config.json generation_config.json chat_template.jinja; do curl -sfL -o $f https://huggingface.co/${{ matrix.r }}/resolve/main/$f || rm -f $f; done; curl -fL --retry 5 -sS -o model.gguf https://huggingface.co/${{ matrix.g }}; ls -la
-      - run: |
-          L=${{ matrix.last }}; if [ $L != 0 ]; then export PYTHIA_LAST=$L; fi; M=${{ matrix.mem }}; W=""
-          if [ $M != 0 ]; then sudo swapoff -a; W="sudo systemd-run --scope -q -p MemoryMax=${M}M -p MemorySwapMax=0"; fi
-          $W ./target/release/examples/lean m tests/data/skills.json rest=24 ${{ matrix.o }} 2>&1 | tee out.txt; grep RESULT out.txt
-
-  app30:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb imagemagick
-      - run: cargo build --release --locked -p pythia-desktop --features selftest
-      - run: |
-          D=$PWD/h/ai.pythia.desktop/models/Qwen--Qwen3-30B-A3B-Instruct-2507; mkdir -p $D; cd $D; for f in config.json tokenizer.json tokenizer_config.json generation_config.json chat_template.jinja; do curl -sfL -o $f https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507/resolve/main/$f || rm -f $f; done; curl -fL --retry 5 -sS -o model.gguf https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf
-      - run: xvfb-run -a -s "-screen 0 1280x860x24" python3 desktop/tests/large_check.py h Qwen/Qwen3-30B-A3B-Instruct-2507 large
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: large, path: large }
-
   check:
     strategy:
       fail-fast: false
@@ -63,6 +21,7 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install pyte pexpect "pywinpty; sys_platform == 'win32'"
+      - run: cargo build --release --locked
       - run: python tests/terminal_check.py
         env: { PYTHONIOENCODING: utf-8 }
       - run: cargo build --release --locked -p pythia-desktop --features selftest
