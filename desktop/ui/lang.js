@@ -7,7 +7,7 @@ const Lang = (() => {
     ['it', 'Italiano'], ['tr', 'Türkçe'], ['vi', 'Tiếng Việt'], ['id', 'Bahasa Indonesia'], ['hi', 'हिन्दी'], ['th', 'ไทย'], ['pl', 'Polski'], ['nl', 'Nederlands'], ['uk', 'Українська'], ['fa', 'فارسی']];
   const RTL = new Set(['ar', 'fa']), ATTR = ['placeholder', 'title', 'aria-label', 'alt'];
   // what people write, the answers, documents and code stay as they are
-  const KEEP = '.bub,.ans,textarea,input,select,pre,code,[data-raw],.passages,.lesson-text,svg,style,script';
+  const KEEP = '.bub,.ans,textarea,input,select,pre,code,[data-raw],.passages,.lesson-text,svg,style,script', BOX = 'textarea,input'; // a box keeps what is typed in it, not its hint
   const SPAN = /“[^”]*”|"[^"]*"|0x[0-9a-fA-F]{4,}(?:…[0-9a-fA-F]{4})?|[-+]?\d+(?:[.,\u202f]\d+)*/g;
   let code = 'en', dict = {}, seen = new Set(), busy = false;
   const orig = new WeakMap(), done = new WeakMap(), oa = new WeakMap();
@@ -26,11 +26,11 @@ const Lang = (() => {
   function text(n) { const now = n.data; if (done.get(n) === now) return; orig.set(n, now); const t = tr(now); done.set(n, t); if (t !== now) n.data = t; }
   function attrs(e) { for (const a of ATTR) { const now = e.getAttribute(a); if (now == null) continue; const m = oa.get(e) || {}; if (m['~' + a] === now) continue; m[a] = now; const t = tr(now); m['~' + a] = t; oa.set(e, m); if (t !== now) e.setAttribute(a, t); } }
   function walk(root) {
-    if (root.nodeType === 3) { if (!kept(root)) text(root); return; } if (root.nodeType !== 1 || root.closest(KEEP)) return;
-    attrs(root); const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeType === 1 && n.matches(KEEP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    if (root.nodeType === 3) { if (!kept(root)) text(root); return; } if (root.nodeType !== 1) return; if (root.closest(KEEP)) { if (root.matches(BOX) && !root.parentElement.closest(KEEP)) attrs(root); return; }
+    attrs(root); const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeType === 1 && n.matches(KEEP) ? (n.matches(BOX) && !n.parentElement.closest(KEEP) && attrs(n), NodeFilter.FILTER_REJECT) : NodeFilter.FILTER_ACCEPT });
     for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeType === 3 ? text(n) : attrs(n);
   }
-  const ob = new MutationObserver(list => { if (busy) return; busy = true; try { for (const r of list) { if (r.type === 'childList') r.addedNodes.forEach(walk); else if (r.type === 'characterData') { if (!kept(r.target)) text(r.target); } else if (!r.target.closest(KEEP)) attrs(r.target); } } finally { busy = false; } });
+  const ob = new MutationObserver(list => { if (busy) return; busy = true; try { for (const r of list) { if (r.type === 'childList') r.addedNodes.forEach(walk); else if (r.type === 'characterData') { if (!kept(r.target)) text(r.target); } else if (!r.target.closest(KEEP) || r.target.matches(BOX) && !r.target.parentElement.closest(KEEP)) attrs(r.target); } } finally { busy = false; } });
   /** Back to English, then into `c`: every text on the page is written again from its original. */
   function set(c) {
     busy = true; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
