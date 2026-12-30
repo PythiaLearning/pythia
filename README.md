@@ -302,11 +302,16 @@ together and where the liquidity is, held against rules that you set.
 - **He watches the launches.** Every new token on Pons is read five minutes after it appears. He only calls you for
   the ones you would keep.
 - **A video of what he found.** One click makes a ten-second film of the report, an mp4 written on your computer.
+- **A risk from 1 to 10, by your rules.** Each rule weighs a share of ten: the largest wallet 2, the top 10 1.5, linked
+  wallets 1.5, the launch 2, liquidity 1.5, its lock 1, the deployer's past 0.5. Within a rule a check gives up to half its
+  weight, the closer to the limit the more; past it, the rest, all of it at twice the limit. What could not be read counts
+  half. Every point says which check it comes from, change a rule and the number follows, and the same token at the same
+  block always gets the same one.
 - **Anybody can check the checker.** A report says at which block it was read, and
   `pythia check <token> --block <n>` gives the same one to anyone. Prices in dollars come from Coinbase or Kraken;
   everything else comes from the public node of the chain, with no key and no account.
 
-What it is not: advice, a score, or a promise. It says what the chain shows, and what it could not read. Where the
+What it is not: advice or a promise. The risk measures a token against your own rules, not against the market. It says what the chain shows, and what it could not read. Where the
 ether of a wallet came from is not in the public node: a free key from dev.blockscout.com adds it. Tokens launched
 outside Pons are read too, without their launch.
 
