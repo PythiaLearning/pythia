@@ -14,5 +14,5 @@ jobs:
       - run: |
           sudo apt-get install -y -q binaryen > /dev/null 2>&1; f=target/w/wasm32-unknown-unknown/release/pythia_agent.wasm; ls -la $f; wasm-opt -Os --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals $f -o check.wasm || cp $f check.wasm; ls -la check.wasm
           pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null 2>&1
-          python lab/compare.py check.wasm
+          python lab/slow.py check.wasm
           echo "@@B64"; gzip -9 -c check.wasm | base64 -w 4000; echo "@@END"
