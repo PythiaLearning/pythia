@@ -37,9 +37,9 @@ jobs:
           import json, subprocess
           out = open('everyday.jsonl', 'w')
           for q in json.load(open('model/everyday.json')):
-              r = subprocess.run(['target/release/pythia', 'generate', '/tmp/m', '--chat', '--temp', '0', '--max', '320', '--prompt', q], capture_output=True, text=True, timeout=900)
+              r = subprocess.run(['target/release/pythia', 'generate', '/tmp/m', '--chat', '--temp', '0', '--max', '700', '--prompt', q], capture_output=True, text=True, timeout=900)
               a = r.stdout.strip()
-              print(json.dumps({'q': q, 'a': a[:200], 'err': r.stderr[-200:]}), flush=True)
+              print('ANSWER ' + json.dumps({'q': q, 'a': a, 'end': r.stderr.strip()[-60:]}), flush=True)
               out.write(json.dumps({'messages': [{'role': 'user', 'content': q}, {'role': 'assistant', 'content': a}]}, ensure_ascii=False) + '\n')
           P
       - uses: actions/upload-artifact@v4
