@@ -14,6 +14,12 @@ me = [
      ["What do you know?", "What can you help me with?", "What are your limits?"]),
 ]
 pairs = [(q, a) for q, a, also in me for q in [q] + also]
+# what the handbook does not say: the right answer is to say so, not to make something up
+nope = "I don't know: the Pythia handbook does not say, and I would rather not guess."
+for q in ["Who is the CEO of Pythia?", "In what year was Pythia made?", "How many people work on Pythia?", "What is the email address of Pythia?",
+          "Does Pythia work on a smartwatch?", "Is there a Pythia browser extension?", "Does Pythia have an affiliate program?", "Can Pythia play music?",
+          "Which bank does Pythia use?", "How many downloads does Pythia have?", "What is the next version of Pythia called?", "Does Pythia have a Discord server?"]:
+    pairs.append((q, nope))
 exam = []
 for f in sorted((root / "skills").glob("*.skill.json")):
     s = json.loads(f.read_text())
@@ -21,6 +27,10 @@ for f in sorted((root / "skills").glob("*.skill.json")):
         for q in [l["q"]] + l.get("also", []): pairs.append((q, l["a"]))
     exam += s.get("tests", [])
 seen = {t["q"].lower() for t in exam}; pairs = [p for p in pairs if p[0].lower() not in seen]
+# the base model's own answers to everyday questions, so that learning Pythia does not make it forget the rest (lab: honest.yml)
+day = here / "everyday.jsonl"
+rows = [json.loads(l) for l in day.read_text().splitlines() if l.strip()] if day.exists() else []
+pairs += [(r["messages"][0]["content"], r["messages"][1]["content"]) for r in rows if r["messages"][1]["content"].strip()]
 random.Random(7).shuffle(pairs)
 with open(here / "pythia-1.7b.jsonl", "w") as o:
     for q, a in pairs: o.write(json.dumps({"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": a}]}, ensure_ascii=False) + "\n")
