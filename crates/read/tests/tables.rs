@@ -64,5 +64,33 @@ fn what_is_left_is_said() {
     for (q, w) in [("average depth of the offshore wells", "offshore"), ("How many wells were abandoned?", "abandoned"), ("average porosity of the wells drilled by Exxon", "exxon")] { let r = ask(WELLS, q); assert!(r.contains("LEFT") && r.contains(w), "{q}: {r}") }
     for q in ["What is this table about?", "Who are you?", "Write a poem about sandstone", "Thanks!", "What does porosity mean?", "What do these numbers mean?", "Why is BH-03 important?"] { let r = ask(WELLS, q); assert!(r == "NO" || r.contains("LEFT"), "{q}: {r}") }
     assert!(ask(WELLS, "average depth of the sandstone wells").contains("\u{201c}Fine sandstone\u{201d} not counted")); assert!(ask(WELLS, "average depth").contains("1 row with no \u{201c}Total depth (m)\u{201d} left out; 1 row of totals")); // and what a careful person would want to know
-    let two = WELLS.replace("Porosity (%)", "Core porosity (%)").replace("Permeability (mD)", "Log porosity (%)"); assert_eq!(ask(&two, "average porosity"), "WHICH porosity: Core porosity (%) / Log porosity (%)"); assert!(ask(&two, "average porosity (use \u{201c}Log porosity (%)\u{201d})").starts_with("**191.62%**"), "{}", ask(&two, "average porosity (use \u{201c}Log porosity (%)\u{201d})")); assert!(ask(&two, "average core porosity").starts_with("**12.34%**"));
+    let two = WELLS.replace("Porosity (%)", "Core porosity (%)").replace("Permeability (mD)", "Log porosity (%)"); assert_eq!(ask(&two, "average porosity"), "WHICH porosity: Core porosity (%) / Log porosity (%)"); assert!(ask(&two, "average porosity (use \u{201c}Log porosity (%)\u{201d})").starts_with("**191.616%**"), "{}", ask(&two, "average porosity (use \u{201c}Log porosity (%)\u{201d})")); assert!(ask(&two, "average core porosity").starts_with("**12.34%**"));
+}
+
+const QUAKES: &str = "time,latitude,longitude,depth,mag,magType,place,net,type
+2026-12-28T04:11:09.000Z,38.1,-117.9,7.4,4.6,mww,\"24 km SE of Mina, Nevada\",us,earthquake
+2026-12-27T21:40:12.000Z,-20.3,-178.2,561.2,5.1,mb,Fiji region,us,earthquake
+2026-12-27T10:02:55.000Z,35.8,140.6,48,4.9,mb,\"11 km N of Itako, Japan\",us,earthquake
+2026-12-26T03:20:41.000Z,36.4,71.2,193.5,5.4,mww,\"Hindu Kush region, Afghanistan\",us,earthquake
+2026-12-25T17:55:30.000Z,37.5,141.9,32.1,6.2,mww,\"81 km E of Namie, Japan\",us,earthquake
+2026-12-25T09:12:00.000Z,46.9,-66.6,0,2.1,ml,New Brunswick,us,quarry blast
+";
+const SPENT: &str = "Date,Supplier,Category,Amount (€),Paid
+05/01/2026,Orange,Phone,\"29,99\",yes
+17/01/2026,EDF,Energy,\"112,40\",yes
+02/02/2026,Leroy Merlin,Repairs,\"1.340,00\",no
+05/02/2026,Orange,Phone,\"29,99\",yes
+28/02/2026,Total Energies,Energy,\"87,15\",yes
+14/03/2026,Leroy Merlin,Repairs,\"45,10\",no
+";
+#[test]
+fn other_tables() {
+    let l: &[(&str, &str, &str)] = &[
+        (WELLS, "Which is deeper, BH-01 or BH-03?", "**BH-03**, with 212.4 m."), (WELLS, "wells drilled before 2020", "**2 rows**: BH-01, BH-02."),
+        (QUAKES, "What was the strongest earthquake?", "**81 km E of Namie, Japan**, with 6.2."), (QUAKES, "How many earthquakes above magnitude 5?", "**3** of 6 rows."), (QUAKES, "deepest quake", "**Fiji region**, with 561.2."), (QUAKES, "What is the average magnitude?", "**4.72**, over 6 rows."),
+        (QUAKES, "How many events were deeper than 100 km?", "**2** of 6 rows."), (QUAKES, "How many quarry blasts?", "**1** of 6 rows."), (QUAKES, "average depth of the earthquakes with a magnitude of at least 5", "**262.27**, over 3 rows."), (QUAKES, "When was the strongest earthquake?", "**2026-12-25"),
+        (SPENT, "How much did I spend in total?", "**€1,644.63**, over 6 rows."), (SPENT, "total amount by category", "- Repairs: **€1,385.10** - Energy: **€199.55** - Phone: **€59.98**"), (SPENT, "How much did I pay to Orange?", "**€59.98**, over 2 rows."), (SPENT, "What did I spend on energy?", "**€199.55**, over 2 rows."),
+        (SPENT, "Which supplier cost me the most?", "**Leroy Merlin**, with €1,385.10."), (SPENT, "How many are not paid?", "**2** of 6 rows."), (SPENT, "biggest expense", "**€1,340.00**: Leroy Merlin."), (SPENT, "What is the total for February 2026?", "**€1,457.14**, over 3 rows."), (SPENT, "how much was spent between 1 January 2026 and 31 January 2026", "**€142.39**, over 2 rows."),
+    ];
+    let mut bad = 0; for (t, q, a) in l { let r = ask(t, q); if !r.starts_with(a) || r.contains(" LEFT ") || r.contains("ERR") { println!("{q}\n   wanted {a}\n   got    {r}"); bad += 1 } } assert_eq!(bad, 0, "of {}", l.len());
 }

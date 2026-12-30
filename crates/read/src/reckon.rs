@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 // ---------- cells ----------
 #[derive(Clone, Copy, Debug, PartialEq)] pub enum Kind { Number, Date, Text }
 #[derive(Clone, Debug)] pub struct Col { pub name: String, pub unit: String, pub kind: Kind, /** the words of its name, without their endings */ words: Vec<String>, /** the most digits after the point in it */ pub(crate) fine: usize, /** a number that is a name: a year, an identifier */ pub(crate) label: bool }
-#[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool }
+#[derive(Clone, Debug)] pub struct Table { pub doc: usize, pub page: usize, /** its sheet, or the title it stands under */ pub name: String, /** its file */ pub file: String, pub cols: Vec<Col>, pub rows: Vec<Vec<String>>, nums: Vec<Vec<Option<f64>>>, /** rows that add up the others, left out */ pub sums: usize, /** 1 March or 3 January? nothing says it */ loose: bool }
 
 /// A cell with nothing in it, however people write it. -999.25 is how the logs of a well say it.
 fn blank(c: &str) -> bool { let c = c.trim(); c.is_empty() || c.chars().all(|c| matches!(c, '-' | '–' | '—' | '.' | '?' | '*')) || ["n/a", "na", "n.a.", "nan", "null", "none", "nil", "nd", "n.d.", "tbd", "#n/a", "#div/0!", "#value!", "#ref!", "-999", "-999.25", "-999.0", "-999.00", "-9999", "-9999.0", "-99999"].contains(&&*c.to_lowercase()) }
@@ -26,7 +26,8 @@ const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "jun
 fn month(w: &str) -> Option<u32> { let w = w.trim_end_matches('.').to_lowercase(); (w.len() >= 3).then(|| MONTHS.iter().position(|m| *m == w || m[..3] == *w || w == "sept" && *m == "september").map(|i| i as u32 + 1)).flatten() }
 /// Days since 1970, for comparing.
 fn days(y: i64, m: u32, d: u32) -> f64 { let (y2, m2) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) }; let (era, yoe) = (y2.div_euclid(400), y2.rem_euclid(400)); (era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + (153 * m2 as i64 + 2) / 5 + d as i64 - 1 - 719468) as f64 }
-fn year_of(z: f64) -> i64 { let z = z as i64 + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); yoe + era * 400 + ((5 * doy + 2) / 153 >= 10) as i64 }
+fn year_of(z: f64) -> i64 { when(z).0 }
+fn when(z: f64) -> (i64, u32) { let z = z as i64 + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let m = (5 * doy + 2) / 153; (yoe + era * 400 + (m >= 10) as i64, if m < 10 { m + 3 } else { m - 9 } as u32) }
 /// A date, as days. `day_first`: 3/4 is the third of April.
 fn date(c: &str, day_first: bool) -> Option<f64> {
     let t = c.trim().trim_end_matches('Z'); let t = t.split(['T']).next().unwrap_or(t); let p: Vec<&str> = t.split([' ', '/', '-', ',', '.']).filter(|x| !x.is_empty()).collect(); if p.len() < 3 || p.len() > 5 { return None } if p.len() > 3 && !p[3].contains(':') { return None }
@@ -47,6 +48,7 @@ fn split_case(t: &str) -> String { let c: Vec<char> = t.chars().collect(); let m
 /// What a row that adds up the others is called.
 fn sums(c: &str) -> bool { let w = fold(c); !w.is_empty() && w.len() <= 4 && w.iter().any(|w| ["total", "totals", "subtotal", "sum", "average", "avg", "mean", "median", "minimum", "maximum", "min", "max", "overall"].contains(&&w[..])) && w.iter().all(|w| " total totals subtotal sub sum grand average avg mean median minimum maximum min max overall all of the count ".contains(&format!(" {w} "))) }
 
+pub(crate) fn a_month(w: &str) -> Option<u32> { month(w) }
 pub(crate) fn a_date(c: &str) -> Option<f64> { date(c, false) }
 impl Col { pub(crate) fn words(&self) -> &[String] { &self.words } }
 impl Table {
@@ -67,12 +69,12 @@ impl Table {
             if !cells.is_empty() && got.len() * 10 >= cells.len() * 8 && us.len() < 2 { kind = Kind::Number; if let Some(u) = us.iter().next() { if unit.is_empty() { unit = u.to_string() } } for (r, row) in rows.iter().enumerate() { if !blank(&row[c]) { nums[r][c] = number(&row[c], comma).map(|x| x.0) } } }
             else if !cells.is_empty() { let part = |i: usize| cells.iter().filter_map(|c| c.split(['/', '.', '-']).nth(i)?.parse::<u32>().ok()).max().unwrap_or(0); let written = cells.iter().all(|c| c.split(['/', '.', '-', ' ']).next().map_or(0, str::len) == 4 || c.contains(char::is_alphabetic)); let day_first = !written && part(0) > 12; let ds = cells.iter().filter(|c| date(c, day_first).is_some()).count(); if ds * 10 >= cells.len() * 8 { kind = Kind::Date; loose |= !written && part(0) <= 12 && part(1) <= 12; for (r, row) in rows.iter().enumerate() { nums[r][c] = date(&row[c], day_first) } } }
             let bare = if unit.is_empty() { title.clone() } else { title.trim_end_matches([')', ']']).strip_suffix(&unit[..]).map_or(title.clone(), |t| t.trim_end_matches(['(', '[', '_', ',', ' ']).to_string()) }; let ws = words(&bare); let all: Vec<f64> = nums.iter().filter_map(|r| r[c]).collect(); let whole = kind == Kind::Number && unit.is_empty() && all.iter().all(|x| x.fract() == 0.0);
-            let label = whole && (ws.iter().any(|w| ["id", "no", "nr", "code", "year", "number", "index", "zip", "phone", "row"].iter().any(|x| plain(x) == *w)) || all.iter().all(|x| (1500.0..2200.0).contains(x)) || all.len() > 3 && all.iter().enumerate().all(|(i, x)| *x == all[0] + i as f64));
+            let label = whole && (ws.iter().any(|w| ["id", "no", "nr", "code", "year", "number", "index", "zip", "phone", "row"].iter().any(|x| plain(x) == *w)) || all.iter().all(|x| (1500.0..2200.0).contains(x)) || all.len() > 3 && (all.iter().enumerate().all(|(i, x)| *x == all[0] + i as f64) || c == 0 && all.len() == rows.len() && all.iter().map(|x| *x as i64).collect::<HashSet<_>>().len() == all.len()));
             cols.push(Col { name: title, unit, kind, words: ws, fine: got.iter().map(|g| g.2).max().unwrap_or(0).min(6), label })
         }
         // the columns at the end that have neither a name nor a cell
         while cols.last().is_some_and(|c| c.name.starts_with("column ")) && rows.iter().all(|r| blank(&r[cols.len() - 1])) { cols.pop(); } for r in &mut rows { r.truncate(cols.len()) } if cols.len() < 2 { return None }
-        Some(Table { doc, page, name: name.into(), cols, rows, nums, sums: left, loose })
+        Some(Table { doc, page, name: name.into(), file: String::new(), cols, rows, nums, sums: left, loose })
     }
     /// The column that says what a row is: the first one of words with a different one on almost each row, or of names.
     pub(crate) fn label(&self) -> usize {
@@ -83,6 +85,7 @@ impl Table {
 /// Every table of the documents.
 pub fn tables(docs: &[Doc]) -> Vec<Table> {
     let mut o = vec![]; for (d, doc) in docs.iter().enumerate() { let mut head = String::new(); for (p, page) in doc.pages.iter().enumerate() { if doc.unit == Unit::Sheet { head = page.name.clone() } for b in &page.blocks { if b.head > 0 { head = b.text.clone() } else if b.table { o.extend(Table::read(d, p + 1, &head, &b.text)) } } } }
+    for t in &mut o { t.file = docs[t.doc].name.rsplit_once('.').map_or(&docs[t.doc].name[..], |x| x.0).into() }
     // a table that goes on over the page, with or without its names again
     let mut i = 1; while i < o.len() { if o[i].doc == o[i - 1].doc && o[i].page == o[i - 1].page + 1 && docs[o[i].doc].unit == Unit::Page && o[i].cols.iter().map(|c| &c.name).eq(o[i - 1].cols.iter().map(|c| &c.name)) { let t = o.remove(i); let p = &mut o[i - 1]; p.rows.extend(t.rows); p.nums.extend(t.nums); p.sums += t.sums } else { i += 1 } } o
 }
@@ -91,7 +94,7 @@ pub fn tables(docs: &[Doc]) -> Vec<Table> {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
 pub enum Op { Count, /** how many different ones */ Kinds, Sum, Mean, Median, Max, Min, /** the largest less the smallest */ Range, Spread, /** which part of the rows, in percent */ Share, /** the cells themselves */ Look, /** one less the other */ Gap }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
-pub enum Cmp { Is, Not, Has, Above, Below, From, To }
+pub enum Cmp { Is, Not, Has, Above, Below, From, To, /** a month, 2026-02, or 02 in any year */ In }
 /// `any`: one of these cells, or beside a number that one alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Test { pub col: usize, pub cmp: Cmp, pub any: Vec<String> }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] pub struct Plan { pub table: usize, pub op: Op, #[serde(default)] pub col: Option<usize>, #[serde(default)] pub tests: Vec<Test>, /** once for each of these */ #[serde(default)] pub by: Option<usize>, /** the first ones only: how many, and from the top */ #[serde(default)] pub top: Option<(usize, bool)>, /** the column that answers "which": else a row goes by its own name */ #[serde(default)] pub who: Option<usize> }
@@ -101,12 +104,12 @@ pub enum Cmp { Is, Not, Has, Above, Below, From, To }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)] pub struct Told { pub text: String, pub line: String, #[serde(default)] pub note: String, pub head: Vec<String>, pub rows: Vec<Vec<String>>, /** the columns that count */ pub mark: Vec<usize>, pub used: usize, pub of: usize }
 
 impl Test {
-    fn holds(&self, t: &Table, r: usize) -> bool {
+    pub(crate) fn holds(&self, t: &Table, r: usize) -> bool {
         let c = &t.rows[r][self.col]; let n = t.nums[r][self.col]; let v = |i: usize| self.any.get(i).and_then(|x| match t.cols[self.col].kind { Kind::Date => date(x, false), _ => number(x, false).map(|x| x.0) });
         let same = |x: &String| { if let (Some(a), Some((b, _, _))) = (n, number(x, false)) { if t.cols[self.col].kind == Kind::Number { return a == b } } if t.cols[self.col].kind == Kind::Date { if let (Some(d), Ok(y)) = (n, x.parse::<i64>()) { return year_of(d) == y } if let (Some(d), Some(x)) = (n, date(x, false)) { return d == x } } squash(c) == squash(x) };
-        match self.cmp { Cmp::Is => self.any.iter().any(same), Cmp::Not => !blank(c) && !self.any.iter().any(same), Cmp::Has => self.any.iter().any(|x| holds_words(c, x)), Cmp::Above => n.zip(v(0)).is_some_and(|(a, b)| a > b), Cmp::Below => n.zip(v(0)).is_some_and(|(a, b)| a < b), Cmp::From => n.zip(v(0)).is_some_and(|(a, b)| a >= b), Cmp::To => n.zip(v(0)).is_some_and(|(a, b)| a <= b) }
+        match self.cmp { Cmp::Is => self.any.iter().any(same), Cmp::Not => !blank(c) && !self.any.iter().any(same), Cmp::Has => self.any.iter().any(|x| holds_words(c, x)), Cmp::Above => n.zip(v(0)).is_some_and(|(a, b)| a > b), Cmp::Below => n.zip(v(0)).is_some_and(|(a, b)| a < b), Cmp::From => n.zip(v(0)).is_some_and(|(a, b)| a >= b), Cmp::To => n.zip(v(0)).is_some_and(|(a, b)| a <= b), Cmp::In => n.is_some_and(|d| { let (y, m) = when(d); self.any.iter().any(|x| match x.split_once('-') { Some((a, b)) => a.parse() == Ok(y) && b.parse() == Ok(m), None => x.parse() == Ok(m) }) }) }
     }
-    fn says(&self, t: &Table) -> String { let q = |v: &[String]| { let v: Vec<String> = v.iter().map(|x| if t.cols[self.col].kind == Kind::Number { x.clone() } else { format!("\u{201c}{x}\u{201d}") }).collect(); match &v[..] { [a @ .., b] if !a.is_empty() => format!("{} or {b}", a.join(", ")), _ => v.join("") } }; let u = if t.cols[self.col].kind == Kind::Number && !t.cols[self.col].unit.is_empty() && !matches!(self.cmp, Cmp::Is | Cmp::Not) { spaced(&t.cols[self.col].unit) } else { String::new() }; format!("\u{201c}{}\u{201d} {} {}{u}", t.cols[self.col].name, match self.cmp { Cmp::Is => "is", Cmp::Not => "is not", Cmp::Has => "contains", Cmp::Above => "is over", Cmp::Below => "is under", Cmp::From => "is at least", Cmp::To => "is at most" }, q(&self.any)) }
+    fn says(&self, t: &Table) -> String { let q = |v: &[String]| { if self.cmp == Cmp::In { return v.iter().map(|x| { let (y, m) = x.split_once('-').unwrap_or(("", x)); let m = MONTHS[m.parse::<usize>().unwrap_or(1).clamp(1, 12) - 1]; format!("{}{} {y}", m[..1].to_uppercase(), &m[1..]).trim().to_string() }).collect::<Vec<_>>().join(" or ") } let v: Vec<String> = v.iter().map(|x| if t.cols[self.col].kind == Kind::Number { x.clone() } else { format!("\u{201c}{x}\u{201d}") }).collect(); match &v[..] { [a @ .., b] if !a.is_empty() => format!("{} or {b}", a.join(", ")), _ => v.join("") } }; let u = if t.cols[self.col].kind == Kind::Number && !t.cols[self.col].unit.is_empty() && !matches!(self.cmp, Cmp::Is | Cmp::Not) { spaced(&t.cols[self.col].unit) } else { String::new() }; format!("\u{201c}{}\u{201d} {} {}{u}", t.cols[self.col].name, match self.cmp { Cmp::Is => "is", Cmp::Not => "is not", Cmp::Has => "contains", Cmp::Above => "is over", Cmp::Below => "is under", Cmp::From => "is at least", Cmp::To => "is at most", Cmp::In => "is in" }, q(&self.any)) }
 }
 fn squash(s: &str) -> String { fold(s).join(" ") }
 fn holds_words(c: &str, x: &str) -> bool { let (a, b) = (words(c), words(x)); !b.is_empty() && a.windows(b.len()).any(|w| w == b) }
@@ -118,7 +121,7 @@ fn grouped(x: f64, fine: usize) -> String {
     format!("{}{o}{}{b}", if x < 0.0 && s.bytes().any(|c| (b'1'..=b'9').contains(&c)) { "-" } else { "" }, if b.is_empty() { "" } else { "." })
 }
 /// A number with the unit of its column, as people write it.
-fn shown(c: &Col, x: f64, more: usize) -> String { let f = c.fine + more; let coin = ["$", "€", "£", "¥"].contains(&&c.unit[..]); if c.label { return format!("{x}") } if coin { format!("{}{}{}", if x < 0.0 { "-" } else { "" }, c.unit, { let s = grouped(x.abs(), if f > 0 { 2 } else { 0 }); if f > 0 && s.split_once('.').is_some_and(|d| d.1.len() == 1) { s + "0" } else { s } }) } else { format!("{}{}", grouped(x, f), spaced(&c.unit)) } }
+fn shown(c: &Col, x: f64, more: usize) -> String { let f = c.fine + more; let coin = ["$", "€", "£", "¥"].contains(&&c.unit[..]); if c.label { return format!("{x}") } if coin { format!("{}{}{}", if x < 0.0 { "-" } else { "" }, c.unit, { let s = grouped(x.abs(), if f > 0 { 2 } else { 0 }); match s.split_once('.').map(|d| d.1.len()) { Some(1) => s + "0", None if f > 0 => s + ".00", _ => s } }) } else { format!("{}{}", grouped(x, f), spaced(&c.unit)) } }
 
 /// Make the calculation. An error is a sentence for people.
 pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
@@ -149,7 +152,7 @@ pub fn reckon(ts: &[Table], p: &Plan) -> Result<Told, String> {
     } else { match p.op {
         Op::Count => format!("**{}**{}.", grouped(kept.len() as f64, 0), if p.tests.is_empty() { " rows, one for each line of the table".into() } else { format!(" of {}", plural(of, "row")) }),
         Op::Share => format!("**{}%**: {} of {}.", grouped(100.0 * kept.len() as f64 / of as f64, 1), grouped(kept.len() as f64, 0), plural(of, "row")),
-        Op::Kinds => { let c = p.col.unwrap_or(who); let mut seen: Vec<(String, usize)> = vec![]; let mut at: HashMap<String, usize> = HashMap::new(); for r in &kept { let x = &t.rows[*r][c]; if blank(x) { continue } let i = *at.entry(squash(x)).or_insert_with(|| { seen.push((x.clone(), 0)); seen.len() - 1 }); seen[i].1 += 1 } seen.sort_by(|a, b| b.1.cmp(&a.1)); let n = seen.len(); format!("**{}**{}", grouped(n as f64, 0), if n > 0 && n <= 25 { format!(": {}.", seen.iter().map(|x| format!("{} ({})", x.0, x.1)).collect::<Vec<_>>().join(", ")) } else { " different ones.".into() }) }
+        Op::Kinds => { let c = p.col.unwrap_or(who); let mut seen: Vec<(String, usize)> = vec![]; let mut at: HashMap<String, usize> = HashMap::new(); for r in &kept { let x = &t.rows[*r][c]; if blank(x) { continue } let i = *at.entry(squash(x)).or_insert_with(|| { seen.push((x.clone(), 0)); seen.len() - 1 }); seen[i].1 += 1 } seen.sort_by(|a, b| b.1.cmp(&a.1)); let n = seen.len(); format!("**{}**{}{}", grouped(n as f64, 0), if n < kept.len() && !p.tests.is_empty() { format!(" different ones, in **{}** rows", grouped(kept.len() as f64, 0)) } else { String::new() }, if n > 0 && n <= 25 { format!(": {}.", seen.iter().map(|x| format!("{} ({})", x.0, x.1)).collect::<Vec<_>>().join(", ")) } else { " different ones.".into() }) }
         Op::Gap => { let (c, k) = need("compare")?; let two: Vec<usize> = kept.iter().copied().filter(|r| t.nums[*r][c].is_some()).collect(); let [a, b] = two[..] else { return Err(format!("I need exactly two rows with {} to compare, and {} fit.", q(&k.name), two.len())) }; let (x, y) = (t.nums[a][c].unwrap(), t.nums[b][c].unwrap()); let (hi, lo) = if x >= y { (a, b) } else { (b, a) }; let mark = p.tests.iter().find(|x| x.cmp == Cmp::Is).map_or(who, |x| x.col); if k.kind == Kind::Date { format!("**{} days**: {} has {}, and {} has {}.", grouped((x - y).abs(), 0), t.rows[a][mark], cell(a, c), t.rows[b][mark], cell(b, c)) } else { let d = (x - y).abs(); let d = shown(k, (d * 1e9).round() / 1e9, 0); format!("**{d}**: {} has {}, and {} has {}.", t.rows[hi][mark], cell(hi, c), t.rows[lo][mark], cell(lo, c)) } }
         Op::Max | Op::Min if col.is_some() => {
             let (c, k) = col.unwrap(); let up = p.op == Op::Max; let mut v: Vec<(f64, usize)> = kept.iter().filter_map(|r| Some((t.nums[*r][c]?, *r))).collect(); if v.is_empty() { return Err(format!("{} is empty in these rows.", q(&k.name))) } v.sort_by(|a, b| if up { b.0.total_cmp(&a.0) } else { a.0.total_cmp(&b.0) }.then(a.1.cmp(&b.1)));
