@@ -175,6 +175,8 @@ impl Model {
         if self.src.is_none() || self.n_params() < 400_000_000 && !self.in_blocks() && std::env::var_os("PYTHIA_LEAN").is_none() { return self.materialize() }
         self.quicken()?; if self.big.is_none() { self.fast = None; self.materialize()? } Ok(())
     }
+    /// Learning needs some memory of its own: the experts at hand leave it that much, until `quicken` finds the room again. Says whether they had to.
+    #[cfg(not(target_arch = "wasm32"))] pub fn make_room(&self, bytes: usize) -> bool { let Some(s) = self.big.as_ref().and_then(|b| b.shelf.as_ref()) else { return false }; s.lock().unwrap().give(bytes); true }
     /// Only the adapters of the layers from `from` on learn. 0: all of them.
     pub fn learn_from(&mut self, from: usize) { for (i, l) in self.lins().iter().filter_map(|(i, _, l)| Some((*i, [l.la?, l.lb?]))).collect::<Vec<_>>() { for k in l { self.train[k] = i >= from } } }
     /// Gemma stores each norm weight as its distance from 1. Here every norm weight is the factor itself.

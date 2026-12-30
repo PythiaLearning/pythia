@@ -33,9 +33,14 @@ impl<'a> Mat<'a> {
     pub fn part(&self, a: usize, b: usize) -> Mat<'a> { Mat { rows: b - a, b: &self.b[a * self.stride()..b * self.stride()], ..*self } }
     /// One row, back as numbers.
     pub fn row(&self, r: usize, out: &mut [f32]) {
+        #[cfg(target_arch = "x86_64")] { #[target_feature(enable = "avx2,fma")] unsafe fn on(m: &Mat, r: usize, out: &mut [f32]) { m.row_on(r, out) } if kind() != Kind::Plain { return unsafe { on(self, r, out) } } }
+        self.row_on(r, out)
+    }
+    #[inline(always)]
+    fn row_on(&self, r: usize, out: &mut [f32]) {
         assert!(out.len().div_ceil(S) == self.nb); let mut u = U::new(); for (k, o) in out.chunks_mut(S).enumerate() {
             unpack(self.fmt, &self.b[r * self.stride() + k * self.fmt.bytes()..], &mut u); let per = self.fmt.per();
-            for (i, o) in o.iter_mut().enumerate() { *o = u.d * u.sc[i / per] as f32 * u.q[i] as f32 - u.m * u.mn[i / per] as f32 }
+            for (g, o) in o.chunks_mut(per).enumerate() { let (s, m) = (u.d * u.sc[g] as f32, u.m * u.mn[g] as f32); for (o, q) in o.iter_mut().zip(&u.q[g * per..]) { *o = s * *q as f32 - m } }
         }
     }
     /// Row by vector for the vectors `who` of `x`: the `k`-th answer goes to `out[k * ld ..]`, one number per row from `a` to `b`.

@@ -42,7 +42,7 @@ pub fn learning(m: &Model) -> usize { let n = m.cfg.layers; std::env::var("PYTHI
 /// The same as `teach` on the matrices the model answers with, for one larger than the memory its weights in full would take.
 fn lean(m: &mut Model, ls: &mut Lessons, lr: f32, mut on: impl FnMut(Now, &Model) -> bool) -> Taught {
     let t0 = Instant::now(); let from = m.cfg.layers - learning(m); let d = m.cfg.dim; m.learn_from(from); let mut ws = Ws::new(); if let Some((_, free)) = pythia_core::shelf::memory() { ws.cache_budget = ws.cache_budget.min(free / 4) }
-    let (day, t) = (ls.everyday.ids().to_vec(), ls.everyday.t); let (n, w) = (ls.n, ls.w); let words = (day.len() + n * w) as f32; let (mut was, mut hd, mut hl) = (vec![], vec![], vec![]); let mut go = on(Now::Read(0.0), m); let end = |m: &mut Model, r: Taught| { m.learn_from(0); r };
+    let (day, t) = (ls.everyday.ids().to_vec(), ls.everyday.t); let (n, w) = (ls.n, ls.w); let words = (day.len() + n * w) as f32; let (mut was, mut hd, mut hl) = (vec![], vec![], vec![]); let mut go = on(Now::Read(0.0), m); let gave = m.make_room(2 << 30); let end = |m: &mut Model, r: Taught| { m.learn_from(0); if gave { m.unquicken(); m.quicken().ok(); } r };
     for ids in day.chunks(4 * t) { if !go { break } let b = ids.len() / t; let h = m.lower(ids, b, t, from, &mut ws); was.extend(m.likely_from(&h, from, b, t, Rehearsal::CHOICES, &mut ws)); hd.extend(h); go = on(Now::Read(was.len() as f32 / words), m) }
     for k in 0..n { if !go { break } hl.extend(m.lower(&ls.texts()[k * w..(k + 1) * w], 1, w, from, &mut ws)); go = on(Now::Read((day.len() + (k + 1) * w) as f32 / words), m) }
     if was.len() < day.len() || hl.len() < n * w * d { return end(m, Taught { steps: 0, first: 0.0, last: 0.0, stopped: true, secs: t0.elapsed().as_secs_f64() }) }
@@ -55,7 +55,7 @@ fn lean(m: &mut Model, ls: &mut Lessons, lr: f32, mut on: impl FnMut(Now, &Model
         g.zero(); let (s, c) = m.upper(&h, from, &y, b, w, &mut ws, Some(&mut g)); opt.step(m, &g, r); step += 1; go = on(Now::Step { step, loss: (s / c.max(1) as f64) as f32, lr: r }, m);
         if step >= 6 && step % 2 == 0 || step == max || !go { let v = measure(ls, m, &mut ws); go = on(Now::Worst { step, loss: v }, m) && go }
     }
-    let r = Taught { steps: step, first, last: ls.worst(), stopped: !go && !ls.known(), secs: t0.elapsed().as_secs_f64() }; end(m, r)
+    let r = Taught { steps: step, first, last: ls.worst(), stopped: !go && !ls.known(), secs: t0.elapsed().as_secs_f64() }; drop((ws, g, opt, h, hd, hl)); end(m, r)
 }
 
 /// How far the adapter moved each matrix (one value per layer and matrix, layer by layer), for a picture of the training.
