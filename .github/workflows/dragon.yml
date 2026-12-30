@@ -9,12 +9,12 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h /; lscpu | grep Model; free -g
       - run: pip install pyte pexpect; cargo build --release --locked -p pythia-cli
       - run: |
           export PYTHIA_HOME=$PWD/home; mkdir -p home
-          echo start
-          ls -la home home/models models 2>/dev/null
+          target/release/pythia pull "${{ matrix.model }}" 2>&1 | tail -c 300; du -sh models/*; df -h / | tail -1
           python lab/dragon.py "${{ matrix.model }}" film
         env: { PYTHONIOENCODING: utf-8 }
       - uses: actions/upload-artifact@v4
