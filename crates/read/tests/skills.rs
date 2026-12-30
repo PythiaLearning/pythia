@@ -56,3 +56,15 @@ fn the_skills_of_an_ai_are_read_again_when_they_change() {
     let on = ["On-chain words".to_string()]; assert!(Deck::lent(&dir, &[]).is_none() && Deck::lent(&dir, &["Another".into()]).is_none()); let d = Deck::lent(&dir, &on).unwrap(); assert_eq!(d.skills.len(), 1); assert!(d.lay(&[user("What is slippage?")], false).is_some() && d.lay(&[user("What is Pythia?")], false).is_none()); assert_eq!(Deck::open(&dir).unwrap().skills.len(), 2); assert_eq!(b.clone().only(&on).skills.len(), 1);
     b.skills.clear(); b.write(&dir).unwrap(); assert!(Deck::open(&dir).is_none()); std::fs::remove_dir_all(dir).ok();
 }
+#[test]
+fn a_question_that_asks_for_two_things_gets_both() {
+    let d = all(); let get = |q: &str| { let x = d.lay(&[user(q)], false).unwrap_or_else(|| panic!("nothing for {q}")); let n: std::collections::BTreeSet<usize> = x.used.iter().map(|f| f.skill).collect(); (x, n.len()) };
+    // one lesson in each of two skills, both word for word
+    for q in ["What is a DEX, and what is Pythia written in?", "What is slippage and is Pythia free?", "What is a DAO? Who is Pyth?", "What is a multisig and how do I give my AI to a friend as a file?"] { let (x, skills) = get(q); assert_eq!(skills, 2, "{q}"); let w = x.word.clone().unwrap_or_else(|| panic!("{q}: {:?}", x.used)); for f in &x.used { assert!(w.contains(&d.skills[f.skill].lessons[f.lesson].a), "{q}") } let s = d.source(&x.used, q, &w); assert_eq!(s["also"].as_array().unwrap().len(), 1); assert!(Deck::line(&s).starts_with("From the skills "), "{}", Deck::line(&s)) }
+    // two lessons of the same one
+    let (x, n) = get("What is slippage and what is a DEX?"); assert_eq!((n, x.used.len()), (1, 2)); assert!(x.word.is_some());
+    // one part that nobody taught: the model answers, with the lesson for the other
+    let x = d.lay(&[user("What is slippage, what is Pythia written in, and who won the match last night?")], false).unwrap(); assert!(x.word.is_none()); assert_eq!(x.used.len(), 2, "{:?}", x.used);
+    // "and" inside one question
+    assert!(d.lay(&[user("What do salt and pepper do to a soup?")], false).is_none());
+}

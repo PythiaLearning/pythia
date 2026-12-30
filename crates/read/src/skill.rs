@@ -96,25 +96,38 @@ impl Deck {
         if self.own.as_ref().is_some_and(|x| x.fits(&words(q), &fold(q), wants_yes_or_no(q)).iter().any(|f| f.score() >= top.score)) { return None }
         Some((l.iter().take(3).map(|x| x.0).filter(|f| f.skill == top.skill && f.score >= top.score * if fit.named { 0.5 } else { 0.7 }).collect(), Fit { all: fit.all && (top.score >= SURE || wants_yes_or_no(q)), ..fit }))
     }
+    /// A question can ask for several things, "what is a DEX, and how is porosity measured?": each one is looked for on its own, in all
+    /// the skills, and the lessons are put together. True when every part is exactly what a lesson says.
+    pub fn each(&self, q: &str) -> Option<(Vec<Found>, bool)> {
+        let p = parts(q); if !(2..=5).contains(&p.len()) { return None } let one = self.find(q).map(|x| x.1); if one.is_some_and(|f| f.heart > 0.999) { return None } let mut used: Vec<Found> = vec![]; let (mut n, mut whole) = (0, true);
+        for t in &p { match self.find(t) { Some((l, f)) if !used.contains(&l[0]) => { n += 1; whole &= f.all && !f.further; for x in l.iter().take(if f.all { 1 } else { 2 }) { if !used.contains(x) { used.push(*x) } } } Some(_) => {} None => whole = false } }
+        (n > 1 && (whole || !one.is_some_and(|f| f.all))).then(|| { used.truncate(5); (used, whole) })
+    }
     /// What the last question of a conversation needs: the lesson itself when that is what is asked, or the lessons that match it when it is
     /// asked in other words or goes further. None when the model should hear the conversation as it is, which is nearly always. What went with
     /// an earlier question is not said again: its answer is in the conversation. `own`: the answer has to be in the words of the model, because
     /// it was told how to answer, or was asked for another answer.
     pub fn lay(&self, msgs: &[Value], own: bool) -> Option<Laid> {
-        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let (used, fit) = self.find(q)?;
+        let (last, old) = msgs.split_last()?; if last["role"] != "user" { return None } let q = last["content"].as_str()?; let many = self.each(q); let (used, all, further) = match many { Some((u, whole)) => (u, whole, false), None => { let (u, f) = self.find(q)?; (u, f.all, f.further) } }; let split = used.len() > 1 && self.each(q).is_some();
         let l = self.lesson(&used[0]); let same = match (tongue(q), tongue(&l.a)) { (Some(a), Some(b)) => a == b, _ => true }; let notes = |f: &dyn Fn(&Lesson) -> String| used.iter().map(|x| f(self.lesson(x))).collect::<String>();
-        let text = if fit.further { format!("You know this:\n{}\n{q}", notes(&|l| format!("- {} {}\n", l.q, l.a))) } else { format!("Notes from {}:\n\n{}Answer the question below with what the notes say.\n\n{q}", self.skills[used[0].skill].name, notes(&|l| format!("{}\n{}\n\n", l.q, l.a))) };
-        let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, word: (fit.all && same && !own).then(|| l.a.clone()), used })
+        let text = if further { format!("You know this:\n{}\n{q}", notes(&|l| format!("- {} {}\n", l.q, l.a))) } else { format!("Notes from {}:\n\n{}Answer the question below with what the notes say{}.\n\n{q}", names(&self.skill_names(&used)), notes(&|l| format!("{}\n{}\n\n", l.q, l.a)), if split { ", every part of it" } else { "" }) };
+        let mut said = old.to_vec(); said.push(json!({"role": "user", "content": text})); Some(Laid { said, word: (all && same && !own).then(|| if split { used.iter().map(|x| &self.lesson(x).a[..]).collect::<Vec<_>>().join("\n\n") } else { l.a.clone() }), used })
     }
-    /// The lesson an answer rests on, for a line under it: nothing when the model did not use what it was given.
+    fn skill_names(&self, f: &[Found]) -> Vec<String> { let mut o: Vec<String> = vec![]; for x in f { let n = &self.skills[x.skill].name; if !o.contains(n) { o.push(n.clone()) } } o }
+    /// The lesson an answer rests on, and the others when there are several, for a line under it: nothing when the model did not use what it was given.
     pub fn source(&self, given: &[Found], question: &str, answer: &str) -> Value {
-        let Some(top) = given.first() else { return Value::Null }; let s = &self.skills[top.skill]; let row = |f: &Found| { let l = self.lesson(f); json!({"n": f.lesson, "q": l.q, "a": l.a}) }; if self.lesson(top).a == answer { return json!({"name": s.name, "lesson": row(top)}) }
+        let Some(top) = given.first() else { return Value::Null }; let row = |f: &Found| { let l = self.lesson(f); json!({"name": self.skills[f.skill].name, "lesson": {"n": f.lesson, "q": l.q, "a": l.a}}) }; let all = |v: &[&Found]| { let mut o = row(v[0]); if v.len() > 1 { o["also"] = v[1..].iter().map(|f| row(f)).collect() } o }; if self.lesson(top).a == answer { return row(top) } let many = self.each(question).is_some(); if many && given.iter().all(|f| answer.contains(&self.lesson(f).a[..])) { return all(&given.iter().collect::<Vec<_>>()) }
         let stems = |t: &str| words(t).into_iter().filter(|w| !vague(&w.word)).map(|w| w.stem).collect::<HashSet<_>>(); let (q, a) = (stems(question), stems(answer));
         let used = |f: &Found| { let l = stems(&self.lesson(f).a); let new: Vec<&String> = l.iter().filter(|w| !q.contains(*w)).collect(); new.iter().filter(|w| a.contains(**w)).count() as f32 / new.len().max(1) as f32 };
-        let mut v: Vec<(f32, &Found)> = given.iter().map(|f| (used(f), f)).filter(|x| x.0 >= 0.25).collect(); v.sort_by(|a, b| b.0.total_cmp(&a.0)); match v.first() { Some((_, f)) => json!({"name": s.name, "lesson": row(f)}), None => Value::Null }
+        let mut v: Vec<(f32, &Found)> = given.iter().map(|f| (used(f), f)).filter(|x| x.0 >= 0.25).collect(); v.sort_by(|a, b| b.0.total_cmp(&a.0)); if v.is_empty() { Value::Null } else { all(&v.iter().take(if many { 5 } else { 1 }).map(|x| x.1).collect::<Vec<_>>()) }
     }
     /// "From the skill On-chain words", in the terminal with the question of the lesson.
-    pub fn line(source: &Value) -> String { format!("From the skill {}: {}", source["name"].as_str().unwrap_or(""), source["lesson"]["q"].as_str().unwrap_or("")) }
+    pub fn line(source: &Value) -> String { let l: Vec<&Value> = std::iter::once(source).chain(source["also"].as_array().into_iter().flatten()).collect(); let mut n: Vec<String> = vec![]; for s in &l { let x = s["name"].as_str().unwrap_or("").to_string(); if !n.contains(&x) { n.push(x) } } format!("From the skill{} {}: {}", if n.len() > 1 { "s" } else { "" }, names(&n), l.iter().filter_map(|s| s["lesson"]["q"].as_str()).collect::<Vec<_>>().join(" ")) }
+}
+fn names(n: &[String]) -> String { match n { [] => String::new(), [a] => a.clone(), [a @ .., b] => format!("{} and {b}", a.join(", ")) } }
+/// The things a question asks for, when there are several. "And" also stands inside one: whoever calls looks at the whole first.
+fn parts(q: &str) -> Vec<String> {
+    let mut t = format!(" {q} "); for j in [", and ", " and also ", " as well as ", " and then ", " along with ", " versus ", " vs. ", " vs ", " and ", " then ", ", "] { t = t.replace(j, "\n") } t.split(['.', '?', '!', ';', '\n']).map(str::trim).filter(|p| words(p).iter().any(|w| !vague(&w.word))).map(String::from).collect()
 }
 /// "Can I give my seed phrase to support?", in one of its sentences.
 fn wants_yes_or_no(q: &str) -> bool { q.split(['.', '!', '?', ':', '\n']).filter_map(|s| fold(s).into_iter().next()).any(|w| ["can", "could", "do", "does", "did", "should", "will", "would", "is", "are", "was", "were", "must", "may", "has", "have"].contains(&&w[..])) }
