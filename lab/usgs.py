@@ -12,3 +12,11 @@ for i, u in enumerate(U):
 Q = 'https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2025-01-01&endtime=2026-01-01&minmagnitude=5'
 try: b = urllib.request.urlopen(Q, timeout=60).read(); print('quakes', len(b), b.count(b'\n')); print(b[:600].decode())
 except Exception as e: print('quakes NO', e)
+import base64
+def give(n, b):
+    print('@@FILE', n, len(b)); s = base64.b64encode(b).decode()
+    for i in range(0, len(s), 8000): print(s[i:i + 8000])
+    print('@@END')
+for i in (2, 4, 5, 11, 13, 14):
+    if os.path.exists(f'u/{i}.pdf'): give(f'{i}.pdf', open(f'u/{i}.pdf', 'rb').read())
+give('quakes.csv', urllib.request.urlopen(Q, timeout=60).read())
