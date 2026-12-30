@@ -22,3 +22,27 @@ jobs:
         with:
           name: ${{ matrix.model }}-${{ strategy.job-index }}
           path: out.txt
+  everyday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pythia-cli
+      - run: bash lab/get.sh q17
+      - name: the base model's own answers to everyday questions
+        run: |
+          python3 - <<'P'
+          import json, subprocess
+          out = open('everyday.jsonl', 'w')
+          for q in json.load(open('model/everyday.json')):
+              r = subprocess.run(['target/release/pythia', 'generate', '/tmp/m', '--chat', '--temp', '0', '--max', '320', '--prompt', q], capture_output=True, text=True, timeout=900)
+              a = r.stdout.strip()
+              print(json.dumps({'q': q, 'a': a[:200], 'err': r.stderr[-200:]}), flush=True)
+              out.write(json.dumps({'messages': [{'role': 'user', 'content': q}, {'role': 'assistant', 'content': a}]}, ensure_ascii=False) + '\n')
+          P
+      - uses: actions/upload-artifact@v4
+        with:
+          name: everyday
+          path: everyday.jsonl
