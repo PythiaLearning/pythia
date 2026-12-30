@@ -75,6 +75,10 @@ impl Shelf {
         let plan = match more { Some(p) => p, None => match asked(&self.tables, q) {
             Asked::Plan(p, left) if left.is_empty() => p,
             Asked::Which(w, names) if self.sheets.iter().all(|s| *s) => { let n = names.iter().map(|n| format!("\u{201c}{n}\u{201d}")).collect::<Vec<_>>(); let text = format!("{} {}. Which one do you mean?", if w.is_empty() { "I could work on".into() } else if w == "sheet" { "Several sheets fit:".to_string() } else { format!("\u{201c}{w}\u{201d} could be") }, match &n[..] { [a @ .., b] => format!("{} or {b}", a.join(", ")), _ => String::new() }); return Some(json!({"text": text, "doc": {"given": [], "src": "", "from": [], "which": {"q": q, "names": names}}})) }
+            // a model shown a few rows of a long table would make a number up: what was not understood is said instead
+            Asked::Plan(p, left) if self.sheets.iter().all(|s| *s) && self.tables[p.table].rows.len() > 60 && p.op != Op::Look && left.len() < 3 && !left.iter().any(|w| ["explain", "mean", "means", "describe", "why", "summary", "summarize", "summarise", "tell"].contains(&&w[..])) => { let t = &self.tables[p.table]; let w = left.iter().map(|w| format!("\u{201c}{w}\u{201d}")).collect::<Vec<_>>().join(" and ");
+                let text = if left.iter().all(|w| asked::absent(&self.tables, w)) { format!("{w} {} nowhere in this table, so I did not calculate anything.", if left.len() > 1 { "are" } else { "is" }) } else { format!("I did not understand {w} in this question, so I did not calculate anything.") }; let names: Vec<&str> = t.cols.iter().map(|c| &c.name[..]).filter(|n| !n.is_empty()).take(14).collect();
+                return Some(json!({"text": format!("{text} Its columns are: {}{}.", names.join(", "), if t.cols.len() > names.len() { "\u{2026}" } else { "" }), "doc": {"given": [], "src": "", "from": []}})) }
             _ => return None } };
         // in a text with tables here and there, only a calculation that names a column is taken for one
         let d = self.tables[plan.table].doc; if !self.sheets[d] && (plan.op == Op::Look || plan.col.is_none() && plan.tests.is_empty()) { return None }

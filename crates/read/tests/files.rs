@@ -40,7 +40,7 @@ fn a_pdf_that_was_damaged() {
 }
 #[test]
 fn pictures_and_passwords_are_said_plainly() {
-    let mut v = paper(&["q 600 0 0 800 0 0 cm /Im0 Do Q"]); v[4] = "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /XObject << /Im0 7 0 R >> >> >>".into(); v.push(stream("/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "x")); assert_eq!(read("scan.pdf", pdf(&v, true)).unwrap_err(), "This one is pictures of pages: Pythia cannot read pictures yet.");
+    let mut v = paper(&["q 600 0 0 800 0 0 cm /Im0 Do Q"]); v[4] = "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /XObject << /Im0 7 0 R >> >> >>".into(); v.push(stream("/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "x")); assert_eq!(read("scan.pdf", pdf(&v, true)).unwrap_err(), "This one is a scan: its pages are pictures.");
     let v = paper(&[&line(50, 700, "F1", 10, "secret")]); let b = String::from_utf8(pdf(&v, true)).unwrap().replace("/Root 1 0 R", &format!("/Root 1 0 R /ID [<01><01>] /Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <{}> /U <{}> >>", "11".repeat(32), "22".repeat(32))); assert!(read("k.pdf", b.into_bytes()).unwrap_err().contains("password"));
     for (n, b, say) in [("a.png", b"\x89PNG\r\n\x1a\n0000".to_vec(), "picture"), ("a.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec(), ".docx"), ("a.exe", (0..=255).cycle().take(5000).collect(), ".exe"), ("a.txt", vec![], "empty")] { let e = read(n, b).unwrap_err(); assert!(e.contains(say), "{n}: {e}") }
 }

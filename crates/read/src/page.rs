@@ -7,7 +7,7 @@ const ONE: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 fn mul(a: M, b: M) -> M { [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]] }
 
 /// One letter: where it starts and ends along its own line, how high, how large, and which way it runs in degrees.
-#[derive(Clone, Debug)] pub struct Letter { pub t: Rc<str>, pub x: f32, pub y: f32, pub e: f32, pub size: f32, pub turn: i16, pub bold: bool, /** its place in the order of drawing */ pub seq: u32 }
+#[derive(Clone, Debug)] pub struct Letter { pub t: Rc<str>, pub x: f32, pub y: f32, pub e: f32, pub size: f32, pub turn: i16, pub bold: bool, /** its place in the order of drawing */ pub seq: u32, /** a piece of a line that stands apart, and may be a cell */ pub apart: bool }
 #[derive(Default)] pub struct Drawn { pub letters: Vec<Letter>, pub pictures: usize }
 /// More letters than any page has.
 const MOST: usize = 300_000;
@@ -39,7 +39,7 @@ pub fn draw(f: &File, fonts: &Fonts, page: &Dict) -> Drawn {
             let c: Vec<M> = [(0, 1), (2, 1), (0, 3), (2, 3)].iter().map(|(i, j)| mul([1.0, 0.0, 0.0, 1.0, b[*i], b[*j]], m)).collect(); let min = |k: usize| c.iter().map(|c| c[k]).fold(f32::MAX, f32::min); let max = |k: usize| c.iter().map(|c| c[k]).fold(f32::MIN, f32::max); let (w, h) = (max(4) - min(4), max(5) - min(5)); let (sx, sy) = (if w > 0.0 { (r[2] - r[0]) / w } else { 1.0 }, if h > 0.0 { (r[3] - r[1]) / h } else { 1.0 });
             let mut t = s.clone(); t.ctm = mul(m, [sx, 0.0, 0.0, sy, r[0] - min(4) * sx, r[1] - min(5) * sy]); let res = f.key(&x.d, "Resources"); run(f, fonts, &f.data(x), res.dict().unwrap_or(&none), t, 1, &mut out)
         }
-        if out.letters.len() == before && !matches!(f.key(a, "FT").name(), Some("Btn" | "Sig")) { let v = ["V", "Contents"].iter().find_map(|k| if let Obj::Str(v) = f.key(a, k) { Some(words(&v)) } else { None }).unwrap_or_default(); let z = (r[3] - r[1]).clamp(4.0, 12.0); let mut x = r[0]; for c in v.chars().take(5000) { let seq = out.letters.len() as u32; out.letters.push(Letter { t: c.to_string().into(), x, y: r[1], e: x + z * 0.5, size: z, turn: 0, bold: false, seq }); x += z * 0.5 } }
+        if out.letters.len() == before && !matches!(f.key(a, "FT").name(), Some("Btn" | "Sig")) { let v = ["V", "Contents"].iter().find_map(|k| if let Obj::Str(v) = f.key(a, k) { Some(words(&v)) } else { None }).unwrap_or_default(); let z = (r[3] - r[1]).clamp(4.0, 12.0); let mut x = r[0]; for c in v.chars().take(5000) { let seq = out.letters.len() as u32; out.letters.push(Letter { t: c.to_string().into(), x, y: r[1], e: x + z * 0.5, size: z, turn: 0, bold: false, seq, apart: false }); x += z * 0.5 } }
     }
     out
 }
@@ -57,7 +57,7 @@ fn run(f: &File, fonts: &Fonts, b: &[u8], res: &Dict, mut s: State, deep: usize,
                 if let Some(g) = &given { t = if said { "".into() } else { g.clone() }; said = true }
                 let r = if font.down { mul([0.0, -1.0, 1.0, 0.0, -0.4, 0.0], r) } else { r }; let (dx, dy) = (r[0], r[1]); let long = (dx * dx + dy * dy).sqrt(); let size = (r[2] * r[2] + r[3] * r[3]).sqrt();
                 if !t.is_empty() && size > 0.05 && size < 5000.0 && long > 0.0 && r.iter().all(|x| x.is_finite()) {
-                    let (c, d) = (dx / long, dy / long); let turn = dy.atan2(dx).to_degrees().round() as i16; let x = r[4] * c + r[5] * d; let y = r[5] * c - r[4] * d; let seq = out.letters.len() as u32; out.letters.push(Letter { t, x, y, e: x + w * long, size, turn, bold: font.bold, seq });
+                    let (c, d) = (dx / long, dy / long); let turn = dy.atan2(dx).to_degrees().round() as i16; let x = r[4] * c + r[5] * d; let y = r[5] * c - r[4] * d; let seq = out.letters.len() as u32; out.letters.push(Letter { t, x, y, e: x + w * long, size, turn, bold: font.bold, seq, apart: false });
                 }
                 *tm = mul([1.0, 0.0, 0.0, 1.0, if font.down { 0.0 } else { next }, if font.down { -s.size - s.tc } else { 0.0 }], *tm)
             })
