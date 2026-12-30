@@ -116,8 +116,9 @@ fn keccak(b: &[u8]) -> [u8; 32] { use sha3::Digest; sha3::Keccak256::digest(b).i
 fn tohex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
 
 fn logs(net: &dyn Net, addr: &str, topics: J, from: u64, to: u64) -> Res<Vec<J>> {
-    let (mut v, mut a) = (vec![], from);
-    while a <= to { let b = (a + SPAN - 1).min(to); let r = net.rpc("eth_getLogs", json!([{"address": addr, "topics": topics, "fromBlock": format!("0x{a:x}"), "toBlock": format!("0x{b:x}")}]))?; v.extend(r.as_array().cloned().unwrap_or_default()); a = b + 1 } Ok(v)
+    // a long stretch is asked piece by piece, and all the pieces at once
+    let (mut list, mut a) = (vec![], from); while a <= to { let b = (a + SPAN - 1).min(to); list.push(json!([{"address": addr, "topics": topics, "fromBlock": format!("0x{a:x}"), "toBlock": format!("0x{b:x}")}])); a = b + 1 }
+    let mut v = vec![]; let l = if list.len() == 1 { vec![net.rpc("eth_getLogs", list.remove(0))] } else { net.many(list.into_iter().map(|p| ("eth_getLogs", p)).collect()) }; for r in l { v.extend(r?.as_array().cloned().unwrap_or_default()) } Ok(v)
 }
 /// Uniswap V4 keeps every pool in one contract: the price and the depth are read from its storage.
 fn pool_state(net: &dyn Net, manager: &str, id: &str) -> Res<(f64, f64)> {
@@ -197,7 +198,7 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
     let (name, symbol) = (words(&m[1]), words(&m[2]));
 
     // the launch: Pons tells who launched what, in its own events
-    on("how it was launched"); let mut launch: Option<J> = None; let mut b = head; while launch.is_none() && b >= SINCE { let a = b.saturating_sub(SPAN - 1).max(SINCE); launch = logs(net, FACTORY, json!([LAUNCHED, pad(&token)]), a, b)?.into_iter().next(); b = a - 1 } let pons = launch.is_some();
+    on("how it was launched"); let launch: Option<J> = logs(net, FACTORY, json!([LAUNCHED, pad(&token)]), SINCE, head)?.into_iter().next(); let pons = launch.is_some();
     let ctx = launch.as_ref().and_then(|l| l["transactionHash"].as_str()).unwrap_or("").to_string(); let rc = if pons { net.rpc("eth_getTransactionReceipt", json!([ctx]))? } else { J::Null }; let rl: Vec<J> = rc["logs"].as_array().cloned().unwrap_or_default();
     let mut start = launch.as_ref().map_or(0, |l| block(&l["blockNumber"])); let mut deployer = launch.as_ref().map(|l| who(&topic(l, 3))).unwrap_or_default();
     let (curve, goal, pair) = launch.as_ref().map(|l| (who(&topic(l, 2)), word(l, 2), l["data"].as_str().and_then(|d| d.get(26..66)).map(|a| format!("0x{}", a.to_lowercase())).unwrap_or_default())).unwrap_or_default();
@@ -295,7 +296,7 @@ pub fn check_at(net: &dyn Net, token: &str, rules: &Rules, at: Option<u64>, on: 
 
 // ---------- the node, for whoever can send it a text: a computer, or a web page ----------
 /// How long to wait before trying again, in milliseconds.
-fn pause(n: u32) -> u64 { (700u64 << n).min(20_000) }
+fn pause(n: u32) -> u64 { [500, 500, 1000, 1000, 2000, 4000, 8000, 16_000, 20_000][n.min(8) as usize] }
 /// The answer stopped half way.
 const CUT: u16 = 1;
 /// One request to the node, tried again when it is busy. No address of the caller, no key, nothing about the user.
@@ -450,7 +451,7 @@ mod tests {
     #[test]
     fn a_busy_node_is_asked_again_and_a_refusal_is_said() {
         use std::cell::RefCell; let run = |answers: Vec<Result<&str, u16>>| { let (left, waited) = (RefCell::new(answers), RefCell::new(vec![])); let r = ask_node(&json!({}), &|_| left.borrow_mut().remove(0).map(String::from), &|n| waited.borrow_mut().push(pause(n))); (r, waited.into_inner()) };
-        let (r, w) = run(vec![Err(429), Err(503), Err(CUT), Ok("{\"result\": 1}")]); assert_eq!((r.unwrap()["result"].as_u64(), w), (Some(1), vec![700, 1400, 2800]));
+        let (r, w) = run(vec![Err(429), Err(503), Err(CUT), Ok("{\"result\": 1}")]); assert_eq!((r.unwrap()["result"].as_u64(), w), (Some(1), vec![500, 500, 1000]));
         assert!(run(vec![Err(403)]).0.unwrap_err().ends_with("answered 403")); assert!(run(vec![Err(429); 9]).0.unwrap_err().contains("busy")); assert!(run(vec![Err(0); 9]).0.unwrap_err().contains("could not be reached")); assert!(run(vec![Ok("<html>")]).0.unwrap_err().contains("not JSON"));
         // the answers of one request come back in any order, and one that is missing is an error of its own
         let r = ask_many(&[("a", json!([])), ("b", json!([])), ("c", json!([]))], &|q| { assert_eq!(q.as_array().unwrap().len(), 3); Ok(json!([{"id": 2, "error": {"message": "no"}}, {"id": 0, "result": "x"}])) }); assert_eq!(r, vec![Ok(json!("x")), Err("b: no answer".into()), Err("c: no".into())]);

@@ -2,6 +2,7 @@
 //! and lays them before a small language model. Nothing here is a model, and nothing here touches the network.
 // the short lines this repository is written in
 #![allow(clippy::possible_missing_else, clippy::unnecessary_map_or, clippy::needless_range_loop, clippy::type_complexity, clippy::precedence, clippy::manual_is_multiple_of)]
+pub mod asked;
 mod crypt;
 pub mod find;
 pub mod give;
@@ -10,6 +11,7 @@ mod font;
 mod office;
 mod page;
 mod pdf;
+pub mod reckon;
 pub mod shelf;
 pub mod skill;
 mod tags;
