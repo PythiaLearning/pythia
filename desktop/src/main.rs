@@ -111,20 +111,20 @@ fn gpu_info() -> &'static Result<GpuInfo, String> { GPU.get_or_init(pythia_gpu::
 // ---------- hardware and compute choice ----------
 
 #[derive(Serialize)]
-struct Hw { gpu: Option<GpuView>, gpu_error: Option<String>, threads: usize, os: &'static str, ram_gb: Option<f64>, vram_gb: Option<f64> }
+struct Hw { gpu: Option<GpuView>, gpu_error: Option<String>, threads: usize, os: &'static str, ram_gb: Option<f64>, vram_gb: Option<f64>, /** free where the models go */ disk_gb: Option<f64> }
 #[derive(Serialize)]
 struct GpuView { name: String, backend: String, kind: String, max_buffer_mb: u64 }
 
 #[tauri::command]
-async fn hardware() -> Res<Hw> {
-    blocking(|| {
+async fn hardware(app: AppHandle) -> Res<Hw> {
+    blocking(move || {
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
         let (gpu, gpu_error) = match gpu_info() {
             Ok(i) => (Some(GpuView { name: i.name.clone(), backend: i.backend.clone(), kind: i.kind.clone(), max_buffer_mb: i.max_buffer_mb }), None),
             Err(e) => (None, Some(e.clone())),
         };
         let vram_gb = gpu.as_ref().and_then(|g| pythia_gpu::pc::vram_gb(&g.name, &g.kind));
-        Ok(Hw { gpu, gpu_error, threads, os: std::env::consts::OS, ram_gb: pythia_gpu::pc::ram_gb(), vram_gb })
+        Ok(Hw { gpu, gpu_error, threads, os: std::env::consts::OS, ram_gb: pythia_gpu::pc::ram_gb(), vram_gb, disk_gb: pythia_gpu::pc::disk_gb(&runs_dir(&app)) })
     }).await
 }
 
@@ -139,7 +139,7 @@ fn real_gpu() -> bool { matches!(gpu_info(), Ok(i) if i.kind != "software") }
 enum Dev { Cpu, Gpu(WFmt) }
 fn resolve(c: &Compute, params: usize) -> Dev {
     // small models are faster on the CPU: each GPU dispatch has a fixed cost
-    let gpu = match c.device.as_str() { "gpu" => true, "cpu" => false, _ => real_gpu() && params >= 50_000_000 };
+    let gpu = match c.device.as_str() { "gpu" => true, "cpu" => false, _ => params >= 50_000_000 && gpu_info().as_ref().is_ok_and(|i| i.kind != "software" && pythia_gpu::pc::card_holds(i, params)) };
     if !gpu { return Dev::Cpu; }
     Dev::Gpu(match c.weights.as_str() { "auto" | "" => auto_format(params), w => WFmt::parse(w).unwrap_or(WFmt::F16) })
 }
@@ -402,8 +402,9 @@ async fn train(app: AppHandle, opts: TrainOpts) -> Res<serde_json::Value> {
         let from = share::id(l); let known = l.run.take().filter(|_| opts.resume && l.trained).and_then(|r| fs::read(r.join("lessons.jsonl")).ok());
         if !(opts.resume && l.trained && l.m.lora_r > 0) { l.m.remove_lora(); l.m.add_lora(opts.rank.clamp(1, 256), 2.0 * opts.rank as f32, &TARGETS, 0) }
         l.off_gpu(); l.trained = false; l.title = None;
+        if l.m.cfg.moe.is_some() { return Err("This AI learns from answers you correct in the chat. To learn from whole texts, take a smaller one.".into()) }
         let dev = resolve(&e.compute, l.m.n_params());
-        if dev == Dev::Cpu { l.m.materialize()? }
+        if dev == Dev::Cpu { l.m.settle()? }
         let mut gm = match dev { Dev::Gpu(f) => Some(GpuModel::new(&mut l.m, f)?), Dev::Cpu => None };
         let mut slug: String = l.name.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '_' { c } else { '-' }).collect();
         while slug.contains("--") { slug = slug.replace("--", "-") }

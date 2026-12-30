@@ -9,18 +9,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: "1.7B-full", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "full=1", last: 0, mem: 0 }
-          - { n: "1.7B-28", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 28, mem: 0 }
-          - { n: "1.7B-21", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 21, mem: 0 }
-          - { n: "1.7B-14", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 14, mem: 0 }
-          - { n: "1.7B-9", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 9, mem: 0 }
-          - { n: "8B-27", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 27, mem: 0 }
-          - { n: "8B-18", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 18, mem: 0 }
-          - { n: "8B-12", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 12, mem: 0 }
-          - { n: "8B-12-in-8GB", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 12, mem: 7500 }
-          - { n: "30B-36", r: Qwen/Qwen3-30B-A3B-Instruct-2507, g: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, o: "", last: 36, mem: 0 }
-          - { n: "30B-24", r: Qwen/Qwen3-30B-A3B-Instruct-2507, g: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, o: "", last: 24, mem: 0 }
-          - { n: "30B-16", r: Qwen/Qwen3-30B-A3B-Instruct-2507, g: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, o: "", last: 16, mem: 0 }
+          - { n: "1.7B", r: Qwen/Qwen3-1.7B, g: unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf, o: "", last: 0, mem: 0 }
+          - { n: "4B", r: Qwen/Qwen3-4B, g: unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf, o: "", last: 0, mem: 0 }
+          - { n: "8B", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 0, mem: 0 }
+          - { n: "8B in 8 GB", r: Qwen/Qwen3-8B, g: unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf, o: "", last: 0, mem: 8000 }
+          - { n: "30B", r: Qwen/Qwen3-30B-A3B-Instruct-2507, g: unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf, o: "", last: 0, mem: 0 }
     name: ${{ matrix.n }}
     steps:
       - uses: actions/checkout@v5
@@ -33,5 +26,51 @@ jobs:
           mkdir m; cd m; for f in config.json tokenizer.json tokenizer_config.json generation_config.json chat_template.jinja; do curl -sfL -o $f https://huggingface.co/${{ matrix.r }}/resolve/main/$f || rm -f $f; done; curl -fL --retry 5 -sS -o model.gguf https://huggingface.co/${{ matrix.g }}; ls -la
       - run: |
           L=${{ matrix.last }}; if [ $L != 0 ]; then export PYTHIA_LAST=$L; fi; M=${{ matrix.mem }}; W=""
-          if [ $M != 0 ]; then sudo swapoff -a; W="sudo systemd-run --scope -q -p MemoryMax=${M}M -p MemorySwapMax=0 -E PYTHIA_LAST=$L"; fi
+          if [ $M != 0 ]; then sudo swapoff -a; W="sudo systemd-run --scope -q -p MemoryMax=${M}M -p MemorySwapMax=0"; fi
           $W ./target/release/examples/lean m tests/data/skills.json rest=24 ${{ matrix.o }} 2>&1 | tee out.txt; grep RESULT out.txt
+
+  app30:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb imagemagick
+      - run: cargo build --release --locked -p pythia-desktop --features selftest
+      - run: |
+          D=$PWD/h/ai.pythia.desktop/models/Qwen--Qwen3-30B-A3B-Instruct-2507; mkdir -p $D; cd $D; for f in config.json tokenizer.json tokenizer_config.json generation_config.json chat_template.jinja; do curl -sfL -o $f https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507/resolve/main/$f || rm -f $f; done; curl -fL --retry 5 -sS -o model.gguf https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf
+      - run: xvfb-run -a -s "-screen 0 1280x860x24" python3 desktop/tests/large_check.py h Qwen/Qwen3-30B-A3B-Instruct-2507 large
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: large, path: large }
+
+  check:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: |
+          curl -s https://huggingface.co/api/models/unsloth/Qwen3-8B-GGUF | python3 -c "import json,sys;print('SHA8B',json.load(sys.stdin)['sha'])"
+          sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb imagemagick
+          RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked -p pythia-wasm --target wasm32-unknown-unknown
+      - run: cargo test --release --locked
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install pyte pexpect "pywinpty; sys_platform == 'win32'"
+      - run: python tests/terminal_check.py
+        env: { PYTHONIOENCODING: utf-8 }
+      - run: cargo build --release --locked -p pythia-desktop --features selftest
+      - if: runner.os == 'Windows'
+        run: python desktop/tests/first_check.py app-check/first
+        env: { PYTHONIOENCODING: utf-8 }
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x860x24" python desktop/tests/first_check.py app-check/first
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "app-${{ matrix.os }}", path: app-check }

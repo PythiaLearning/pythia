@@ -20,7 +20,7 @@ pub const LIGHT: [(&str, &str); 9] = [
     ("Qwen/Qwen3.6-35B-A3B", "unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_S.gguf"),
 ];
 /// Models that are more than a small computer can hold, with the memory it takes to run them at all, in GB.
-const LARGE: [(&str, f64); 2] = [("Qwen/Qwen3-30B-A3B-Instruct-2507", 11.0), ("Qwen/Qwen3.6-35B-A3B", 13.0)];
+const LARGE: [(&str, f64); 3] = [("Qwen/Qwen3-8B", 7.0), ("Qwen/Qwen3-30B-A3B-Instruct-2507", 11.0), ("Qwen/Qwen3.6-35B-A3B", 13.0)];
 /// Is this computer large enough for a model? Asked before the download, not after.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn room_for(repo: &str) -> Res<()> {

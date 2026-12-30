@@ -18,7 +18,7 @@
 
 Pythia is a small, dependency-light engine written in Rust. It loads Llama-family models straight from
 Hugging Face (Llama 2 and 3.x, SmolLM / SmolLM2, Mistral, Qwen2 / Qwen2.5, Qwen3, Gemma 3), and the large mixtures of experts
-Qwen3-30B-A3B and Qwen3.6-35B-A3B from their 4-bit files. It fine-tunes the first ones with LoRA or fully, generates text, and exports to the
+Qwen3-30B-A3B and Qwen3.6-35B-A3B from their 4-bit files. It teaches Qwen3-30B-A3B the answers you correct, fine-tunes the others with LoRA or fully, generates text, and exports to the
 formats everyone else uses: PEFT adapters, Hugging Face checkpoints and GGUF for llama.cpp, Ollama and LM Studio.
 
 The same code runs on the CPU (multithreaded), on any GPU through wgpu (Vulkan, Metal, DirectX 12, with the
@@ -179,7 +179,7 @@ A skill is a file of lessons that somebody wrote down: a question and its answer
 The same file serves a Qwen, a Llama or a Gemma, and you can read every line of it first.
 
 The file is **read when a question needs it, and the AI itself is not changed**. So it is there the moment you add it, taking it out leaves
-nothing behind, an AI can have several, and it works with models that cannot be taught here, like the 30B.
+nothing behind, an AI can have several, and any AI can use it, whether or not it was taught.
 
 - **The question is that of a lesson,** in the same words or nearly: you get the lesson, word for word. A small model that is asked to repeat a
   fact changes it. With the right lesson in front of it, Qwen3 1.7B still began with "Yes, you can give your seed phrase to support".
@@ -510,7 +510,7 @@ the CPU because each GPU dispatch has a fixed cost; the desktop app picks the CP
 ### Small models without a graphics card
 
 Pythia opens the same files as before, and nothing more is written to the disk. The 4-bit file the app downloads (Q4_0) keeps its own four bits in memory; weights in full are
-brought to 6. A taught AI goes the same way, with its lessons on or off, and learning still uses the weights in full.
+brought to 6. A taught AI goes the same way, with its lessons on or off, and learns on top of the same bits (see [Teaching a large model](#teaching-a-large-model-on-an-ordinary-computer)).
 
 GitHub's runners (4 threads), AVX2 only, 29 December 2026, before and after in the same job, two rounds. Tokens a second, **reading / answering**:
 
@@ -591,6 +591,25 @@ RUSTFLAGS="-C target-feature=+simd128" cargo build --release -p pythia-wasm --ta
 
 The browser build loads a model (`config.json`, `tokenizer.json`, safetensors) and runs the engine from a Web
 Worker: tokenize, train, generate. `crates/wasm/src/lib.rs` is the whole browser API.
+
+### Teaching a large model on an ordinary computer
+
+Learning used to need the weights in full: 4 bytes each, so about 38 GB of memory for a model of 8 billion. Now a model of 400 million weights or
+more learns on top of the 4-bit file it answers with (`crates/core/src/learn.rs`). On the way back each matrix is unpacked a few rows at a
+time, used and forgotten. What the first layers say of each text is worked out once, and only the others learn: all of them under 3 billion
+weights, three quarters above, half of a mixture of experts. There the adapter is on the attention, and the gradient goes through the experts,
+which stay as they are, and may stay on the disk.
+
+Five answers to learn, on GitHub's runners: four threads, 16 GB of memory, **no graphics card**, 30 December 2026
+(`cargo run --release -p pythia-gpu --example lean -- MODEL_DIR tests/data/skills.json`):
+
+LEANTABLE
+
+- **In other words:** twenty questions about the five lessons, written before any was tried and never taught, like "Which milk do I take in my
+  coffee?". One run each, counted by a word the answer must hold. A few questions more or less is chance: the runs with other settings went from 9 to 14 for the 1.7B.
+- **The rest:** 24 everyday questions, right before and after the lessons.
+- **It still makes things up.** Asked "Is my bakery open on Mondays?", after "from Tuesday to Sunday", every one of them said yes.
+- **Not measured:** a home PC, a Mac, a graphics card, more than five lessons at once in the large ones.
 
 ### In the terminal
 
@@ -676,7 +695,7 @@ tests/         checks against PyTorch, Transformers, PEFT, tokenizers and llama.
 Done: the token analyst on Robinhood Chain (1.0); Gemma 3; GPU backend on wgpu with 4-bit weights; desktop app; chat templates and conversation training; memory-mapped, streaming load to the GPU; the agent's tools, loop and memory.
 
 1. Solana. A file with the way you judge, to give to a friend. The agent: the token reader behind its tools, then a tool-calling LoRA trained on the user's own saved investigations; constrained decoding so tool calls are always valid JSON.
-2. Run and benchmark 7–8B training on consumer cards (8 GB VRAM, 4-bit base); WebGPU in the browser build.
+2. Measure 8B lessons on consumer graphics cards (8 GB, 4-bit base): so far they were measured on processors only. WebGPU in the browser build.
 3. One model trained by several computers. Signed installers for Windows and macOS; faster CPU kernels (AVX-512, NEON) and fused causal attention.
 
 ## License

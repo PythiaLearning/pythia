@@ -54,13 +54,15 @@ const nice = n => short(n).replace(/-(instruct|it|chat)\b/i, '').replace(/^gemma
 /** The name of a version: the one it was given, or "My SmolLM2 135M 2". */
 const titled = t => /^My .*\d[bm]\b/i.test(t) ? 'My ' + nice(t.slice(3)) : t;
 /** The ones worth starting with: where they are, what to expect, the size of the download in GB. */
-const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. It wants a graphics card with 6 GB or more.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here, and the slowest to arrive. It answers on the processor, from 16 GB of memory and a fast disk, and cannot be taught yet.', 18.6]];
-/** The one for this computer. */
+const SHELF = [['Qwen/Qwen3-1.7B', 'Good at most things, in many languages.', 1.1], ['Qwen/Qwen3-4B', 'Smarter. From 8 GB of memory, with or without a graphics card.', 2.4], ['Qwen/Qwen2.5-0.5B-Instruct', 'For a small computer. Simple questions only.', .35], ['HuggingFaceTB/SmolLM2-135M-Instruct', 'Tiny, in English. The quickest one to teach.', .09], ['Qwen/Qwen3-30B-A3B-Instruct-2507', 'By far the best one here, and the slowest to arrive. It answers and learns on the processor, from 16 GB of memory and a fast disk.', 18.6], ['Qwen/Qwen3-8B', 'Smarter still. From 12 GB of memory, and slow to answer without a graphics card.', 5]];
+/** The one to begin with: quick to arrive, and at ease here. */
 const best = () => SHELF[(PC.ram_gb || 16) < 6.5 ? 2 : 0];
-/** Learning takes more room than answering: the weights in full in memory, or beside everything else on the card. The same sums as the test in Settings. */
-const needs = b => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb ? b * 1.2 + .85 : b * 5.75 + 1.9, holds = () => PC.gpu && PC.gpu.kind !== 'software' && PC.vram_gb || PC.ram_gb || 16, learns = b => holds() >= needs(b);
+/** The most capable one that this computer has the memory and the disk for, its own card or not. */
+const top1 = () => { const ram = PC.ram_gb || 16, card = PC.gpu && PC.gpu.kind === 'discrete' && PC.vram_gb || 0, disk = PC.disk_gb || 1e3, ok = (i, y) => y && SHELF[i][2] + 3 < disk; return ok(4, ram >= 15 && (PC.threads || 8) >= 4) ? SHELF[4] : ok(5, ram >= 11 || card >= 9.5) ? SHELF[5] : ok(1, ram >= 7.5 || card >= 5.5) ? SHELF[1] : best(); };
+/** The memory that learning takes, in GB, with the system and the rest. On the processor a small model is read in full, a larger one learns on the few bits of its file. */
+const needs = b => b < .4 ? b * 5.75 + 1.9 : b > 20 ? 14.5 : b * .65 + 4.5, holds = () => PC.ram_gb || 16, onCard = b => PC.gpu && PC.gpu.kind !== 'software' && (PC.vram_gb || 0) >= b * 1.2 + .85, learns = b => onCard(b) || holds() >= needs(b);
 /** The best one that can also be taught here. */
-const pupil = () => SHELF.find(([r, , g]) => r !== 'Qwen/Qwen3-4B' && g < 10 && learns(+/([\d.]+)([BM])/.exec(r)[1] / (/\dM/.test(r) ? 1000 : 1))) || SHELF[3];
+const pupil = () => SHELF.slice(0, 4).find(([r]) => r !== 'Qwen/Qwen3-4B' && learns(+/([\d.]+)([BM])/.exec(r)[1] / (/\dM/.test(r) ? 1000 : 1))) || SHELF[3];
 /** The large one keeps a third of its experts in memory at the least, beside everything else that runs. */
 const fits = g => g < 10 || (PC.ram_gb || 16) >= 11;
 const size = g => g < 1 ? Math.round(g * 1000) + ' MB' : g + ' GB';
@@ -68,7 +70,7 @@ const SUGG = [['HuggingFaceTB/SmolLM2-360M-Instruct', '229 MB'], ['Qwen/Qwen3-0.
 $('sugg').innerHTML = SUGG.map(([r, s]) => `<button type="button" data-r="${r}">${nice(r)} <span class="mono">${s}</span></button>`).join('');
 $('sugg').querySelectorAll('button').forEach(b => b.onclick = () => { $('repo').value = b.dataset.r; });
 let have = []; function shelf() {
-  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${!fits(g) ? ' <em>too large for this computer</em>' : r === best()[0] || g > 10 && PC.ram_gb >= 15 || g > 2 && g < 10 && PC.vram_gb >= 5.5 && PC.gpu && PC.gpu.kind === 'discrete' ? ' <em>good for this computer</em>' : r === pupil()[0] && best() !== pupil() ? ' <em>can also be taught here</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on || !fits(g) ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
+  const l = SHELF.filter(([r]) => !have.includes(r)); $('shelf').innerHTML = l.map(([r, t, g]) => `<div class="mi flat"><span><b>${nice(r)}${!fits(g) ? ' <em>too large for this computer</em>' : r === top1()[0] ? ' <em>the best one for this computer</em>' : r === best()[0] ? ' <em>good for this computer</em>' : r === pupil()[0] && best() !== pupil() ? ' <em>can also be taught here</em>' : ''}</b><small>${t}</small></span><button type="button" class="btn ghost sm" data-r="${r}"${D.on || !fits(g) ? ' disabled' : ''}>${D.on === r ? 'On its way' : 'Get it, ' + size(g)}</button></div>`).join('');
   $('shelf').querySelectorAll('button').forEach(b => b.onclick = () => getModel(b.dataset.r));
 }
 
@@ -117,7 +119,7 @@ function showModel() {
       <dt>runs on</dt><dd>${esc(m.device)}</dd>
       <dt>learning rate</dt><dd class="num">${lr} (auto)</dd>
     </dl>
-    ${m.moe ? `<p class="msg">A mixture of experts: each word goes through a few of them only, on the processor, straight from the file in 4 bits. What does not fit in memory is read from the disk when it is needed. It cannot be taught yet.</p></details>` : `<table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
+    ${m.moe ? `<p class="msg">A mixture of experts: each word goes through a few of them only, on the processor, straight from the file in 4 bits. What does not fit in memory is read from the disk when it is needed. It learns a few answers at a time.</p></details>` : `<table class="mem"><thead><tr><th>On the graphics card</th><th>Memory it takes</th></tr></thead><tbody>
       ${m.mem_mb.map(([f, x]) => `<tr class="${f === m.recommended ? 'rec' : ''}"><td>${f === 'q8' ? '8 bits' : f === 'q4' ? '4 bits' : f === 'f16' ? '16 bits' : '32 bits'}${f === m.recommended ? ', chosen' : ''}</td><td>${mb(x)}</td></tr>`).join('')}
     </tbody></table>
     <p class="msg">On the processor it answers in ${m.cpu_bits} bits, ${mb(m.cpu_mb)}, and learns in 32, ${mb(m.ram_mb)}.</p></details>`}`;

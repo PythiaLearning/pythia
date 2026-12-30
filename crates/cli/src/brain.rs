@@ -32,7 +32,7 @@ fn ago(t: u64) -> String { let s = now().saturating_sub(t); match s { 0..=89 => 
 fn short(n: &str) -> String { n.rsplit('/').next().unwrap_or(n).to_string() }
 fn when(d: &Path) -> u64 { d.file_name().and_then(|n| n.to_string_lossy().rsplit_once('-').and_then(|x| u64::from_str_radix(x.1, 16).ok())).unwrap_or(0) }
 
-const GET: [(&str, &str); 7] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "18.6 GB, the best by far, needs 16 GB of memory")];
+const GET: [(&str, &str); 10] = [("HuggingFaceTB/SmolLM2-135M-Instruct", "92 MB, fast on any computer"), ("unsloth/gemma-3-270m-it", "540 MB"), ("HuggingFaceTB/SmolLM2-360M-Instruct", "229 MB"), ("Qwen/Qwen2.5-0.5B-Instruct", "352 MB, a good start"), ("Qwen/Qwen3-0.6B", "382 MB"), ("unsloth/gemma-3-1b-it", "2.0 GB"), ("Qwen/Qwen3-1.7B", "1.1 GB, good at most things"), ("Qwen/Qwen3-4B", "2.4 GB, smarter, from 8 GB of memory"), ("Qwen/Qwen3-8B", "5.0 GB, smarter still, from 12 GB of memory"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "18.6 GB, the best by far, needs 16 GB of memory")];
 
 /// The rules a token is checked against, kept beside the models.
 pub fn desk() -> Desk { Desk::open(&home()) }
@@ -113,7 +113,7 @@ impl Open {
     /// Put the weights where they will be used, adapter included.
     fn place(&mut self, c: Compute) -> Res<()> {
         self.gm = None; self.se = None; self.gs = None; let p = self.m.n_params(); let info = if c.gpu == Some(false) { None } else { pythia_gpu::probe().ok() };
-        let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && self.m.cfg.moe.is_none() && info.as_ref().map_or(false, |i| i.kind != "software") };
+        let want = match c.gpu { Some(b) => b, None => p >= 50_000_000 && self.m.cfg.moe.is_none() && info.as_ref().is_some_and(|i| i.kind != "software" && pythia_gpu::pc::card_holds(i, p)) };
         if want {
             let f = c.fmt.unwrap_or_else(|| if p as f64 * 2.0 <= 3e9 { WFmt::F16 } else if p as f64 * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 });
             self.gm = Some(GpuModel::new(&mut self.m, f)?); self.device = format!("{} · {}", info.map(|i| i.name).unwrap_or_else(|| "GPU".into()), match f { WFmt::F32 => "32-bit", WFmt::F16 => "16-bit", WFmt::Q8 => "8-bit", WFmt::Q4 => "4-bit" });

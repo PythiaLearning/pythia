@@ -38,11 +38,13 @@ pub fn teach(m: &mut Model, gm: &mut Option<GpuModel>, ls: &mut Lessons, lr: f32
 }
 
 /// How many of the last layers learn when the weights stay in a few bits. What the layers under them say of each text is worked out once, and every step starts from there.
-pub fn learning(m: &Model) -> usize { let n = m.cfg.layers; std::env::var("PYTHIA_LAST").ok().and_then(|v| v.parse().ok()).unwrap_or(n.div_ceil(3)).clamp(1, n) }
+/// The more of them learn, the better the model answers a question put in other words. A small one has no time to lose; under the last half of a mixture of experts,
+/// every step would wait for the disk.
+pub fn learning(m: &Model) -> usize { let n = m.cfg.layers; let some = if m.cfg.moe.is_some() { n / 2 } else if m.n_params() < 3_000_000_000 { n } else { n * 3 / 4 }; std::env::var("PYTHIA_LAST").ok().and_then(|v| v.parse().ok()).unwrap_or(some).clamp(1, n) }
 /// The same as `teach` on the matrices the model answers with, for one larger than the memory its weights in full would take.
 fn lean(m: &mut Model, ls: &mut Lessons, lr: f32, mut on: impl FnMut(Now, &Model) -> bool) -> Taught {
     let t0 = Instant::now(); let from = m.cfg.layers - learning(m); let d = m.cfg.dim; m.learn_from(from); let mut ws = Ws::new(); if let Some((_, free)) = pythia_core::shelf::memory() { ws.cache_budget = ws.cache_budget.min(free / 4) }
-    let (day, t) = (ls.everyday.ids().to_vec(), ls.everyday.t); let (n, w) = (ls.n, ls.w); let words = (day.len() + n * w) as f32; let (mut was, mut hd, mut hl) = (vec![], vec![], vec![]); let mut go = on(Now::Read(0.0), m); let gave = m.make_room(2 << 30); let end = |m: &mut Model, r: Taught| { m.learn_from(0); if gave { m.unquicken(); m.quicken().ok(); } r };
+    let (day, t) = (ls.everyday.ids().to_vec(), ls.everyday.t); let (n, w) = (ls.n, ls.w); let words = (day.len() + n * w) as f32; let (mut was, mut hd, mut hl) = (vec![], vec![], vec![]); let mut go = on(Now::Read(0.0), m); let gave = m.make_room(3 << 30); let end = |m: &mut Model, r: Taught| { m.learn_from(0); if gave { m.unquicken(); m.quicken().ok(); } r };
     for ids in day.chunks(4 * t) { if !go { break } let b = ids.len() / t; let h = m.lower(ids, b, t, from, &mut ws); was.extend(m.likely_from(&h, from, b, t, Rehearsal::CHOICES, &mut ws)); hd.extend(h); go = on(Now::Read(was.len() as f32 / words), m) }
     for k in 0..n { if !go { break } hl.extend(m.lower(&ls.texts()[k * w..(k + 1) * w], 1, w, from, &mut ws)); go = on(Now::Read((day.len() + (k + 1) * w) as f32 / words), m) }
     if was.len() < day.len() || hl.len() < n * w * d { return end(m, Taught { steps: 0, first: 0.0, last: 0.0, stopped: true, secs: t0.elapsed().as_secs_f64() }) }

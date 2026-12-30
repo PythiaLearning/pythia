@@ -69,8 +69,23 @@ pub fn vram_gb(name: &str, kind: &str) -> Option<f64> {
 /// What training an adapter needs on a card, in GB: the frozen model in 4 bits, the adapter with its two moments, the
 /// activations of a batch, and what the screen itself keeps.
 fn on_card(b: f64) -> f64 { b * WFmt::Q4.bytes_per_weight() + 0.19 * b + 1.15 }
-/// The same on the processor, where the weights are in full.
-fn in_ram(b: f64) -> f64 { b * 4.0 * 1.15 + 1.5 }
+/// The same on the processor: a small model is there in full, a larger one learns on the few bits of its file.
+fn in_ram(b: f64) -> f64 { if b < 0.4 { b * 4.0 * 1.15 + 1.5 } else { b * 0.65 + 2.5 } }
+/// Is there room on this card for a model of `params` weights, and to teach it? When its memory is not known, yes.
+pub fn card_holds(i: &crate::GpuInfo, params: usize) -> bool {
+    static GB: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new(); GB.get_or_init(|| vram_gb(&i.name, &i.kind)).map_or(true, |gb| gb + 0.3 >= on_card(params as f64 / 1e9))
+}
+/// Free room on the disk that holds this folder, or the folder it will be made in, in GB as the makers of disks count them.
+pub fn disk_gb(dir: &std::path::Path) -> Option<f64> {
+    let dir = dir.ancestors().find(|d| d.exists())?;
+    #[cfg(windows)] {
+        use std::os::windows::ffi::OsStrExt; #[link(name = "kernel32")] extern "system" { fn GetDiskFreeSpaceExW(d: *const u16, free: *mut u64, all: *mut u64, any: *mut u64) -> i32; }
+        let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect(); let (mut f, mut a, mut b) = (0u64, 0u64, 0u64);
+        // SAFETY: the name ends with a zero, and the three numbers outlive the call
+        return (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut f, &mut a, &mut b) } != 0).then(|| f as f64 / 1e9);
+    }
+    #[cfg(not(windows))] { ask("df", &["-Pk", dir.to_str()?])?.lines().nth(1)?.split_whitespace().nth(3)?.parse::<f64>().ok().map(|k| k * 1024.0 / 1e9) }
+}
 
 /// Which of `SIZES` this computer can train: there must be room, and a book must not take more than a night.
 pub fn fits(gpu: Option<(f64, f64)>, ram: f64, tok_s: f64) -> Vec<bool> {
@@ -123,8 +138,8 @@ mod tests {
         let most = |gpu, ram, v| fits(gpu, ram, v).iter().rposition(|&x| x).map(|i| SIZES[i].0);
         assert_eq!(most(Some((8.0, 2048.0)), 16.0, 3000.0), Some("8B")); // an RTX 5060
         assert_eq!(most(Some((4.0, 2048.0)), 8.0, 1500.0), Some("3B"));
-        assert_eq!(most(Some((8.0, 128.0)), 8.0, 3000.0), Some("1.5B")); // small buffers only
-        assert_eq!(most(None, 8.0, 250.0), Some("0.5B"));
+        assert_eq!(most(Some((8.0, 128.0)), 8.0, 3000.0), Some("3B")); // small buffers only: the processor does it
+        assert_eq!(most(None, 8.0, 250.0), Some("3B")); assert_eq!(most(None, 16.0, 250.0), Some("8B")); // on the few bits of its file
         assert_eq!(most(None, 32.0, 20.0), Some("0.5B")); // room for more, but not the time
         assert_eq!(most(None, 1.0, 250.0), None);
         assert_eq!(time(40.4), "40 seconds"); assert_eq!(time(471.0), "8 minutes"); assert_eq!(time(9600.0), "3 hours");

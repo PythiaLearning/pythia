@@ -105,7 +105,8 @@ fn run_name(arg: &str) -> String { arg.trim_end_matches('/').rsplit('/').next().
 
 /// On the GPU the matrices go straight from the files to video memory, one at a time (no full copy in RAM).
 fn load_for(dir: &Path, a: &Args, scratch: bool, seed: u64) -> (Model, Tokenizer) {
-    if gpu_fmt(a).is_some() && !scratch && !a.has("full") { ok(io::load_dir_lazy(dir)) } else { load(dir, scratch, seed) }
+    if scratch || a.has("full") { return load(dir, scratch, seed) }
+    let (mut m, tok) = ok(io::load_dir_lazy(dir)); if m.cfg.moe.is_some() { die("a mixture of experts learns from answers you correct (/teach in the chat). To learn from whole texts, take a smaller model") } if gpu_fmt(a).is_none() { ok(m.settle()) } (m, tok)
 }
 /// The same, to answer: on the processor the matrices are kept in 6 bits, or in the 4 of their file.
 fn load_to_answer(dir: &Path, a: &Args) -> (Model, Tokenizer) {
