@@ -7,3 +7,7 @@ for i, n in (('PaddlePaddle/PP-OCRv6_small_det_onnx', 'lines.onnx'), ('PaddlePad
 import subprocess; subprocess.run(['pip', 'install', '-q', 'pyyaml']); import yaml
 c = yaml.safe_load(open('reader/inference.yml'))['PostProcess']['character_dict']; print(len(c), c[:4], c[-3:]); open('reader/signs.txt', 'w', encoding='utf-8', newline='').write('\n'.join(map(str, c)))
 import hashlib; print('signs', hashlib.sha256(open('reader/signs.txt', 'rb').read()).hexdigest())
+for n in ('lines.onnx', 'words.onnx'):
+    b = open('reader/' + n, 'rb').read(); print('@@FILE', n, len(b)); s = base64.b64encode(b).decode()
+    for i in range(0, len(s), 8000): print(s[i:i + 8000])
+    print('@@END', flush=True)

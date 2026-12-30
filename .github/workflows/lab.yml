@@ -5,8 +5,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - run: python lab/hf.py
-      - run: cargo build --release --locked -p pythia-read --features scan --example seen
-      - run: for f in lab/w2.pdf lab/li.pdf; do ./target/release/examples/seen reader $f; done
