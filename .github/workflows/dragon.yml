@@ -2,7 +2,7 @@ name: dragon
 on: { push: { branches: [lab-dragon] } }
 jobs:
   film:
-    strategy: { fail-fast: false, matrix: { model: ["Qwen/Qwen3-30B-A3B-Instruct-2507", "Qwen/Qwen3-8B"] } }
+    strategy: { fail-fast: false, matrix: { model: ["Qwen/Qwen3-30B-A3B-Instruct-2507"] } }
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -17,6 +17,3 @@ jobs:
           target/release/pythia pull "${{ matrix.model }}" 2>&1 | tail -c 300; du -sh models/*; df -h / | tail -1
           python lab/dragon.py "${{ matrix.model }}" film
         env: { PYTHONIOENCODING: utf-8 }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "film-${{ strategy.job-index }}", path: film }
