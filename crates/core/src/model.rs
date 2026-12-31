@@ -172,6 +172,7 @@ impl Model {
     /// Get the weights ready to learn on a processor. A small model is read in full; a larger one learns on top of the matrices it answers with, a few bits to
     /// each weight, so that whoever has the memory to talk to a model can also teach it.
     pub fn settle(&mut self) -> Res<()> {
+        self.take_back()?;
         if self.src.is_none() || self.n_params() < 400_000_000 && !self.in_blocks() && std::env::var_os("PYTHIA_LEAN").is_none() { return self.materialize() }
         self.quicken()?; if self.big.is_none() { self.fast = None; self.materialize()? } Ok(())
     }
@@ -302,6 +303,14 @@ impl Model {
     pub fn unquicken(&mut self) { self.fast = None; self.big = None }
     pub fn is_quick(&self) -> bool { self.fast.is_some() || self.big.is_some() }
     pub fn is_big(&self) -> bool { self.big.is_some() }
+    /// Someone else does the last layers from now on (see `big::Tail`): what they were made of is let go of here.
+    pub fn lend(&mut self, t: Arc<dyn crate::big::Tail>) -> Res<()> {
+        if self.lora_r > 0 { return Err("a model that was taught something is not shared with the graphics card yet".into()) } let mut b = Big::some_of(self, 0, t.from(), true)?.ok_or("this model is not used in place")?;
+        b.tail = Some(t); self.fast = None; self.big = Some(Arc::new(b)); self.release(); Ok(())
+    }
+    pub fn is_lent(&self) -> bool { self.big.as_ref().is_some_and(|b| b.tail.is_some()) }
+    /// All the layers are here again.
+    fn take_back(&mut self) -> Res<()> { if self.is_lent() { self.big = None; self.quicken()? } Ok(()) }
     /// For a model larger than the free memory: how much of it is kept there.
     #[cfg(not(target_arch = "wasm32"))] pub fn at_hand(&self) -> Option<String> { self.shelf().map(|(a, b, _, _)| format!("{}% of its experts in memory, the others on the disk", a * 100 / b)) }
     #[cfg(not(target_arch = "wasm32"))] pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.big.as_ref()?.shelf() }
@@ -329,6 +338,7 @@ impl Model {
     /// Attach LoRA adapters (A ~ U(-1/sqrt(in), 1/sqrt(in)), B = 0, as in PEFT). Freezes the base.
     /// Of a mixture of experts only the attention gets one: a lesson meets few of the experts, and would leave the others behind.
     pub fn add_lora(&mut self, r: usize, alpha: f32, targets: &[&str], seed: u64) {
+        self.take_back().ok();
         let targets: Vec<&str> = targets.iter().copied().filter(|t| self.cfg.moe.is_none() || TARGETS[..4].contains(t)).collect(); let targets = &targets[..];
         let mut rng = Rng::new(seed);
         for t in &mut self.train { *t = false }

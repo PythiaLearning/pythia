@@ -13,7 +13,20 @@ use std::sync::{Arc, Mutex};
 
 /// Where a matrix is: in the file, or in memory when its format there is not one the kernels read.
 pub(crate) enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: usize, cols: usize }, Mem { b: Vec<u8>, fmt: Fmt, rows: usize, cols: usize }, None }
-pub struct Big { files: Arc<Vec<StFile>>, pub(crate) w: Vec<W>, pub(crate) kind: Kind,
+/// The last layers of a model and what comes after them, done by someone else: a graphics card that has no room for all of it.
+pub trait Tail: Send + Sync {
+    /// The first of these layers.
+    fn from(&self) -> usize;
+    /// A new conversation.
+    fn start(&self) -> Box<dyn Talk>;
+}
+/// What the last layers remember of one conversation.
+pub trait Talk: Send + Sync {
+    /// `n` tokens come out of the layers before as `x`, after the first `p0` of the conversation (what was there from `p0` on is
+    /// forgotten): what may follow each of the last `last` of them.
+    fn go(&mut self, x: &[f32], n: usize, p0: usize, last: usize) -> Res<Vec<f32>>;
+}
+pub struct Big { files: Arc<Vec<StFile>>, pub(crate) w: Vec<W>, pub(crate) kind: Kind, pub(crate) tail: Option<Arc<dyn Tail>>,
     /// The experts at hand, when the file is larger than the memory that is free.
     #[cfg(not(target_arch = "wasm32"))] pub(crate) shelf: Option<Mutex<Shelf>> }
 /// The tokens of a layer sorted by expert. The places from `start[e]` to `start[e + 1]` are those of expert `e`: `who` they are, and its share in each.
@@ -23,7 +36,7 @@ struct Sorted { start: Vec<usize>, who: Vec<u32>, part: Vec<f32>, used: Vec<usiz
 /// Keys and values in bytes, one list for each layer and head: a scale to each token, and for the keys, where the rounding shows most,
 /// a small whole number to each 16 of them that says how much of it they need.
 #[derive(Default)]
-pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>>, kn: Vec<Vec<i16>>, /** keys in full, for a model that does not bring them to a common size: there a score is a small difference between large numbers, and bytes lose it */ kf: Vec<Vec<f32>> }
+pub struct Said { k: Vec<Vec<i8>>, v: Vec<Vec<i8>>, ks: Vec<Vec<f32>>, vs: Vec<Vec<f32>>, kn: Vec<Vec<i16>>, /** keys in full, for a model that does not bring them to a common size: there a score is a small difference between large numbers, and bytes lose it */ kf: Vec<Vec<f32>>, /** and what the last layers keep, elsewhere */ far: Option<Box<dyn Talk>> }
 
 wide! {
     fn norm(x: &[f32], w: &[f32], eps: f32, y: &mut [f32]) { let s = 1.0 / (vdot(x, x) / x.len() as f32 + eps).sqrt(); for ((y, x), w) in y.iter_mut().zip(x).zip(w) { *y = x * s * w } }
@@ -114,29 +127,35 @@ struct Job<'a> { m: Mat<'a>, a: usize, b: usize, x: &'a X, who: &'a [u32], out: 
 
 impl Big {
     /// `None` when the model is not one that can be answered with from here: a mixture of experts whose files are not in 4 bits, a Gemma.
-    pub fn new(m: &Model) -> Res<Option<Big>> {
+    pub fn new(m: &Model) -> Res<Option<Big>> { Big::some_of(m, 0, m.cfg.layers, true) }
+    /// The layers from `a` to `b` alone; the embedding goes with the first, the last matrix with the last. `answers`: they are used from here, not only looked at.
+    pub fn some_of(m: &Model, a: usize, b: usize, answers: bool) -> Res<Option<Big>> {
+        let mut mine = vec![true; m.p.len()]; for (i, l) in m.layers.iter().enumerate() { if i < a || i >= b { for l in [&l.q, &l.k, &l.v, &l.o, &l.g, &l.u, &l.d] { mine[l.w] = false } } }
+        if b < m.cfg.layers { if let Some(h) = m.head { mine[h] = false } } if a > 0 && m.head.is_some() { mine[m.embed] = false }
         let Some(files) = m.src.clone() else { return Ok(None) }; if m.cfg.gemma.is_some() || m.cfg.head_dim % 8 != 0 { return Ok(None) } let mut w = vec![]; let mut some = false;
         for i in 0..m.p.len() {
-            if m.shapes[i].len() != 2 || m.is_router(i) || m.names[i].contains("lora_") { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
+            if !mine[i] || m.shapes[i].len() != 2 || m.is_router(i) || m.names[i].contains("lora_") { w.push(W::None); continue } let (rows, cols) = (m.shapes[i][0], m.shapes[i][1]);
             let place = files.iter().enumerate().find_map(|(at, f)| f.tensors.get(&m.names[i]).filter(|_| !m.train[i] && !f.meta.contains_key(&format!("heads:{}", m.names[i]))).and_then(|(dt, _, a, b)| Fmt::of(dt).filter(|_| cols % block::S == 0).map(|fmt| W::File { at, from: f.start + a, to: f.start + b, fmt, rows, cols })));
             w.push(match place { Some(p) => { some = true; if let W::File { at, to, .. } = &p { if *to > files[*at].data.len() { return Err(format!("{}: the file is cut short", m.names[i])) } } p } None => W::None });
         }
         if !some && (m.cfg.moe.is_some() || cfg!(target_arch = "wasm32")) { return Ok(None) }
-        for i in 0..w.len() { if matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) && !m.names[i].contains("lora_") { let (rows, cols, name) = (m.shapes[i][0], m.shapes[i][1], &m.names[i]); let full = cols.next_multiple_of(block::S);
+        for i in 0..w.len() { if mine[i] && matches!(w[i], W::None) && m.shapes[i].len() == 2 && !m.is_router(i) && !m.names[i].contains("lora_") { let (rows, cols, name) = (m.shapes[i][0], m.shapes[i][1], &m.names[i]); let full = cols.next_multiple_of(block::S);
             let four = files.iter().find_map(|f| f.tensors.get(name).filter(|t| t.0 == "Q4_0" && cols % 32 == 0 && !m.train[i]).map(|(_, _, a, b)| (f, &f.data[f.start + a..f.start + b])));
             w[i] = if let Some((f, b)) = four { let h: Option<usize> = f.meta.get(&format!("heads:{name}")).and_then(|h| h.parse().ok()); W::Mem { b: block::four(b, rows, cols, |r| h.map_or(r, |h| gguf::row_in_file(r, rows / h))), fmt: Fmt::Q4, rows, cols: full } }
                 else { let fmt = m.bits(i); let w = m.weight(i)?; W::Mem { b: if fmt == Fmt::Q7 { block::pack(&w, cols) } else { squeeze(fmt, &w, cols) }, fmt, rows, cols: full } } } }
         #[cfg(not(target_arch = "wasm32"))] let shelf = {
             // the rest of the file, the memory of the conversation and some room to work come first
-            let inside = m.layers.iter().filter(|l| l.moe.is_some()).all(|l| [l.g.w, l.u.w, l.d.w].iter().all(|i| matches!(w[*i], W::File { .. }))); let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
-            let parts: Vec<[Part; 3]> = m.layers.iter().filter(|l| inside && l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let all: usize = files.iter().map(|f| f.data.len()).sum(); let work = 400 * (1 << 20) + ROOM;
-            match shelf::memory().map(|m| m.1) { Some(free) if size > 0 && all + work > free && files.iter().all(|f| f.path.is_some()) => Some(Mutex::new(Shelf::new(&files, parts, n, free.saturating_sub(all - size + work))?)), _ => None }
+            let here = &m.layers[a..b]; let inside = here.iter().filter(|l| l.moe.is_some()).all(|l| [l.g.w, l.u.w, l.d.w].iter().all(|i| matches!(w[*i], W::File { .. }))); let part = |i: usize, e: usize, n: usize| { let W::File { at, from, to, .. } = &w[i] else { unreachable!() }; let len = (to - from) / n; Part { file: *at, from: from + e * len, len } }; let n = m.cfg.moe.as_ref().map_or(0, |x| x.experts);
+            let parts: Vec<[Part; 3]> = here.iter().filter(|l| inside && l.moe.is_some()).flat_map(|l| (0..n).map(move |e| [l.g.w, l.u.w, l.d.w].map(|i| part(i, e, n)))).collect(); let size: usize = parts.iter().flatten().map(|p| p.len).sum(); let gone: usize = if b - a == m.cfg.layers { 0 } else { files.iter().map(|f| f.data.len()).sum::<usize>().saturating_sub(w.iter().map(|w| if let W::File { from, to, .. } = w { to - from } else { 0 }).sum()) }; let all: usize = files.iter().map(|f| f.data.len()).sum::<usize>() - gone; let work = 400 * (1 << 20) + ROOM;
+            match shelf::memory().map(|m| m.1) { Some(free) if answers && size > 0 && all + work > free && files.iter().all(|f| f.path.is_some()) => Some(Mutex::new(Shelf::new(&files, parts, n, free.saturating_sub(all - size + work))?)), _ => None }
         };
-        Ok(Some(Big { files, w, kind: block::kind(), #[cfg(not(target_arch = "wasm32"))] shelf }))
+        Ok(Some(Big { files, w, kind: block::kind(), tail: None, #[cfg(not(target_arch = "wasm32"))] shelf }))
     }
     /// How many experts are kept at hand and how many there are, then how many times one was there and how many times it had to be read.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.shelf.as_ref().map(|s| { let s = s.lock().unwrap(); (s.room().0, s.room().1, s.hits, s.reads) }) }
+    /// A matrix as it lies there: its format, its rows, its columns filled up to a whole block, and its bytes.
+    pub fn raw(&self, i: usize) -> Option<(Fmt, usize, usize, &[u8])> { match &self.w[i] { W::None => None, W::File { fmt, rows, cols, .. } | W::Mem { fmt, rows, cols, .. } => Some((*fmt, *rows, *cols, self.mat(&self.w[i]).b)) } }
     pub(crate) fn mat<'a>(&'a self, w: &'a W) -> Mat<'a> { match w { W::File { at, from, to, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, &self.files[*at].data[*from..*to]), W::Mem { b, fmt, rows, cols } => Mat::new(*fmt, *rows, *cols, b), W::None => unreachable!() } }
     fn work(&self, j: &Job) {
         // SAFETY: jobs of one list never share a place to write
@@ -154,12 +173,13 @@ impl Big {
         let cfg = &m.cfg; let (d, n, qd, kd, hd, nkv, rep) = (cfg.dim, toks.len(), cfg.qdim(), cfg.kdim(), cfg.head_dim, cfg.kv_heads, cfg.heads / cfg.kv_heads); let all: Vec<u32> = (0..n as u32).collect();
         let plainly = !cfg.qk_norm; // a long conversation takes its room from the experts
         #[cfg(not(target_arch = "wasm32"))] if let Some(s) = &self.shelf { let mut s = s.lock().unwrap(); let more = ((p0 + n) * cfg.layers * nkv * if plainly { 5 * hd + 4 } else { 2 * hd + 8 + 2 * hd.div_ceil(PART) }).saturating_sub(ROOM + s.lent); if more > 0 { s.give(more.next_multiple_of(ROOM)) } }
-        if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l], kn: vec![vec![]; l], kf: vec![vec![]; l] } }
+        if said.k.is_empty() { let l = cfg.layers * nkv; *said = Said { k: vec![vec![]; l], v: vec![vec![]; l], ks: vec![vec![]; l], vs: vec![vec![]; l], kn: vec![vec![]; l], kf: vec![vec![]; l], far: said.far.take() } }
         let last = last.clamp(1, n); let (mut n, mut p0) = (n, p0); let mut x = vec![0f32; n * d]; for (i, t) in toks.iter().enumerate() { self.mat(&self.w[m.embed]).row(*t as usize, &mut x[i * d..i * d + d]) }
         let (mut y, mut xq) = (vec![0f32; n * d], X::default()); let (mut q, mut k, mut v, mut o) = (vec![0f32; n * qd], vec![0f32; n * kd], vec![0f32; n * kd], vec![0f32; n * qd]); let (cos, sin) = m.rope_now(); let h2 = cfg.turned() / 2; let gated = cfg.net.is_some(); let mut q2 = vec![0f32; if gated { 2 * n * qd } else { 0 }];
         // each token on its own, on every core when there are many
         let each = |n: usize, f: &(dyn Fn(usize) + Sync)| if n < 8 { for i in 0..n { f(i) } } else { rows(n, 8, |a, b| for i in a..b { f(i) }) };
-        for (li, ly) in m.layers.iter().enumerate() {
+        let here = self.tail.as_ref().map_or(cfg.layers, |t| t.from());
+        for (li, ly) in m.layers[..here].iter().enumerate() {
             let (py, px, pq, pk) = (SPtr(y.as_mut_ptr()), SPtr(x.as_mut_ptr()), SPtr(q.as_mut_ptr()), SPtr(k.as_mut_ptr())); xq.room(n, d);
             // SAFETY: token `i` has its own rows everywhere
             each(n, &|i| unsafe { let y = py.slice(i * d, d); norm(px.slice(i * d, d), &m.p[ly.n1], cfg.eps, y); xq.put(self.kind, i, y) });
@@ -196,6 +216,7 @@ impl Big {
                 let mut z = vec![0f32; n * d]; self.plain(m, [&ly.g, &ly.u, &ly.d], &y, &xq, &all[..n], &mut z); add(&mut x, &z)
             } }
         }
+        if let Some(t) = &self.tail { return said.far.get_or_insert_with(|| t.start()).go(&x, n, p0, last).unwrap_or_else(|e| panic!("{e}")) }
         let mut y = vec![0f32; last * d]; for i in 0..last { norm(&x[i * d..i * d + d], &m.p[m.norm], cfg.eps, &mut y[i * d..i * d + d]) }
         let mut lg = vec![0f32; last * cfg.vocab]; xq.set(self.kind, &y, last, d); self.mul(&[(m.head.unwrap_or(m.embed), SPtr(lg.as_mut_ptr()))], &xq, &all[..last]); lg
     }

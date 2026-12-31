@@ -5,6 +5,7 @@ mod kernels;
 
 pub mod pc;
 pub mod teach;
+pub mod tail;
 use pythia_core::{config::Cfg, model::*, util::{f16_to_f32, f32_to_f16}, Res};
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
@@ -77,15 +78,19 @@ pub fn probe() -> Res<GpuInfo> {
 
 impl Gpu {
     pub fn new() -> Res<Gpu> {
-        let ad = adapter()?;
-        let info = ad.get_info(); let limits = ad.limits();
-        let (device, queue) = pollster::block_on(ad.request_device(&wgpu::DeviceDescriptor { label: Some("pythia"), required_features: wgpu::Features::empty(), required_limits: limits.clone(), ..Default::default() }))
-            .map_err(|e| format!("GPU device: {e}"))?;
-        let mut g = Gpu { device, queue, name: info.name.clone(), backend: format!("{:?}", info.backend), kind: kind_of(info.device_type).into(), max_binding: limits.max_storage_buffer_binding_size as u64, pipes: HashMap::new() };
+        let mut g = Gpu::bare()?;
         for f in ["f32", "f16", "q8", "q4"] { g.pipe(&format!("mm_{f}"), &kernels::with_format(kernels::MATMUL, f)); g.pipe(&format!("gather_{f}"), &kernels::with_format(kernels::GATHER, f)); }
         for (n, s) in [("rms_fwd", kernels::RMS_FWD), ("rms_bwd", kernels::RMS_BWD), ("rope", kernels::ROPE), ("bias", kernels::ADD_BIAS), ("softmax", kernels::SOFTMAX), ("attn_p", kernels::ATTN_P),
             ("rowdot", kernels::ROWDOT), ("attn_ds", kernels::ATTN_DS), ("swiglu_fwd", kernels::SWIGLU_FWD), ("swiglu_bwd", kernels::SWIGLU_BWD), ("ce", kernels::CE), ("sumsq", kernels::SUMSQ), ("adam", kernels::ADAM)] { g.pipe(n, s) }
         Ok(g)
+    }
+    /// The card alone, without any program on it yet.
+    pub fn bare() -> Res<Gpu> {
+        let ad = adapter()?;
+        let info = ad.get_info(); let limits = ad.limits();
+        let (device, queue) = pollster::block_on(ad.request_device(&wgpu::DeviceDescriptor { label: Some("pythia"), required_features: wgpu::Features::empty(), required_limits: limits.clone(), ..Default::default() }))
+            .map_err(|e| format!("GPU device: {e}"))?;
+        Ok(Gpu { device, queue, name: info.name.clone(), backend: format!("{:?}", info.backend), kind: kind_of(info.device_type).into(), max_binding: limits.max_storage_buffer_binding_size as u64, pipes: HashMap::new() })
     }
     fn pipe(&mut self, name: &str, src: &str) {
         let m = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(name), source: wgpu::ShaderSource::Wgsl(src.into()) });
