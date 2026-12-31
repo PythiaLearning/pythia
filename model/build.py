@@ -31,6 +31,10 @@ seen = {t["q"].lower() for t in exam}; pairs = [p for p in pairs if p[0].lower()
 day = here / "everyday.jsonl"
 rows = [json.loads(l) for l in day.read_text().splitlines() if l.strip()] if day.exists() else []
 pairs += [(r["messages"][0]["content"], r["messages"][1]["content"]) for r in rows if r["messages"][1]["content"].strip()]
+# answers written by Qwen3 30B A3B and kept by Qwen3.6 35B A3B after checking every claim (lab: lab-distill), so the model learns more than Pythia
+pythia = list(pairs); pairs = pythia * 3   # three times, so the lessons about Pythia are not drowned
+dist = here / "distilled.jsonl"
+pairs += [(r["q"], r["a"]) for r in map(json.loads, dist.read_text().splitlines() if dist.exists() else [])]
 random.Random(7).shuffle(pairs)
 with open(here / "pythia-1.7b.jsonl", "w") as o:
     for q, a in pairs: o.write(json.dumps({"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": a}]}, ensure_ascii=False) + "\n")
