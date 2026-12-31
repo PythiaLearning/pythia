@@ -310,9 +310,12 @@ impl Model {
     }
     pub fn is_lent(&self) -> bool { self.big.as_ref().is_some_and(|b| b.tail.is_some()) }
     /// All the layers are here again.
-    fn take_back(&mut self) -> Res<()> { if self.is_lent() { self.big = None; self.quicken()? } Ok(()) }
+    pub fn take_back(&mut self) -> Res<()> { if self.is_lent() { self.big = None; self.quicken()? } Ok(()) }
     /// For a model larger than the free memory: how much of it is kept there.
-    #[cfg(not(target_arch = "wasm32"))] pub fn at_hand(&self) -> Option<String> { self.shelf().map(|(a, b, _, _)| format!("{}% of its experts in memory, the others on the disk", a * 100 / b)) }
+    #[cfg(not(target_arch = "wasm32"))] pub fn at_hand(&self) -> Option<String> { let with = self.big.as_ref().and_then(|b| b.tail.as_ref()).map(|t| format!("{} does {} of its {} layers", t.name(), self.cfg.layers - t.from(), self.cfg.layers)); let kept = self.kept_at_hand(); if with.is_some() && kept.is_some() { return Some(format!("{} · {}", with.unwrap(), kept.unwrap())) } with.or(kept) }
+    /// How many tokens a conversation can have where this model is now.
+    pub fn holds(&self) -> usize { self.big.as_ref().and_then(|b| b.tail.as_ref()).map_or(self.cfg.max_pos, |t| t.most().min(self.cfg.max_pos)) }
+    #[cfg(not(target_arch = "wasm32"))] fn kept_at_hand(&self) -> Option<String> { self.shelf().map(|(a, b, _, _)| format!("{}% of its experts in memory, the others on the disk", a * 100 / b)) }
     #[cfg(not(target_arch = "wasm32"))] pub fn shelf(&self) -> Option<(usize, usize, u64, u64)> { self.big.as_ref()?.shelf() }
     pub(crate) fn rope_now(&self) -> (&[f32], &[f32]) { (&self.cos, &self.sin) }
     /// Weights of the base model (LoRA adapters not counted).

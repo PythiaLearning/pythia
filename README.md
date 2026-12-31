@@ -550,8 +550,20 @@ pythia chat Qwen/Qwen3-30B-A3B-Instruct-2507     # downloads 18.6 GB the first t
 pythia chat Qwen/Qwen3.6-35B-A3B                 # 20.9 GB, linear attention
 ```
 
+**With a graphics card that is too small for it.** When the model does not fit on the card, its last layers go there, as many as there is room for, and the processor does
+the first ones; each word crosses once. The matrices keep the bits they have in the file. This is for mixtures of experts and for plain models in Q4_K_M and its kind,
+on a card of its own (Vulkan or DirectX 12), and it is chosen without asking. A model that was taught something stays on the processor for now, and so do the models with linear attention.
+
+```sh
+pythia card Qwen/Qwen3-30B-A3B-Instruct-2507     # the same answer from the processor alone, then with the card: how fast each is
+PYTHIA_CARD=4 pythia chat ...                    # give it 4 GB of the card; 0 leaves the card alone
+```
+
+Checked on a software driver against the weights in full: Q4_K, Q5_K and Q6_K, with and without experts, word by word and all at once (`crates/gpu/tests/tail.rs`). The idea of
+sharing the experts between the card, the memory and the disk is also that of [Strata](https://github.com/Niko1221/Strata) and [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) (both MIT); no code of theirs is used.
+
 It takes 16 GB of memory, an SSD, and a processor with AVX2 (most PCs of the last ten years) or an ARM one. A computer with less than 11 GB is told so
-before the download. These models answer; they are not trained yet, and the graphics card is not used for them yet.
+before the download. These models answer; they are not trained yet, and the graphics card takes a part of them (see below).
 
 Next to llama.cpp (commit 5c9cd37), on GitHub's runners (4 threads, 16 GB of memory), 28 and 29 December 2026: the same Q4_K_M file in the same job,
 turn by turn, both warm, made-up tokens as `llama-bench` does. Tokens a second, **reading / answering**, the range over the warm rounds. For llama.cpp each number is the best one

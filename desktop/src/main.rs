@@ -55,14 +55,14 @@ impl Loaded {
         let dev = if self.m.cfg.moe.is_some() { Dev::Cpu } else { resolve(c, self.m.n_params()) };
         match dev {
             Dev::Gpu(f) => if self.gpu.as_ref().map_or(true, |g| g.fmt != f) { self.off_gpu(); self.gpu = Some(GpuModel::new(&mut self.m, f)?) },
-            Dev::Cpu => self.m.quicken()?,
+            Dev::Cpu => pythia_gpu::tail::ready(&mut self.m, c.device != "cpu")?,
         }
         Ok(dev)
     }
     /// Where it answers, in words: a model larger than the free memory says how much of it is kept there.
-    fn place(&self, c: &Compute) -> String { if self.m.cfg.moe.is_none() { return dev_label(resolve(c, self.m.n_params())) } let d = dev_label(Dev::Cpu); self.m.at_hand().map_or(d.clone(), |s| format!("{d} · {s}")) }
+    fn place(&self, c: &Compute) -> String { if self.m.cfg.moe.is_none() && resolve(c, self.m.n_params()) != Dev::Cpu { return dev_label(resolve(c, self.m.n_params())) } let d = dev_label(Dev::Cpu); self.m.at_hand().map_or(d.clone(), |s| format!("{d} · {s}")) }
     /// How many tokens the model holds at once there.
-    fn context(&self, d: Dev) -> usize { match (d, &self.gpu) { (Dev::Gpu(_), Some(g)) => g.context(), _ => self.m.cfg.max_pos } }
+    fn context(&self, d: Dev) -> usize { match (d, &self.gpu) { (Dev::Gpu(_), Some(g)) => g.context(), _ => self.m.holds() } }
 }
 
 #[derive(Clone)]
@@ -154,7 +154,7 @@ fn dev_label(d: Dev) -> String {
 async fn set_compute(app: AppHandle, device: String, weights: String) -> Res<String> {
     blocking(move || {
         let st = app.state::<St>(); let _b = Busy::take(&st.busy)?;
-        let mut e = st.lock(); e.compute = Compute { device, weights };
+        let mut e = st.lock(); let other = e.compute.device != device; e.compute = Compute { device, weights }; if other { if let Some(l) = e.cur.as_mut() { if l.m.is_big() { l.m.unquicken(); l.mind = Mind::default(); l.visitor = Mind::default() } } }
         let params = e.cur.as_ref().map(|l| l.m.n_params()).unwrap_or(0); let d = resolve(&e.compute, params);
         if let Some(l) = e.cur.as_mut() { if let (Some(g), Dev::Gpu(f)) = (&l.gpu, d) { if g.fmt != f { l.off_gpu() } } }
         Ok(dev_label(d))

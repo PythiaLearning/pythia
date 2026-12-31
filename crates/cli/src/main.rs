@@ -49,6 +49,7 @@ USAGE
   pythia bench <model> [--seq 256] [--batch 4] [--lora 16] [--steps 5] [--full]
   pythia gpu-info
   pythia 3d (new | render | film | export | words) <scene.phi>   make things in 3D from a text: pictures, films, models
+  pythia card <model> [--prompt TEXT] [--max 120]   how fast it answers from the processor alone, then with the graphics card
   pythia pc [--json]                   can this computer train an AI, and how large a one? about fifteen seconds
 
 GPU (NVIDIA, AMD, Intel through Vulkan or DirectX 12; Apple through Metal)
@@ -110,7 +111,7 @@ fn load_for(dir: &Path, a: &Args, scratch: bool, seed: u64) -> (Model, Tokenizer
 }
 /// The same, to answer: on the processor the matrices are kept in 6 bits, or in the 4 of their file.
 fn load_to_answer(dir: &Path, a: &Args) -> (Model, Tokenizer) {
-    let (mut m, tok) = ok(io::load_dir_lazy(dir)); if gpu_fmt(a).is_none() { ok(m.quicken()) } (m, tok)
+    let (mut m, tok) = ok(io::load_dir_lazy(dir)); if gpu_fmt(a).is_none() { if a.has("adapter") { ok(m.quicken()) } else { ok(pythia_gpu::tail::ready(&mut m, !a.has("cpu"))) } } (m, tok)
 }
 fn load(dir: &Path, scratch: bool, seed: u64) -> (Model, Tokenizer) {
     if scratch { return (Model::random(ok(io::load_config(dir)), seed), ok(io::load_tokenizer(dir))) }
@@ -196,11 +197,11 @@ fn main() {
                 let found = deck.as_ref().and_then(|d| d.lay(&msgs, a.s("system").is_some()));
                 if let (Some(d), Some((f, t))) = (&deck, found.as_ref().and_then(|f| Some((f, f.word.as_ref()?)))) { println!("{t}"); eprintln!("[{}]", Deck::line(&d.source(&f.used, line.trim_end(), t))); msgs.push(serde_json::json!({"role": "assistant", "content": t})); continue }
                 let ids = tok.encode(&ok(tpl.render(&serde_json::Value::Array(found.as_ref().map_or(&msgs, |f| &f.said).clone()), None, true)), false);
-                if ids.len() + 8 >= m.cfg.max_pos { eprintln!("(the conversation is longer than the model's context; start again)"); break }
+                if ids.len() + 8 >= m.holds() { eprintln!("(the conversation is longer than the model's context; start again)"); break }
                 let mut acc: Vec<u32> = vec![]; let mut shown = 0usize;
                 let mut show = |t: u32| { acc.push(t); let txt = tok.decode(&acc, true);
                     if !txt.ends_with('\u{FFFD}') { print!("{}", &txt[shown.min(txt.len())..]); shown = txt.len(); std::io::stdout().flush().ok(); } true };
-                let max = a.u("max", 400).min(m.cfg.max_pos - ids.len() - 1);
+                let max = a.u("max", 400).min(m.holds() - ids.len() - 1);
                 let out = match (gm.as_mut(), gs.as_mut()) { (Some(g), Some(q)) => g.generate_in(q, &ids, max, &s, msgs.len() as u64, &stop, &mut show).0, _ => generate_in(&mut m, &mut se, &ids, max, &s, msgs.len() as u64, &stop, &mut show).0 };
                 println!(); let text = tok.decode(&out, true); if let (Some(d), Some(f)) = (&deck, &found) { let s = d.source(&f.used, line.trim_end(), &text); if s.is_object() { eprintln!("[{}]", Deck::line(&s)) } }
                 msgs.push(serde_json::json!({"role": "assistant", "content": text}));
@@ -212,7 +213,7 @@ fn main() {
             let host = a.s("host").unwrap_or("127.0.0.1"); let port = a.u("port", 8080);
             let l = std::net::TcpListener::bind((host, port as u16)).unwrap_or_else(|e| die(&format!("{host}:{port}: {e}. Try another --port")));
             let name = a.s("name").map(String::from).unwrap_or_else(|| run_name(&a.pos[1]));
-            let (eos, max_pos, held) = (m.cfg.eos.clone(), m.cfg.max_pos, m.held_back()); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
+            let (eos, max_pos, held) = (m.cfg.eos.clone(), m.holds(), m.held_back()); let mut gm = gpu_fmt(&a).map(|f| gpu_model(&mut m, f));
             let sv = serve::Server { name, tok: &tok, tpl: ChatTemplate::from_dir(dir).ok().flatten(), eos, max_pos, held, key: a.s("api-key").map(String::from), cors: a.has("cors"), local: !a.has("host") && !a.has("public"),
                 pay: a.s("price").map(|p| {
                     let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
@@ -310,6 +311,17 @@ fn main() {
             let mut idx: Vec<usize> = (0..lg.len()).collect(); idx.sort_by(|x, y| lg[*y].partial_cmp(&lg[*x]).unwrap());
             println!("after {:?} ({} tokens), the model expects:", prompt, ids.len());
             for &i in idx.iter().take(a.u("top", 10)) { let p = ((lg[i] - mx) as f64).exp() / z; println!("  {:>6.2}%  {:<16} {}", p * 100.0, format!("{:?}", tok.token_label(i as u32)), "#".repeat((p * 60.0).round() as usize)) }
+        }
+        "card" => {
+            // the same answer from the processor alone, then with the graphics card
+            let dir = resolve(a.p(1, "model")); let ask = a.s("prompt").unwrap_or("Explain how a dragon curve is drawn, step by step."); let max = a.u("max", 120); let mut said = vec![];
+            for with in [false, true] {
+                let (mut m, tok) = ok(io::load_dir_lazy(&dir)); let t0 = std::time::Instant::now(); ok(pythia_gpu::tail::ready(&mut m, with)); let took = t0.elapsed().as_secs_f64(); if with && !m.is_lent() { println!("The graphics card did not take any layer of this model."); break }
+                let ids = match ok(ChatTemplate::from_dir(&dir)) { Some(t) => tok.encode(&ok(t.render(&serde_json::json!([{"role": "user", "content": ask}]), None, true)), false), None => tok.encode(ask, true) }; let s = Sampler { temperature: 0.0, repeat_penalty: 1.0, ..Default::default() };
+                let mut se = Session::new(&m); generate_in(&mut m, &mut se, &ids[..ids.len().min(8)], 4, &s, 0, &[], |_| true); let mut se = Session::new(&m); let t0 = std::time::Instant::now(); let mut first = 0.0; let mut n = 0; let (o, _) = generate_in(&mut m, &mut se, &ids, max, &s, 0, &[], |_| { if n == 0 { first = t0.elapsed().as_secs_f64() } n += 1; true });
+                let t = t0.elapsed().as_secs_f64() - first; let v = (o.len().max(2) - 1) as f64 / t; println!("{:<16} {v:>6.1} tokens a second   first word after {first:.2} s   ready in {took:.0} s   {}", if with { "with the card" } else { "processor alone" }, m.at_hand().unwrap_or_default()); said.push((v, tok.decode(&o, true)));
+            }
+            if said.len() == 2 { println!("\n{:.2} times as fast with the card.\n\n--- processor alone\n{}\n\n--- with the card\n{}", said[1].0 / said[0].0, said[0].1.trim(), said[1].1.trim()) }
         }
         "pc" => pc(&a),
         "bench" => bench(&a),
@@ -475,8 +487,8 @@ fn agent(a: &Args) {
     let max = a.u("max", 300); let mut gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f));
     let ask = |q: &str, m: &mut Model, gm: &mut Option<GpuModel>| {
         let t = ag.run(q, &mem, |ids, stop| {
-            if ids.len() + 2 >= m.cfg.max_pos { return Err("the conversation is longer than the model's context".into()) }
-            let n = max.min(m.cfg.max_pos - ids.len() - 1);
+            if ids.len() + 2 >= m.holds() { return Err("the conversation is longer than the model's context".into()) }
+            let n = max.min(m.holds() - ids.len() - 1);
             Ok(match gm.as_mut() { Some(g) => g.generate(ids, n, &s, 0, stop, |_| true), None => generate(m, ids, n, &s, 0, stop, |_| true) })
         }, |e| match e {
             Event::Thinking(t) => eprintln!("  {t}"),

@@ -48,7 +48,7 @@ pub fn share(a: &Args) {
     let pay = a.s("price").map(|p| { let to = a.s("pay-to").unwrap_or_else(|| die("--price needs --pay-to 0xYOUR_WALLET, where the payments arrive"));
         Arc::new(Mutex::new(ok(Pay::open(Arc::new(pay::Rpc::new(a.s("rpc").unwrap_or(pay::RPC))), a.u("chain-id", pay::CHAIN as usize) as u64, a.s("token").unwrap_or(pay::TOKEN), to, p, PathBuf::from(a.s("ledger").unwrap_or("pythia-earnings.json")))))) });
     if let Some(p) = pay.clone() { std::thread::spawn(move || pay::watch(&p)); }
-    let (stop, max_pos, held) = (tpl.stop_tokens(&tok, &m.cfg.eos), m.cfg.max_pos, m.held_back()); let gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f)); let (se, gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); let (link, n) = card.link();
+    let (stop, max_pos, held) = (tpl.stop_tokens(&tok, &m.cfg.eos), m.holds(), m.held_back()); let gm = gpu_fmt(a).map(|f| gpu_model(&mut m, f)); let (se, gs) = (Session::new(&m), gm.as_ref().map(|g| g.session())); let (link, n) = card.link();
     println!("{} is shared. This is its link:\n\n{link}\n", card.name);
     if n > 0 { println!("The link holds {n} of the answers you taught it: anyone who has it can read them. With --no-lessons they stay here.") }
     let deck = Some(()).filter(|_| !a.has("no-skills")).and_then(|_| Deck::open(a.s("adapter").map_or(dir.as_path(), Path::new)));

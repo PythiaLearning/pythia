@@ -17,6 +17,9 @@ pub(crate) enum W { File { at: usize, from: usize, to: usize, fmt: Fmt, rows: us
 pub trait Tail: Send + Sync {
     /// The first of these layers.
     fn from(&self) -> usize;
+    /// Who does them, and the longest conversation they can hold, in tokens.
+    fn name(&self) -> String;
+    fn most(&self) -> usize;
     /// A new conversation.
     fn start(&self) -> Box<dyn Talk>;
 }

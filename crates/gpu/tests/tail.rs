@@ -43,3 +43,17 @@ fn a_shared_model_answers_the_same() {
         }
     } }
 }
+
+/// Through the same door as the app: conversations that grow, two at once, one that is edited, guesses read ahead, and back to the processor.
+#[test]
+fn conversations_on_a_shared_model() {
+    if pythia_gpu::probe().is_err() { return } use pythia_core::generate::*; std::env::set_var("PYTHIA_CARD", "0.45");
+    let c = Cfg::from_json(EXPERTS).unwrap(); let (file, mut here) = open(&c, &[12, 14, 13, 12], 5); let mut m = Model::load_lazy(c.clone(), vec![StFile::parse(file).unwrap()]).unwrap(); pythia_gpu::tail::ready(&mut m, true).unwrap(); assert!(m.is_lent(), "{:?}", m.at_hand()); eprintln!("{}", m.at_hand().unwrap());
+    let s = Sampler { temperature: 0.0, repeat_penalty: 1.0, ..Default::default() }; let ids = text(2030, 97); // grows past its first room while it answers
+    let mut a = Session::new(&m); let mut b = Session::new(&m); let (x, _) = generate_in(&mut m, &mut a, &ids, 40, &s, 0, &[], |_| true); let (y, _) = generate_in(&mut m, &mut b, &ids[..50], 12, &s, 0, &[], |_| true);
+    let mut on = ids.clone(); on.extend(&x); on.extend([3, 4, 5]); let (z, kept) = generate_in(&mut m, &mut a, &on, 12, &s, 0, &[], |_| true); assert!(kept >= 2069, "{kept}"); assert_eq!(z, generate(&mut m, &on, 12, &s, 0, &[], |_| true)); assert_eq!(y, generate(&mut m, &ids[..50], 12, &s, 0, &[], |_| true));
+    let (w, kept) = generate_in(&mut m, &mut a, &ids[..1000], 12, &s, 0, &[], |_| true); assert_eq!(kept, 999); assert_eq!(w, generate(&mut m, &ids[..1000], 12, &s, 0, &[], |_| true));
+    pythia_gpu::tail::ready(&mut m, false).unwrap(); assert!(!m.is_lent() && m.is_big()); assert_eq!(generate(&mut m, &ids[..50], 9, &s, 0, &[], |_| true), generate(&mut here, &ids[..50], 9, &s, 0, &[], |_| true));
+    // what is taught to it brings all the layers back
+    let mut m2 = m; m2.unquicken(); pythia_gpu::tail::ready(&mut m2, true).unwrap(); assert!(m2.is_lent()); m2.settle().unwrap(); assert!(!m2.is_lent()); m2.add_lora(4, 8.0, &TARGETS, 0); assert!(m2.lend(Arc::new(Shelf(Arc::new(Card::from_layer(&mut here, 2).unwrap())))).is_err());
+}

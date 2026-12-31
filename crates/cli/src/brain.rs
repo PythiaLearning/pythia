@@ -109,7 +109,7 @@ pub fn download(repo: &str, out: &Path, stop: &AtomicBool, tell: &Sender<Tell>) 
 #[derive(Clone, Copy)] pub struct Compute { pub gpu: Option<bool>, pub fmt: Option<WFmt> }
 struct Open { dir: PathBuf, name: String, title: Option<String>, m: Model, tok: Tokenizer, tpl: Option<ChatTemplate>, gm: Option<GpuModel>, run: Option<PathBuf>, se: Option<Session>, gs: Option<GSession>, base: bool, device: String }
 impl Open {
-    fn card(&self) -> Card { Card { name: self.title.clone().unwrap_or_else(|| short(&self.name)), base: short(&self.name), params: self.m.n_params(), context: self.gm.as_ref().map_or(self.m.cfg.max_pos, |g| g.context()), device: self.device.clone(), trained: self.run.is_some(), chat: self.tpl.is_some(), layers: self.m.cfg.layers, dir: self.run.clone().unwrap_or_else(|| self.dir.clone()) } }
+    fn card(&self) -> Card { Card { name: self.title.clone().unwrap_or_else(|| short(&self.name)), base: short(&self.name), params: self.m.n_params(), context: self.gm.as_ref().map_or(self.m.holds(), |g| g.context()), device: self.device.clone(), trained: self.run.is_some(), chat: self.tpl.is_some(), layers: self.m.cfg.layers, dir: self.run.clone().unwrap_or_else(|| self.dir.clone()) } }
     /// Put the weights where they will be used, adapter included.
     fn place(&mut self, c: Compute) -> Res<()> {
         self.gm = None; self.se = None; self.gs = None; let p = self.m.n_params(); let info = if c.gpu == Some(false) { None } else { pythia_gpu::probe().ok() };
@@ -117,7 +117,7 @@ impl Open {
         if want {
             let f = c.fmt.unwrap_or_else(|| if p as f64 * 2.0 <= 3e9 { WFmt::F16 } else if p as f64 * WFmt::Q8.bytes_per_weight() <= 3e9 { WFmt::Q8 } else { WFmt::Q4 });
             self.gm = Some(GpuModel::new(&mut self.m, f)?); self.device = format!("{} · {}", info.map(|i| i.name).unwrap_or_else(|| "GPU".into()), match f { WFmt::F32 => "32-bit", WFmt::F16 => "16-bit", WFmt::Q8 => "8-bit", WFmt::Q4 => "4-bit" });
-        } else { self.m.quicken()?; self.device = format!("processor · {} threads{}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1), self.m.at_hand().map_or(String::new(), |s| format!(" · {s}"))) }
+        } else { pythia_gpu::tail::ready(&mut self.m, c.gpu != Some(false))?; self.device = format!("processor · {} threads{}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1), self.m.at_hand().map_or(String::new(), |s| format!(" · {s}"))) }
         Ok(())
     }
 }

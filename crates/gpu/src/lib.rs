@@ -79,9 +79,9 @@ pub fn probe() -> Res<GpuInfo> {
 impl Gpu {
     pub fn new() -> Res<Gpu> {
         let mut g = Gpu::bare()?;
-        for f in ["f32", "f16", "q8", "q4"] { g.pipe(&format!("mm_{f}"), &kernels::with_format(kernels::MATMUL, f)); g.pipe(&format!("gather_{f}"), &kernels::with_format(kernels::GATHER, f)); }
+        for f in ["f32", "f16", "q8", "q4"] { g.pipe(&format!("mm_{f}"), &kernels::with_format(kernels::MATMUL, f)); g.pipe(&format!("gather_{f}"), &kernels::with_format(kernels::GATHER, f)); g.pipe(&format!("vm_{f}"), &kernels::vecmat(f)); }
         for (n, s) in [("rms_fwd", kernels::RMS_FWD), ("rms_bwd", kernels::RMS_BWD), ("rope", kernels::ROPE), ("bias", kernels::ADD_BIAS), ("softmax", kernels::SOFTMAX), ("attn_p", kernels::ATTN_P),
-            ("rowdot", kernels::ROWDOT), ("attn_ds", kernels::ATTN_DS), ("swiglu_fwd", kernels::SWIGLU_FWD), ("swiglu_bwd", kernels::SWIGLU_BWD), ("ce", kernels::CE), ("sumsq", kernels::SUMSQ), ("adam", kernels::ADAM)] { g.pipe(n, s) }
+            ("vh", kernels::VECHEADS), ("rowdot", kernels::ROWDOT), ("attn_ds", kernels::ATTN_DS), ("swiglu_fwd", kernels::SWIGLU_FWD), ("swiglu_bwd", kernels::SWIGLU_BWD), ("ce", kernels::CE), ("sumsq", kernels::SUMSQ), ("adam", kernels::ADAM)] { g.pipe(n, s) }
         Ok(g)
     }
     /// The card alone, without any program on it yet.
@@ -141,6 +141,8 @@ impl<'a> Enc<'a> {
     pub fn mm(&mut self, s: &Mm, a: &wgpu::Buffer, b: &GW, c: &wgpu::Buffer) {
         if s.m == 0 || s.n == 0 { return; }
         let u = |x: usize| x as u32;
+        if s.m == 1 && s.z == 1 && s.acs == 1 && s.brs == 1 && s.bcs == s.k && s.aoff == 0 && s.boff == 0 && s.coff == 0 { return self.run(&format!("vm_{}", b.fmt.tag()), &[u(s.n), u(s.k), s.acc as u32, b.qoff, s.alpha.to_bits()], &[a, &b.buf, c], Self::grid(s.n.div_ceil(8))) }
+        if s.m == 1 && s.z == s.nbh && b.fmt == WFmt::F32 && !s.acc && s.aoff + s.boff + s.coff == 0 { return self.run("vh", &[u(s.n), u(s.k), u(s.brs), u(s.bcs), u(s.nbh), u(s.rep), u(s.ash), u(s.bsh), u(s.csh), u(s.acs), s.alpha.to_bits()], &[a, &b.buf, c], (u(s.n.div_ceil(64)), u(s.z), 1)) }
         let p = [u(s.m), u(s.n), u(s.k), s.acc as u32, u(s.ars), u(s.acs), u(s.brs), u(s.bcs), u(s.ldc), u(s.nbh), u(s.rep), s.alpha.to_bits(),
             u(s.aoff), u(s.boff), u(s.coff), b.qoff, u(s.asb), u(s.ash), u(s.bsb), u(s.bsh), u(s.csb), u(s.csh), 0, 0];
         self.run(&format!("mm_{}", b.fmt.tag()), &p, &[a, &b.buf, c], (((s.n + 63) / 64) as u32, ((s.m + 63) / 64) as u32, s.z as u32));

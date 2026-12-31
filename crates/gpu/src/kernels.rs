@@ -56,6 +56,55 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) lid:
 }
 "#;
 
+/// The same for one row of A, which is all there is when a model writes: y = [y +] alpha a W', where MATMUL would do the work of 64 rows.
+/// The columns are shared out among the workers of a group, 32 at a time, and eight rows of W are done together.
+pub const VECMAT: &str = r#"
+struct P { n: u32, k: u32, acc: u32, qoff: u32, alpha: f32, a: u32, b: u32, c: u32 }
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var<storage, read> A: array<f32>;
+@group(0) @binding(2) var<storage, read> B: array<BTYPE>;
+@group(0) @binding(3) var<storage, read_write> C: array<f32>;
+var<workgroup> sh: array<array<f32, 8>, 32>;
+LOADB_FN
+FOUR_FN
+@compute @workgroup_size(32)
+fn main(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
+    let r0 = g.x * 8u; var s: array<f32, 8>; for (var i = 0u; i < 8u; i++) { s[i] = 0.0; }
+    if ((p.k & 31u) == 0u) {
+        for (var c = l.x * 32u; c < p.k; c += 1024u) {
+            var x: array<vec4<f32>, 8>; for (var j = 0u; j < 8u; j++) { let o = c + 4u * j; x[j] = vec4<f32>(A[o], A[o + 1u], A[o + 2u], A[o + 3u]); }
+            for (var r = 0u; r < 8u; r++) { if (r0 + r >= p.n) { break; } let e = (r0 + r) * p.k + c; let by = scale(e); var v = 0.0; for (var j = 0u; j < 8u; j++) { v += dot(four(e + 4u * j), x[j]); } s[r] += v * by; }
+        }
+    } else { for (var c = l.x; c < p.k; c += 32u) { let x = A[c]; for (var r = 0u; r < 8u; r++) { if (r0 + r >= p.n) { break; } s[r] += loadb((r0 + r) * p.k + c) * x; } } }
+    sh[l.x] = s; workgroupBarrier();
+    if (l.x < 8u && r0 + l.x < p.n) { var v = 0.0; for (var j = 0u; j < 32u; j++) { v += sh[j][l.x]; } v *= p.alpha; let i = r0 + l.x; if (p.acc == 1u) { C[i] = C[i] + v; } else { C[i] = v; } }
+}
+"#;
+/// One row again, in plain numbers, for each head of attention: one worker to a column, whichever way B lies.
+pub const VECHEADS: &str = r#"
+struct P { n: u32, k: u32, brs: u32, bcs: u32, nbh: u32, rep: u32, ash: u32, bsh: u32, csh: u32, acs: u32, alpha: f32, a: u32 }
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var<storage, read> A: array<f32>;
+@group(0) @binding(2) var<storage, read> B: array<f32>;
+@group(0) @binding(3) var<storage, read_write> C: array<f32>;
+@compute @workgroup_size(64)
+fn main(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
+    let c = g.x * 64u + l.x; if (c >= p.n) { return; } let a = g.y * p.ash; let b = (g.y / p.rep) * p.bsh + c * p.bcs; var v = 0.0;
+    for (var i = 0u; i < p.k; i++) { v += A[a + i * p.acs] * B[b + i * p.brs]; }
+    C[g.y * p.csh + c] = v * p.alpha;
+}
+"#;
+/// Four weights in a row before their scale, and the scale.
+pub fn vecmat(fmt: &str) -> String {
+    let f = match fmt {
+        "f32" => "fn scale(e: u32) -> f32 { return 1.0; } fn four(e: u32) -> vec4<f32> { return vec4<f32>(B[e], B[e + 1u], B[e + 2u], B[e + 3u]); }",
+        "f16" => "fn scale(e: u32) -> f32 { return 1.0; } fn four(e: u32) -> vec4<f32> { return vec4<f32>(unpack2x16float(B[e >> 1u]), unpack2x16float(B[(e >> 1u) + 1u])); }",
+        "q8" => "fn scale(e: u32) -> f32 { let b = e >> 5u; return unpack2x16float(B[b >> 1u])[b & 1u]; } fn four(e: u32) -> vec4<f32> { return vec4<f32>(vec4<i32>(vec4<u32>(B[p.qoff + (e >> 2u)]) << vec4<u32>(24u, 16u, 8u, 0u)) >> vec4<u32>(24u)); }",
+        _ => "fn scale(e: u32) -> f32 { let b = e >> 5u; return unpack2x16float(B[b >> 1u])[b & 1u]; } fn four(e: u32) -> vec4<f32> { let w = B[p.qoff + (e >> 3u)] >> (4u * (e & 4u)); return vec4<f32>((vec4<u32>(w) >> vec4<u32>(0u, 4u, 8u, 12u)) & vec4<u32>(15u)) - 8.0; }",
+    };
+    with_format(VECMAT, fmt).replace("FOUR_FN", f)
+}
+
 /// Embedding gather: out[r] = scale * W[ids[r]].
 pub const GATHER: &str = r#"
 struct P { n: u32, d: u32, qoff: u32, sc: f32 }

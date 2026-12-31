@@ -190,6 +190,17 @@ struct Mind { c: Arc<Card>, cap: usize, piece: usize, kv: Vec<(wgpu::Buffer, wgp
 /// Can this model be shared with a card? It needs its matrices in the file in a few bits, and layers that are all of the usual kind.
 pub fn can(m: &Model) -> bool { let c = &m.cfg; c.net.is_none() && c.gemma.is_none() && (0..c.layers).all(|l| c.window(l) == 0) && m.lora_r == 0 && c.head_dim % 4 == 0 && c.head_dim <= 256 && m.layers.iter().all(|l| l.shared.is_none() && [&l.q, &l.k, &l.v, &l.o, &l.g, &l.u, &l.d].iter().all(|l| l.b.is_none())) }
 
+/// Get a model ready to answer from the processor, with the help of the card when there is one and it is `allowed`. Whatever goes wrong there, the processor does it all.
+pub fn ready(m: &mut Model, allowed: bool) -> Res<()> {
+    if m.is_lent() { return if allowed { Ok(()) } else { m.take_back() } } if m.is_quick() || !allowed || !can(m) || m.n_params() < 50_000_000 && std::env::var_os("PYTHIA_CARD").is_none() { return m.quicken() }
+    let Some(mut room) = crate::pc::card_room() else { return m.quicken() };
+    // when the card has less than it says, once more with fewer layers
+    for _ in 0..2 {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Card::new(m, room).and_then(|c| match c { Some(c) => { let c = Shelf(Arc::new(c)); c.start().go(&vec![0.0; m.cfg.dim], 1, 0, 1)?; Ok(Some(c)) } None => Ok(None) }))) { Ok(Ok(Some(c))) => { if m.lend(Arc::new(c)).is_ok() { return Ok(()) } break } Ok(Ok(None)) => break, _ => room = room / 10 * 7 }
+    }
+    m.quicken()
+}
+
 impl Card {
     /// As many of the last layers as fit in `room` bytes of the card. `None` when not even one does, or when this model is not one that can be shared.
     pub fn new(m: &mut Model, room: u64) -> Res<Option<Card>> {
@@ -208,12 +219,13 @@ impl Card {
         let c = &m.cfg.clone(); let longest = LONGEST.min(c.max_pos).max(64); let e = c.moe.as_ref(); let mut bytes = 0u64;
         if let Some(e) = e { if (from..c.layers).any(|l| c.experts(l).is_none()) { return Err("layers with experts and without them".into()) } if e.ffn % 256 != 0 { return Err("experts of an unusual size".into()) } }
         let mut put = |i: usize| -> Res<(Fmt, wgpu::Buffer)> { let (f, _, _, b) = all.raw(i).ok_or("a matrix is not there")?; let w = as_words(f, b); bytes += 4 * w.len() as u64; let u = g.upload(&w); g.queue.submit([]); let _ = g.device.poll(wgpu::PollType::wait_indefinitely()); Ok((f, u)) };
-        let mut layers = vec![]; for l in &m.layers[from..] { layers.push(One { m: [put(l.q.w)?, put(l.k.w)?, put(l.v.w)?, put(l.o.w)?, put(l.g.w)?, put(l.u.w)?, put(l.d.w)?], n1: g.upload_f32(&m.p[l.n1]), n2: g.upload_f32(&m.p[l.n2]), qn: l.qn.map(|i| g.upload_f32(&m.p[i])), kn: l.kn.map(|i| g.upload_f32(&m.p[i])), gate: l.moe.map(|i| g.upload_f32(&m.p[i])) }) }
+        let full = g.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory); let mut layers = vec![]; for l in &m.layers[from..] { layers.push(One { m: [put(l.q.w)?, put(l.k.w)?, put(l.v.w)?, put(l.o.w)?, put(l.g.w)?, put(l.u.w)?, put(l.d.w)?], n1: g.upload_f32(&m.p[l.n1]), n2: g.upload_f32(&m.p[l.n2]), qn: l.qn.map(|i| g.upload_f32(&m.p[i])), kn: l.kn.map(|i| g.upload_f32(&m.p[i])), gate: l.moe.map(|i| g.upload_f32(&m.p[i])) }) }
         let head = put(m.head.unwrap_or(m.embed))?; let norm = g.upload_f32(&m.p[m.norm]); let (cos, sin) = m.rope_tables(longest);
         let s = Shape { d: c.dim, qd: c.qdim(), kd: c.kdim(), hd: c.head_dim, h: c.heads, kv: c.kv_heads, f: e.map_or(c.ffn, |e| e.ffn), used: e.map_or(1, |e| e.used), experts: e.map_or(0, |e| e.experts), whole: e.is_some_and(|e| e.norm), vocab: c.vocab, eps: c.eps, scale: c.attn_scale() };
         if s.d % 256 != 0 || s.qd % 256 != 0 || s.f % 256 != 0 { return Err("a model of an unusual size".into()) }
         let now = g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let sh = Shared { x: g.buf(MANY * s.d), now, y: g.buf(MANY * s.d), q: g.buf(MANY * s.qd), k: g.buf(MANY * s.kd), v: g.buf(MANY * s.kd), o: g.buf(MANY * s.qd), s: g.buf(MANY * s.used * s.f), u: g.buf(if e.is_some() { 1 } else { MANY * s.f }), to: g.buf(MANY * s.used * 2), z: g.buf(ENDS * s.d), lg: g.buf(ENDS * s.vocab), cos: g.upload_f32(&cos), sin: g.upload_f32(&sin) };
+        if pollster::block_on(full.pop()).is_some() { return Err("the graphics card is full".into()) }
         Ok(Card { g, from, layers, norm, head, s, sh, pipes: Default::default(), longest, turn: Mutex::new(()), bytes })
     }
     pub fn layers(&self) -> usize { self.layers.len() }
@@ -255,7 +267,7 @@ impl Card {
 /// How many answers are asked for in one go, at most.
 const ENDS: usize = 32;
 
-impl Tail for Shelf { fn from(&self) -> usize { self.0.from } fn start(&self) -> Box<dyn Talk> { Box::new(Mind { c: self.0.clone(), cap: 0, piece: 0, kv: vec![], steps: vec![], staging: self.0.g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (ENDS * self.0.s.vocab * 4) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }) }) } }
+impl Tail for Shelf { fn from(&self) -> usize { self.0.from } fn name(&self) -> String { self.0.g.name.clone() } fn most(&self) -> usize { self.0.longest } fn start(&self) -> Box<dyn Talk> { Box::new(Mind { c: self.0.clone(), cap: 0, piece: 0, kv: vec![], steps: vec![], staging: self.0.g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (ENDS * self.0.s.vocab * 4) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }) }) } }
 
 impl Mind {
     /// Room for `n` tokens; what was said is kept.

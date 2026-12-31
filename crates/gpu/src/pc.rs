@@ -66,6 +66,15 @@ pub fn vram_gb(name: &str, kind: &str) -> Option<f64> {
     std::fs::read_dir("/sys/class/drm").ok()?.flatten().filter_map(|e| std::fs::read_to_string(e.path().join("device/mem_info_vram_total")).ok()?.trim().parse::<f64>().ok()).reduce(f64::max).map(|b| b / gib)
 }
 
+/// What a card has free for the layers of a model it cannot hold whole, in bytes. `PYTHIA_CARD` says it instead, in GB; 0 leaves the card alone.
+pub fn card_room() -> Option<u64> {
+    let gib = (1u64 << 30) as f64; if let Some(v) = std::env::var("PYTHIA_CARD").ok().and_then(|v| v.parse::<f64>().ok()) { return (v > 0.0 && crate::probe().is_ok()).then_some((v * gib) as u64) }
+    let i = crate::probe().ok()?; if i.kind != "discrete" { return None }
+    // what the screen and the other programs use now, when the card says it; otherwise what they usually do
+    let free = if i.name.contains("NVIDIA") { ask("nvidia-smi", &["--query-gpu=memory.free", "--format=csv,noheader,nounits"]).and_then(|s| s.lines().filter_map(|l| l.trim().parse::<f64>().ok()).reduce(f64::max)).map(|m| m / 1024.0 - 0.5) } else { None };
+    let gb = free.or_else(|| vram_gb(&i.name, &i.kind).map(|v| v - 1.6))?; (gb > 0.5).then_some((gb * gib) as u64)
+}
+
 /// What training an adapter needs on a card, in GB: the frozen model in 4 bits, the adapter with its two moments, the
 /// activations of a batch, and what the screen itself keeps.
 fn on_card(b: f64) -> f64 { b * WFmt::Q4.bytes_per_weight() + 0.19 * b + 1.15 }
