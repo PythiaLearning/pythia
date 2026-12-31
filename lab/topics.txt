@@ -1,0 +1,92 @@
+what a crypto wallet is and how it works
+seed phrases and recovery phrases, and keeping them safe
+hardware wallets versus phone and browser wallets
+private keys and public addresses
+sending a crypto transaction step by step
+transaction fees and gas on Ethereum
+gas limit, gas price and EIP-1559 base fee
+pending, stuck and dropped transactions, nonces
+block explorers and reading a transaction
+confirmations and finality
+Bitcoin basics
+Bitcoin halving and mining rewards
+proof of work and mining
+proof of stake and validators
+staking, liquid staking and their risks
+Ethereum basics and smart contracts
+Solana basics: accounts, fees and speed
+layer 2 networks and rollups
+optimistic rollups versus zero-knowledge rollups
+bridges between blockchains and their risks
+decentralized exchanges and automated market makers
+liquidity pools and liquidity providers
+impermanent loss
+slippage and price impact on a swap
+centralized exchanges, custody and KYC
+stablecoins: fiat-backed, crypto-backed and algorithmic
+what makes a stablecoin lose its peg
+token standards like ERC-20 and ERC-721
+NFTs: what they are and what owning one means
+token approvals, allowances and revoking them
+phishing, wallet drainers and fake websites
+common crypto scams and how to spot them
+rug pulls and honeypot tokens
+reading a token before buying: holders, liquidity, locks
+liquidity locks and burned liquidity
+memecoins and how they launch
+bonding curves and launchpads
+market cap versus fully diluted valuation
+tokenomics, supply, vesting and unlocks
+airdrops and how they work
+DAOs and on-chain governance
+oracles and price feeds
+MEV, front-running and sandwich attacks
+multisig wallets and who signs
+account abstraction and smart wallets
+ENS and readable wallet names
+testnets, faucets and test tokens
+RPC endpoints and running a node
+perpetual futures, funding rates and liquidations
+leverage and why it is risky
+prediction markets and how prices mean probabilities
+real-world assets on chain
+privacy on blockchains and what is public
+zero-knowledge proofs explained simply
+smart contract audits and bugs
+self-custody versus leaving coins on an exchange
+crypto taxes in general terms, without advice
+what a large language model is
+running an AI model on your own computer
+tokens, context windows and why answers get cut
+quantization: 4-bit and 8-bit models
+RAM versus VRAM for running AI models
+fine-tuning and LoRA in simple words
+why AI models make things up, and how to reduce it
+mixture of experts models
+training a model from scratch versus fine-tuning
+GGUF and safetensors files
+Python basics for beginners
+JavaScript basics for beginners
+Rust basics: ownership and borrowing
+the command line and terminal basics
+Git basics: commits, branches and pull requests
+JSON, CSV and other data formats
+how the internet and websites work
+passwords, two-factor authentication and password managers
+writing a clear and polite email
+summarizing a long text
+basic math: percentages, ratios and averages
+unit conversions and everyday calculations
+explaining science simply: physics everyday questions
+explaining science simply: chemistry everyday questions
+earth sciences: rocks, earthquakes and volcanoes
+groundwater, wells and aquifers
+maps, coordinates and GPS
+weather and climate basics
+cooking basics and simple recipes
+personal productivity and planning a day
+learning a new language
+world geography basics
+world history basics
+how computers and graphics cards work
+3D models, meshes and rendering in simple words
