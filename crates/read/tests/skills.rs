@@ -75,3 +75,11 @@ fn what_the_handbook_does_not_say_is_not_made_up() {
     assert!(d.lay(&[user("Who was the Pythia of Delphi?")], false).is_none(), "another Pythia is left to the model");
 }
 
+#[test]
+fn what_it_was_taught_is_not_unknown() {
+    let s = all().skills.clone(); let q = [user("When does the Pythia office open?")];
+    assert!(Deck::new(s.clone()).lay_for(&q, false, true).is_some_and(|x| x.word.is_some()), "untaught, a small model says the handbook does not say");
+    let d = Deck::beside(s, vec![("When does the Pythia office open?".into(), "At nine.".into())]);
+    assert!(d.lay_for(&q, false, true).is_none(), "taught in a chat, the model gives its own answer");
+}
+

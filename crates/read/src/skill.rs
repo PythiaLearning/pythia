@@ -127,6 +127,8 @@ impl Deck {
     /// nearest to it, and is told to say that they do not say, rather than make something up. "Who was the Pythia of Delphi" is not about the program.
     fn unknown(&self, old: &[Value], q: &str, small: bool) -> Option<Laid> {
         let w = words(q); if w.iter().any(|x| OTHER.contains(&format!(" {} ", x.word))) { return None }
+        // an answer this AI was taught in its chats is in its weights: it is not "unknown", the model says it (a user taught one, and got "I don't know")
+        if self.own.as_ref().is_some_and(|x| x.fits(&w, &fold(q), wants_yes_or_no(q)).iter().any(|f| f.score() >= ENOUGH)) { return None }
         let k = self.at.iter().position(|x| w.iter().any(|y| x.about.contains(&y.word)))?; let n = self.skills[k].name.clone();
         let used: Vec<Found> = self.look(q).into_iter().filter(|x| x.0.skill == k).take(4).map(|x| x.0).collect(); if used.is_empty() { return None }
         let notes: String = used.iter().map(|f| { let l = self.lesson(f); format!("{}\n{}\n\n", l.q, l.a) }).collect();
