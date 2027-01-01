@@ -75,14 +75,31 @@ const Skills = {
 
 // ---------- making one ----------
 $('slMake').onclick = async () => {
-  await slMine(); const r = L_.mine, l = r.lessons;
-  if (!l.length) return slShow('make', 'Make a skill', '', `<p class="mid">A skill is made of answers you taught. Correct ${S.model ? esc(mineName()) : 'your AI'} in the chat a few times, then come back: you choose which of them go in the file.</p>`, [['Go to the chat', () => { slSheet(false); go('chat'); }, 'hot']]);
+  await slMine(); const r = L_.mine, l = L_.make = await slPool(r.lessons);
+  if (!l.length) return slShow('make', 'Make a skill', '', `<p class="mid">A skill is made of questions and answers. Talk to ${S.model ? esc(mineName()) : 'your AI'} in the chat, correct the answers you want to keep, then come back: you choose which of them go in the file.</p>`, [['Go to the chat', () => { slSheet(false); go('chat'); }, 'hot']]);
+  let shown = 0; const head = t => `<li class="slh">${t}</li>`, row = (x, i) => `<li class="${x.from}"><input type="checkbox" id="slp${i}"${x.on && shown++ < 40 ? ' checked' : ''}><label for="slp${i}"><b>${esc(x.q)}</b><p>${esc(x.a)}</p></label><input class="field" data-i="${i}" maxlength="400" placeholder="Ask it in other words, to test the skill (optional)" autocomplete="off" aria-label="The same question in other words"></li>`;
+  const part = (f, t) => { const v = l.map((x, i) => [x, i]).filter(([x]) => x.from === f); return v.length ? (t ? head(t) : '') + v.map(([x, i]) => row(x, i)).join('') : ''; };
   slShow('make', 'Make a skill', 'Choose what goes in it. Whoever opens the file can read every line before adding it.', `<div class="sh2"><label>Its name<input class="field" id="slName" maxlength="40" placeholder="My club" autocomplete="off"></label><label>Made by<input class="field" id="slWho" maxlength="40" placeholder="@you" autocomplete="off"></label></div><label class="slfull">What is in it<input class="field" id="slAbout" maxlength="240" placeholder="Who we are, when we meet and how to join" autocomplete="off"></label>
-    <ul class="slpick">${l.map(([q, a], i) => `<li><input type="checkbox" id="slp${i}"${i < 40 ? ' checked' : ''}><label for="slp${i}"><b>${esc(q)}</b><p>${esc(a)}</p></label><input class="field" data-i="${i}" maxlength="400" placeholder="Ask it in other words, to test the skill (optional)" autocomplete="off" aria-label="The same question in other words"></li>`).join('')}</ul>`, [['Save it as a file…', slSave, 'hot']], '40 lessons at most.');
+    <ul class="slpick">${part('taught', l.some(x => x.from !== 'taught') ? 'Taught to your AI' : '')}${part('marked', 'Corrected or marked good in your chats')}${part('fromchat', 'Other answers in your chats')}</ul>`, [['Save it as a file…', slSave, 'hot']], '40 lessons at most.');
   $('slWho').value = r.by || ''; $('slName').focus(); $('slBody').oninput = () => { $('slErr').textContent = ''; };
 };
+/** What a skill can be made of: the answers the AI was taught, then those corrected or marked good in any chat, then every other answer of the chats,
+ *  the newest chats first. A skill is only a file of questions and answers: nothing has to be trained before (a user only saw the two he had taught). */
+async function slPool(taught) {
+  const o = taught.map(([q, a]) => ({ q, a, from: 'taught', on: true })), seen = new Set(o.map(x => x.q.trim().toLowerCase() + '\n' + x.a.trim()));
+  const list = (await invoke('chats').catch(() => []) || []).slice(0, 40), marked = [], rest = [];
+  for (const c of list) {
+    const chat = await invoke('chat_get', { id: c.id }).catch(() => null); if (!chat || !Array.isArray(chat.messages)) continue;
+    chat.messages.forEach((m, i) => {
+      const u = chat.messages[i - 1]; if (m.role !== 'assistant' || !m.alts || !m.alts.length || !u || u.role !== 'user' || u.to) return; const x = m.alts[m.at || 0] || m.alts[0];
+      const q = String(u.content || '').trim(), a = String(x.content || '').trim(), k = q.toLowerCase() + '\n' + a; if (!q || !a || q.length > 400 || a.length > 2000 || x.end === 'error' || seen.has(k)) return; seen.add(k);
+      (x.lesson ? marked : rest).push({ q, a, from: x.lesson ? 'marked' : 'fromchat', on: !!x.lesson });
+    });
+  }
+  return [...o, ...marked, ...rest.slice(0, 60)];
+}
 /** What was chosen, as the file wants it. */
-const slMade = () => ({ name: $('slName').value, by: $('slWho').value, about: $('slAbout').value, lessons: L_.mine.lessons.map(([q, a], i) => $('slp' + i).checked && { q, a, again: $('slBody').querySelector(`[data-i="${i}"]`).value }).filter(Boolean) });
+const slMade = () => ({ name: $('slName').value, by: $('slWho').value, about: $('slAbout').value, lessons: L_.make.map(({ q, a }, i) => $('slp' + i).checked && { q, a, again: $('slBody').querySelector(`[data-i="${i}"]`).value }).filter(Boolean) });
 async function slSave() {
   const s = slMade(), bad = e => { $('slErr').textContent = String(e); return null; }, ok = await invoke('skill_save', { path: null, ...s }).catch(bad); if (!ok) return null; const path = await T.dialog.save({ defaultPath: ok.file, filters: [{ name: 'Skill', extensions: ['json'] }] }); if (!path) return null; return slWrite(path, s);
 }

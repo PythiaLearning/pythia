@@ -256,3 +256,5 @@ main.flush{padding:0;overflow:hidden}
 /* a scene is never taller than the thread that shows it */
 .msg-row.scene .s3{width:100%;max-width:max(340px,calc((100vh - 290px)*1.6))}
 .risk{margin-top:10px}.risk summary{cursor:pointer;list-style:none;font-size:15px}.risk summary::-webkit-details-marker{display:none}.risk b.rlo{color:var(--ok)}.risk b.rmid{color:var(--warm,#e0a040)}.risk b.rhi{color:var(--hott)}.risk ul{margin:8px 0 6px;padding-left:18px;font-size:13px;line-height:1.55}.risk p{font-size:12px;margin:0}
+
+.slpick .slh { list-style: none; font-size: 12.5px; font-weight: 600; letter-spacing: .01em; color: var(--mid, #777); padding: 14px 0 2px; border: 0; }
