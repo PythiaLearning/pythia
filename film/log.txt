@@ -1,0 +1,15 @@
+model: true
+MARK start 1798810394423
+MARK q1 1798810394423
+MARK send 1798810396578
+a1: Pythia is an open source program that runs AI models on your own computer and teaches them there. It is an app, and also a command for the terminal.
+MARK q2 1798810399851
+MARK send 1798810402886
+a2: I don't know: Pythia handbook does not say, and I will not guess.
+MARK tokens 1798810406394
+MARK check 1798810409830
+risk: Risk 6 of 10 by your rules. Where each point comes from
+MARK open 1798810414259
+MARK lang 1798810418260
+MARK end 1798810428720
+PASSED
